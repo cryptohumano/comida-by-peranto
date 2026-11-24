@@ -104,6 +104,10 @@
       "model": "ShopNode",
       "namespace": "public"
     },
+    "ShopSettings": {
+      "model": "ShopSettings",
+      "namespace": "public"
+    },
     "Supplier": {
       "model": "Supplier",
       "namespace": "public"
@@ -412,6 +416,10 @@
                 "value": "THEFT"
               },
               {
+                "name": "SALE_NOT_MADE",
+                "value": "SALE_NOT_MADE"
+              },
+              {
                 "name": "OTHER",
                 "value": "OTHER"
               }
@@ -557,6 +565,23 @@
                 "type": {
                   "codecId": "pg/uuid@1",
                   "kind": "scalar"
+                }
+              },
+              "mustChangePassword": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "passwordChangedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
                 }
               },
               "passwordHash": {
@@ -780,6 +805,12 @@
                 "id": {
                   "column": "id"
                 },
+                "mustChangePassword": {
+                  "column": "mustChangePassword"
+                },
+                "passwordChangedAt": {
+                  "column": "passwordChangedAt"
+                },
                 "passwordHash": {
                   "column": "passwordHash"
                 },
@@ -970,6 +1001,21 @@
                 },
                 "to": {
                   "model": "Actor",
+                  "namespace": "public"
+                }
+              },
+              "entries": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "shiftId"
+                  ]
+                },
+                "to": {
+                  "model": "JournalEntry",
                   "namespace": "public"
                 }
               },
@@ -1748,6 +1794,13 @@
                   "kind": "scalar"
                 }
               },
+              "shiftId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
               "sourceId": {
                 "nullable": true,
                 "type": {
@@ -1800,6 +1853,22 @@
                   "model": "JournalLine",
                   "namespace": "public"
                 }
+              },
+              "shift": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "shiftId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "CashShift",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -1821,6 +1890,9 @@
                 },
                 "reversesId": {
                   "column": "reversesId"
+                },
+                "shiftId": {
+                  "column": "shiftId"
                 },
                 "sourceId": {
                   "column": "sourceId"
@@ -3709,6 +3781,113 @@
               "table": "ShopNode"
             }
           },
+          "ShopSettings": {
+            "fields": {
+              "closeTime": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastBackupNotice": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "lastOpenShiftNotice": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "maintenanceMode": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "notifyChannel": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "notifyOpenShift": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "notifyTarget": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "timeZone": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "closeTime": {
+                  "column": "closeTime"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastBackupNotice": {
+                  "column": "lastBackupNotice"
+                },
+                "lastOpenShiftNotice": {
+                  "column": "lastOpenShiftNotice"
+                },
+                "maintenanceMode": {
+                  "column": "maintenanceMode"
+                },
+                "notifyChannel": {
+                  "column": "notifyChannel"
+                },
+                "notifyOpenShift": {
+                  "column": "notifyOpenShift"
+                },
+                "notifyTarget": {
+                  "column": "notifyTarget"
+                },
+                "timeZone": {
+                  "column": "timeZone"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ShopSettings"
+            }
+          },
           "Supplier": {
             "fields": {
               "active": {
@@ -4081,6 +4260,23 @@
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
                   "nullable": false
+                },
+                "mustChangePassword": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "passwordChangedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "passwordHash": {
                   "codecId": "pg/text@1",
@@ -4855,6 +5051,11 @@
                   "dataType": "pg/uuid",
                   "nullable": true
                 },
+                "shiftId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
+                },
                 "sourceId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4873,6 +5074,25 @@
                 }
               },
               "foreignKeys": [
+                {
+                  "index": {
+                    "name": "JournalEntry_shiftId_idx_fee8a58d"
+                  },
+                  "source": {
+                    "columns": [
+                      "shiftId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "JournalEntry"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "CashShift"
+                  }
+                },
                 {
                   "index": {
                     "name": "JournalEntry_createdById_idx_8bf640ed"
@@ -4908,6 +5128,14 @@
                   ],
                   "name": "JournalEntry_postedAt_idx_5420e095",
                   "prefix": "JournalEntry_postedAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "shiftId"
+                  ],
+                  "name": "JournalEntry_shiftId_idx_fee8a58d",
+                  "prefix": "JournalEntry_shiftId_idx",
                   "unique": false
                 },
                 {
@@ -6734,6 +6962,97 @@
                 }
               ]
             },
+            "ShopSettings": {
+              "columns": {
+                "closeTime": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "21:00"
+                  },
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "shop"
+                  },
+                  "nullable": false
+                },
+                "lastBackupNotice": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "lastOpenShiftNotice": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "maintenanceMode": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "notifyChannel": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "both"
+                  },
+                  "nullable": false
+                },
+                "notifyOpenShift": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nullable": false
+                },
+                "notifyTarget": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
+                "timeZone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "America/Mexico_City"
+                  },
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Supplier": {
               "columns": {
                 "active": {
@@ -6795,8 +7114,8 @@
             "WasteRecord": {
               "checks": [
                 {
-                  "expression": "\"reason\" IN ('SPOILAGE', 'OVERCOOK', 'PREP_LOSS', 'THEFT', 'OTHER')",
-                  "name": "WasteRecord_reason_check_71374edd",
+                  "expression": "\"reason\" IN ('SPOILAGE', 'OVERCOOK', 'PREP_LOSS', 'THEFT', 'SALE_NOT_MADE', 'OTHER')",
+                  "name": "WasteRecord_reason_check_c5a3036b",
                   "prefix": "WasteRecord_reason_check"
                 }
               ],
@@ -7073,6 +7392,7 @@
                 "OVERCOOK",
                 "PREP_LOSS",
                 "THEFT",
+                "SALE_NOT_MADE",
                 "OTHER"
               ]
             }
@@ -7082,7 +7402,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1a68b8d60200d78431880c31df430b4f341be4aaa73a59917d03dcbb91df0755"
+    "storageHash": "d2e9ac5821cb8d4fc49e52408e039205f6312f8712a3f4beda524d78d12c3e0e"
   },
   "execution": {
     "executionHash": "867c0c1de34ac8a7b6b08614cb2f9732afb68f706622751aabffff4ebd3227e2",

@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../config/env.ts";
 import { db } from "../prisma/db.ts";
 import { trialBalance } from "../domain/ledger.ts";
 import { openShift, produce, recordWaste, sell } from "../domain/ops.ts";

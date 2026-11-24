@@ -6,6 +6,15 @@ import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts
 
 type ActorId = string;
 
+function businessDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 export async function audit(
   tx: Tx,
   input: {
@@ -53,16 +62,23 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
   const lines = await tx.orm.public.PurchaseLine.where({ purchaseId }).all();
   if (!lines.length) throw new AppError("La compra no tiene líneas");
 
+  // Defensivo: although the API rejects duplicates, older purchases may have them.
+  const grouped = new Map<string, { qtyMilli: number; value: number }>();
+  for (const line of lines) {
+    const value = line.valueCents > 0 ? line.valueCents : lineValue(line.qtyMilli, line.unitCostCents);
+    const previous = grouped.get(line.itemId) ?? { qtyMilli: 0, value: 0 };
+    grouped.set(line.itemId, { qtyMilli: previous.qtyMilli + line.qtyMilli, value: previous.value + value });
+  }
+
   let total = 0;
   const valued: { id: string; stockMilli: number; costCents: number; qtyMilli: number; value: number }[] = [];
-  const ordered = [...lines].sort((a, b) => a.itemId.localeCompare(b.itemId));
-  for (const line of ordered) {
-    const item = await lockItem(tx, line.itemId);
+  const ordered = [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [itemId, line] of ordered) {
+    const item = await lockItem(tx, itemId);
     if (item.kind !== "INSUMO") throw new AppError(`${item.name} no es un insumo`);
-    const value = line.valueCents > 0 ? line.valueCents : lineValue(line.qtyMilli, line.unitCostCents);
-    if (value <= 0) throw new AppError(`Costo inválido en ${item.name}`);
-    total += value;
-    valued.push({ id: item.id, stockMilli: item.stockMilli, costCents: item.costCents, qtyMilli: line.qtyMilli, value });
+    if (line.value <= 0 || line.qtyMilli <= 0) throw new AppError(`Línea inválida en ${item.name}`);
+    total += line.value;
+    valued.push({ id: item.id, stockMilli: item.stockMilli, costCents: item.costCents, qtyMilli: line.qtyMilli, value: line.value });
   }
 
   const creditKey: SystemKey =
@@ -85,6 +101,7 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
     sourceType: "PURCHASE",
     sourceId: purchase.id,
     createdById: actorId,
+    shiftId: await openShiftIdFor(tx, actorId),
     lines: [
       { systemKey: "INV_INSUMOS", debit: total },
       { systemKey: creditKey, credit: total },
@@ -249,6 +266,11 @@ export async function recordWaste(
   return { id: record.id, number, value: taken.value };
 }
 
+export async function openShiftIdFor(tx: Tx, actorId: ActorId): Promise<string | null> {
+  const shift = await tx.orm.public.CashShift.where({ cashierId: actorId, status: "OPEN" }).first();
+  return shift?.id ?? null;
+}
+
 export async function openShift(
   tx: Tx,
   input: { cashierId: ActorId; openingFloatCents: number; note?: string },
@@ -283,13 +305,25 @@ export async function closeShift(
   const shift = await tx.orm.public.CashShift.where({ id: input.shiftId }).forUpdate().first();
   if (!shift || shift.status !== "OPEN") throw new AppError("El turno no está abierto");
   if (shift.cashierId !== input.cashierId) throw new AppError("El turno es de otra persona", 403);
-  const expected = await accountBalance(tx, "CAJA");
+  // El esperado es del turno, no el saldo global de CAJA (que incluye capital y turnos anteriores).
+  const caja = await tx.orm.public.Account.where({ systemKey: "CAJA" }).first();
+  if (!caja) throw new AppError("Falta la cuenta de caja");
+  const entries = await tx.orm.public.JournalEntry.where({ shiftId: shift.id }).select("id").all();
+  let cashIn = 0;
+  let cashOut = 0;
+  for (const entry of entries) {
+    const lines = await tx.orm.public.JournalLine.where({ entryId: entry.id, accountId: caja.id }).all();
+    cashIn += lines.reduce((sum, line) => sum + line.debit, 0);
+    cashOut += lines.reduce((sum, line) => sum + line.credit, 0);
+  }
+  const expected = shift.openingFloatCents + cashIn - cashOut;
   const difference = input.countedCents - expected;
   if (difference > 0) {
     await postJournal(tx, {
       description: "Sobrante de caja al cierre",
       sourceType: "SHIFT",
       sourceId: shift.id,
+      shiftId: shift.id,
       createdById: input.cashierId,
       lines: [
         { systemKey: "CAJA", debit: difference },
@@ -301,6 +335,7 @@ export async function closeShift(
       description: "Faltante de caja al cierre",
       sourceType: "SHIFT",
       sourceId: shift.id,
+      shiftId: shift.id,
       createdById: input.cashierId,
       lines: [
         { systemKey: "FALTANTE", debit: -difference },
@@ -443,6 +478,7 @@ export async function sell(
       description: `Venta #${number}`,
       sourceType: "SALE",
       sourceId: sale.id,
+      shiftId: shift.id,
       createdById: input.cashierId,
       lines: journal,
     });
@@ -485,13 +521,24 @@ export async function sell(
 
 export async function voidSale(
   tx: Tx,
-  input: { saleId: string; actorId: ActorId; reason: string },
+  input: { saleId: string; actorId: ActorId; actorRole?: string; reason: string },
 ) {
   const reason = input.reason.trim();
   if (reason.length < 3) throw new AppError("Escribe el motivo de la cancelación");
   const sale = await tx.orm.public.Sale.where({ id: input.saleId }).forUpdate().first();
   if (!sale) throw new AppError("Venta no encontrada", 404);
   if (sale.status !== "PAID") throw new AppError("La venta ya está cancelada");
+  if (businessDay(sale.createdAt) !== businessDay(new Date())) {
+    throw new AppError("Solo se pueden anular ventas del mismo día");
+  }
+  const shift = sale.shiftId ? await tx.orm.public.CashShift.where({ id: sale.shiftId }).first() : null;
+  if (!shift || shift.status !== "OPEN") {
+    throw new AppError("La venta pertenece a un turno cerrado; usa un asiento de ajuste");
+  }
+  const manager = input.actorRole === "ADMIN" || input.actorRole === "CONTADOR";
+  if (!manager && shift.cashierId !== input.actorId) {
+    throw new AppError("La venta es de otro cajero", 403);
+  }
   const lines = await tx.orm.public.SaleLine.where({ saleId: sale.id }).all();
   for (const line of [...lines].sort((a, b) => a.itemId.localeCompare(b.itemId))) {
     const item = await lockItem(tx, line.itemId);
@@ -516,6 +563,7 @@ export async function voidSale(
       description: `Reverso de venta #${sale.number}`,
       sourceType: "SALE",
       sourceId: sale.id,
+      shiftId: sale.shiftId,
       createdById: input.actorId,
       lines: journal,
     });

@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'1a68b8d60200d78431880c31df430b4f341be4aaa73a59917d03dcbb91df0755'>;
+  StorageHashBase<'d2e9ac5821cb8d4fc49e52408e039205f6312f8712a3f4beda524d78d12c3e0e'>;
 export type ExecutionHash =
   ExecutionHashBase<'867c0c1de34ac8a7b6b08614cb2f9732afb68f706622751aabffff4ebd3227e2'>;
 export type ProfileHash =
@@ -380,8 +380,10 @@ type FieldTypeOverrides = {
       };
       readonly WasteRecord: {
         readonly reason: {
-          readonly output: 'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'OTHER';
-          readonly input: 'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'OTHER';
+          readonly output:
+            'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'SALE_NOT_MADE' | 'OTHER';
+          readonly input:
+            'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'SALE_NOT_MADE' | 'OTHER';
         };
       };
     };
@@ -501,8 +503,9 @@ type ColumnTypeOverrides = {
     };
     readonly WasteRecord: {
       readonly reason: {
-        readonly output: 'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'OTHER';
-        readonly input: 'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'OTHER';
+        readonly output:
+          'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'SALE_NOT_MADE' | 'OTHER';
+        readonly input: 'SPOILAGE' | 'OVERCOOK' | 'PREP_LOSS' | 'THEFT' | 'SALE_NOT_MADE' | 'OTHER';
       };
     };
   };
@@ -540,6 +543,8 @@ export namespace Models {
     displayName: FieldOutputTypes['public']['Actor']['displayName'];
     email: FieldOutputTypes['public']['Actor']['email'];
     id: FieldOutputTypes['public']['Actor']['id'];
+    mustChangePassword: FieldOutputTypes['public']['Actor']['mustChangePassword'];
+    passwordChangedAt: FieldOutputTypes['public']['Actor']['passwordChangedAt'];
     passwordHash: FieldOutputTypes['public']['Actor']['passwordHash'];
     role: FieldOutputTypes['public']['Actor']['role'];
     status: FieldOutputTypes['public']['Actor']['status'];
@@ -588,8 +593,9 @@ export namespace Models {
     openingFloatCents: FieldOutputTypes['public']['CashShift']['openingFloatCents'];
     status: FieldOutputTypes['public']['CashShift']['status'];
     cashier: public_Actor;
+    entries: public_JournalEntry[];
     sales: public_Sale[];
-    readonly [RelationKeys]?: 'cashier' | 'sales';
+    readonly [RelationKeys]?: 'cashier' | 'entries' | 'sales';
   };
   export type public_Counter = {
     key: FieldOutputTypes['public']['Counter']['key'];
@@ -673,11 +679,13 @@ export namespace Models {
     number: FieldOutputTypes['public']['JournalEntry']['number'];
     postedAt: FieldOutputTypes['public']['JournalEntry']['postedAt'];
     reversesId: FieldOutputTypes['public']['JournalEntry']['reversesId'];
+    shiftId: FieldOutputTypes['public']['JournalEntry']['shiftId'];
     sourceId: FieldOutputTypes['public']['JournalEntry']['sourceId'];
     sourceType: FieldOutputTypes['public']['JournalEntry']['sourceType'];
     createdBy: public_Actor;
     lines: public_JournalLine[];
-    readonly [RelationKeys]?: 'createdBy' | 'lines';
+    shift: public_CashShift | null;
+    readonly [RelationKeys]?: 'createdBy' | 'lines' | 'shift';
   };
   export type public_JournalLine = {
     accountId: FieldOutputTypes['public']['JournalLine']['accountId'];
@@ -870,6 +878,18 @@ export namespace Models {
     tx: FieldOutputTypes['public']['ShopNode']['tx'];
     readonly [RelationKeys]?: never;
   };
+  export type public_ShopSettings = {
+    closeTime: FieldOutputTypes['public']['ShopSettings']['closeTime'];
+    id: FieldOutputTypes['public']['ShopSettings']['id'];
+    lastBackupNotice: FieldOutputTypes['public']['ShopSettings']['lastBackupNotice'];
+    lastOpenShiftNotice: FieldOutputTypes['public']['ShopSettings']['lastOpenShiftNotice'];
+    maintenanceMode: FieldOutputTypes['public']['ShopSettings']['maintenanceMode'];
+    notifyChannel: FieldOutputTypes['public']['ShopSettings']['notifyChannel'];
+    notifyOpenShift: FieldOutputTypes['public']['ShopSettings']['notifyOpenShift'];
+    notifyTarget: FieldOutputTypes['public']['ShopSettings']['notifyTarget'];
+    timeZone: FieldOutputTypes['public']['ShopSettings']['timeZone'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Supplier = {
     active: FieldOutputTypes['public']['Supplier']['active'];
     createdAt: FieldOutputTypes['public']['Supplier']['createdAt'];
@@ -924,6 +944,7 @@ export declare const models: {
     Session: Models.public_Session;
     ShopBrand: Models.public_ShopBrand;
     ShopNode: Models.public_ShopNode;
+    ShopSettings: Models.public_ShopSettings;
     Supplier: Models.public_Supplier;
     WasteRecord: Models.public_WasteRecord;
   };
@@ -1036,6 +1057,23 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/uuid';
                   readonly codecId: 'pg/uuid@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly mustChangePassword: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly passwordChangedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly passwordHash: {
@@ -1689,6 +1727,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly shiftId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly sourceId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1718,6 +1762,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'JournalEntry_shiftId_idx_fee8a58d';
+                  readonly prefix: 'JournalEntry_shiftId_idx';
+                  readonly columns: readonly ['shiftId'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'JournalEntry_sourceType_sourceId_idx_9b8c3bc3';
                   readonly prefix: 'JournalEntry_sourceType_sourceId_idx';
                   readonly columns: readonly ['sourceType', 'sourceId'];
@@ -1725,6 +1775,18 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'JournalEntry';
+                    readonly columns: readonly ['shiftId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'CashShift';
+                    readonly columns: readonly ['id'];
+                  };
+                },
                 {
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
@@ -3130,6 +3192,98 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly ShopSettings: {
+              columns: {
+                readonly closeTime: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', '21:00'>;
+                  };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'shop'>;
+                  };
+                  readonly many: false;
+                };
+                readonly lastBackupNotice: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly lastOpenShiftNotice: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly maintenanceMode: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly notifyChannel: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'both'>;
+                  };
+                  readonly many: false;
+                };
+                readonly notifyOpenShift: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly notifyTarget: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                  readonly many: false;
+                };
+                readonly timeZone: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'America/Mexico_City'>;
+                  };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly Supplier: {
               columns: {
                 readonly active: {
@@ -3368,7 +3522,14 @@ type ContractBase = Omit<
             };
             readonly waste_reason: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['SPOILAGE', 'OVERCOOK', 'PREP_LOSS', 'THEFT', 'OTHER'];
+              readonly values: readonly [
+                'SPOILAGE',
+                'OVERCOOK',
+                'PREP_LOSS',
+                'THEFT',
+                'SALE_NOT_MADE',
+                'OTHER',
+              ];
             };
           };
         };
@@ -3442,6 +3603,10 @@ type ContractBase = Omit<
     readonly Session: { readonly namespace: 'public' & NamespaceId; readonly model: 'Session' };
     readonly ShopBrand: { readonly namespace: 'public' & NamespaceId; readonly model: 'ShopBrand' };
     readonly ShopNode: { readonly namespace: 'public' & NamespaceId; readonly model: 'ShopNode' };
+    readonly ShopSettings: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ShopSettings';
+    };
     readonly Supplier: { readonly namespace: 'public' & NamespaceId; readonly model: 'Supplier' };
     readonly WasteRecord: {
       readonly namespace: 'public' & NamespaceId;
@@ -3534,6 +3699,18 @@ type ContractBase = Omit<
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly mustChangePassword: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly passwordChangedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
               };
               readonly passwordHash: {
                 readonly nullable: true;
@@ -3675,6 +3852,8 @@ type ContractBase = Omit<
                 readonly displayName: { readonly column: 'displayName' };
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
+                readonly mustChangePassword: { readonly column: 'mustChangePassword' };
+                readonly passwordChangedAt: { readonly column: 'passwordChangedAt' };
                 readonly passwordHash: { readonly column: 'passwordHash' };
                 readonly role: { readonly column: 'role' };
                 readonly status: { readonly column: 'status' };
@@ -3789,6 +3968,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['cashierId'];
                   readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly entries: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'JournalEntry';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['shiftId'];
                 };
               };
               readonly sales: {
@@ -4246,6 +4436,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
+              readonly shiftId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
               readonly sourceId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -4279,6 +4473,18 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['entryId'];
                 };
               };
+              readonly shift: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'CashShift';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['shiftId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
             };
             readonly storage: {
               readonly table: 'JournalEntry';
@@ -4290,6 +4496,7 @@ type ContractBase = Omit<
                 readonly number: { readonly column: 'number' };
                 readonly postedAt: { readonly column: 'postedAt' };
                 readonly reversesId: { readonly column: 'reversesId' };
+                readonly shiftId: { readonly column: 'shiftId' };
                 readonly sourceId: { readonly column: 'sourceId' };
                 readonly sourceType: { readonly column: 'sourceType' };
               };
@@ -5421,6 +5628,70 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ShopSettings: {
+            readonly fields: {
+              readonly closeTime: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly lastBackupNotice: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly lastOpenShiftNotice: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly maintenanceMode: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly notifyChannel: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly notifyOpenShift: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly notifyTarget: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly timeZone: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'ShopSettings';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly closeTime: { readonly column: 'closeTime' };
+                readonly id: { readonly column: 'id' };
+                readonly lastBackupNotice: { readonly column: 'lastBackupNotice' };
+                readonly lastOpenShiftNotice: { readonly column: 'lastOpenShiftNotice' };
+                readonly maintenanceMode: { readonly column: 'maintenanceMode' };
+                readonly notifyChannel: { readonly column: 'notifyChannel' };
+                readonly notifyOpenShift: { readonly column: 'notifyOpenShift' };
+                readonly notifyTarget: { readonly column: 'notifyTarget' };
+                readonly timeZone: { readonly column: 'timeZone' };
+              };
+            };
+          };
           readonly Supplier: {
             readonly fields: {
               readonly active: {
@@ -5699,6 +5970,7 @@ type ContractBase = Omit<
               { readonly name: 'OVERCOOK'; readonly value: 'OVERCOOK' },
               { readonly name: 'PREP_LOSS'; readonly value: 'PREP_LOSS' },
               { readonly name: 'THEFT'; readonly value: 'THEFT' },
+              { readonly name: 'SALE_NOT_MADE'; readonly value: 'SALE_NOT_MADE' },
               { readonly name: 'OTHER'; readonly value: 'OTHER' },
             ];
           };
@@ -5789,6 +6061,7 @@ type ContractBase = Omit<
             { readonly name: 'OVERCOOK'; readonly value: 'OVERCOOK' },
             { readonly name: 'PREP_LOSS'; readonly value: 'PREP_LOSS' },
             { readonly name: 'THEFT'; readonly value: 'THEFT' },
+            { readonly name: 'SALE_NOT_MADE'; readonly value: 'SALE_NOT_MADE' },
             { readonly name: 'OTHER'; readonly value: 'OTHER' },
           ];
         };

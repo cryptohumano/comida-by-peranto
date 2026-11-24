@@ -1,5 +1,6 @@
-import "dotenv/config";
+import { env } from "../config/env.ts";
 import { existsSync, readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -7,6 +8,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { secureHeaders } from "hono/secure-headers";
 import QRCode from "qrcode";
 import type { Hex } from "viem";
 import { db } from "../prisma/db.ts";
@@ -40,7 +42,7 @@ type BuyLine =
 
 function parseBuyLines(raw: unknown): BuyLine[] {
   if (!Array.isArray(raw) || raw.length === 0) throw new AppError("Agrega insumos");
-  return raw.map((line) => {
+  const parsed = raw.map((line) => {
     const row = line as Record<string, unknown>;
     const itemId = text(row.itemId, "Insumo");
     if (typeof row.qtyUnit === "string" && (row.total !== undefined || row.priceUnit === undefined)) {
@@ -66,6 +68,9 @@ function parseBuyLines(raw: unknown): BuyLine[] {
       unitCostCents: assertInt(row.unitCostCents, "Costo"),
     };
   });
+  const seen = new Set(parsed.map((line) => line.itemId));
+  if (seen.size !== parsed.length) throw new AppError("Un insumo aparece dos veces en la compra");
+  return parsed;
 }
 
 async function insertBuyLines(tx: Tx, purchaseId: string, lines: BuyLine[]) {
@@ -165,6 +170,7 @@ import {
 import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, shopBackup } from "../domain/shop-data.ts";
 import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
+import { notify, notifyMessage } from "../domain/notifications.ts";
 import type { AuthPurpose } from "../domain/peranto.ts";
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -175,10 +181,32 @@ const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO"]);
 const KINDS = new Set(["INSUMO", "PRODUCTO"]);
 const UNITS = new Set(["KG", "G", "L", "ML", "PZA"]);
 const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO"]);
+let maintenanceMode = env.maintenanceMode;
 
 type Actor = NonNullable<Awaited<ReturnType<typeof actorFromRequest>>>;
 
 const app = new Hono();
+
+app.use(
+  "*",
+  secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'", "data:"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      connectSrc: ["'self'"],
+    },
+    crossOriginResourcePolicy: false,
+    strictTransportSecurity: env.isProduction ? "max-age=31536000; includeSubDomains" : false,
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xFrameOptions: "DENY",
+  }),
+);
 
 app.onError((err, c) => {
   if (err instanceof AppError) {
@@ -195,12 +223,31 @@ app.onError((err, c) => {
   return c.json({ error: "Error interno" }, 500);
 });
 
+function isPrivateAddress(ip: string): boolean {
+  if (!isIP(ip)) return false;
+  if (ip === "::1" || ip.startsWith("127.") || ip === "::ffff:127.0.0.1") return true;
+  if (ip.startsWith("10.") || ip.startsWith("192.168.") || ip.startsWith("fc") || ip.startsWith("fd")) return true;
+  const second = Number(ip.split(".")[1]);
+  return ip.startsWith("172.") && second >= 16 && second <= 31;
+}
+
 function clientIp(c: Context): string | null {
+  let remote: string | null = null;
   try {
-    return getConnInfo(c).remote.address ?? null;
+    remote = getConnInfo(c).remote.address ?? null;
   } catch {
-    return null;
+    remote = null;
   }
+  const trustedProxy = env.trustProxy !== "none" && (!remote || isPrivateAddress(remote));
+  if (trustedProxy && env.trustProxy === "cloudflare") {
+    const header = c.req.header("cf-connecting-ip")?.trim();
+    if (header && isIP(header)) return header;
+  }
+  if (trustedProxy && env.trustProxy === "railway") {
+    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded && isIP(forwarded)) return forwarded;
+  }
+  return remote;
 }
 
 function requestOrigin(c: Context): string {
@@ -218,11 +265,17 @@ function requestOrigin(c: Context): string {
 }
 
 async function readJson(c: Context): Promise<Record<string, unknown>> {
+  let limit = env.bodyLimit;
+  if (c.req.path === "/api/admin/restore") limit = 25 * 1024 * 1024;
+  else if (c.req.path.startsWith("/api/items") || c.req.path.startsWith("/api/admin/profile")) limit = 8 * 1024 * 1024;
+  const declared = Number(c.req.header("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > limit) throw new AppError("El cuerpo de la petición es demasiado grande", 413);
   try {
     const value = await c.req.json();
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       throw new AppError("JSON inválido");
     }
+    if (JSON.stringify(value).length > limit) throw new AppError("El cuerpo de la petición es demasiado grande", 413);
     return value as Record<string, unknown>;
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -350,7 +403,7 @@ function shopHost() {
 }
 
 function envPublicOrigin() {
-  return process.env.PUBLIC_ORIGIN?.trim().replace(/\/$/, "") || "";
+  return env.publicOrigin;
 }
 
 function tunnelOriginFromFile() {
@@ -365,7 +418,7 @@ function tunnelOriginFromFile() {
 
 function localLanApiOrigin() {
   const host = shopHost();
-  const port = Number(process.env.PORT ?? 8787);
+  const port = env.port;
   return host ? `http://${host}:${port}` : `http://127.0.0.1:${port}`;
 }
 
@@ -547,6 +600,7 @@ function presentActor(actor: {
   role: Role;
   status: "ACTIVE" | "SUSPENDED";
   createdAt: Date;
+  mustChangePassword?: boolean;
 }, authMethod?: "PASSWORD" | "DID" | null) {
   return {
     id: actor.id,
@@ -558,6 +612,7 @@ function presentActor(actor: {
     status: actor.status,
     createdAt: actor.createdAt,
     authMethod: authMethod ?? null,
+    mustChangePassword: actor.mustChangePassword ?? false,
     permissions: permissionsFor(actor.role),
   };
 }
@@ -576,7 +631,7 @@ async function issueSession(c: Context, actorId: string, authMethod: "PASSWORD" 
     httpOnly: true,
     sameSite: "Lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: env.cookieSecure,
     maxAge: SESSION_MS / 1000,
   });
 }
@@ -591,22 +646,41 @@ function startOfBusinessDay(): Date {
   return new Date(`${day}T00:00:00-06:00`);
 }
 
-async function tooManyAttempts(key: string) {
+async function tooManyAttempts(key: string, limit = 8) {
   const since = new Date(Date.now() - 15 * 60 * 1000);
   const attempts = await db.orm.public.LoginAttempt.where((row) => row.key.eq(key))
     .where((row) => row.failedAt.gte(since))
     .all();
-  return attempts.length >= 8;
+  return attempts.length >= limit;
 }
 
-app.get("/api/health", (c) => c.json({ ok: true, service: "el-irlandes" }));
+app.use("*", async (c, next) => {
+  if (maintenanceMode && c.req.path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    throw new AppError("El puesto está en mantenimiento. No se pueden registrar operaciones.", 503);
+  }
+  await next();
+});
+
+app.get("/api/health", (c) =>
+  c.json({ ok: true, service: "comida-by-peranto", maintenance: maintenanceMode }),
+);
+
+app.get("/api/ready", async (c) => {
+  try {
+    await db.orm.public.Account.first();
+    return c.json({ ok: true, db: true, maintenance: maintenanceMode, timeZone: env.timeZone });
+  } catch (error) {
+    console.error("ready:", error);
+    return c.json({ ok: false, db: false }, 503);
+  }
+});
 
 app.post("/api/auth/login", async (c) => {
   const body = await readJson(c);
   const email = text(body.email, "Correo").toLowerCase();
   const password = text(body.password, "Contraseña");
   const ip = clientIp(c);
-  if ((await tooManyAttempts(email)) || (ip && (await tooManyAttempts(`ip:${ip}`)))) {
+  if ((await tooManyAttempts(email, 5)) || (ip && (await tooManyAttempts(`ip:${ip}`, 20)))) {
     throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
   }
   const actor = await db.orm.public.Actor.where({ email }).first();
@@ -628,7 +702,7 @@ app.post("/api/auth/logout", async (c) => {
   }
   deleteCookie(c, COOKIE, {
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: env.cookieSecure,
   });
   return c.json({ ok: true });
 });
@@ -636,6 +710,39 @@ app.post("/api/auth/logout", async (c) => {
 app.get("/api/auth/me", async (c) => {
   const session = await openSession(c);
   return c.json({ actor: session ? presentActor(session.actor, session.authMethod) : null });
+});
+
+app.post("/api/auth/password", async (c) => {
+  const session = await openSession(c);
+  if (!session) throw new AppError("No autenticado", 401);
+  const body = await readJson(c);
+  const current = text(body.currentPassword, "Contraseña actual");
+  const next = text(body.newPassword, "Contraseña nueva");
+  if (next.length < 12) throw new AppError("La contraseña necesita al menos 12 caracteres");
+  if (!session.actor.passwordHash || !(await verifyPassword(current, session.actor.passwordHash))) {
+    throw new AppError("La contraseña actual no es correcta", 401);
+  }
+  const passwordHash = await hashPassword(next);
+  const authMethod = session.authMethod;
+  const actorId = session.actor.id;
+  await db.transaction(async (tx) => {
+    await tx.orm.public.Actor.where({ id: actorId }).update({
+      passwordHash,
+      passwordChangedAt: new Date(),
+      mustChangePassword: false,
+    });
+    // Las sesiones anteriores dejan de ser válidas. Se emite una nueva abajo.
+    await tx.orm.public.Session.where({ actorId }).deleteAll();
+    await audit(tx, {
+      actorId,
+      action: "auth.password.change",
+      entity: "Actor",
+      entityId: actorId,
+    });
+  });
+  await issueSession(c, actorId, authMethod);
+  const actor = await db.orm.public.Actor.where({ id: actorId }).first();
+  return c.json({ actor: presentActor(actor!, authMethod) });
 });
 
 app.post("/api/auth/did/challenge", async (c) => {
@@ -1448,7 +1555,12 @@ app.post("/api/sales/:id/void", async (c) => {
   const actor = await requireActor(c, "pos.void");
   const body = await readJson(c);
   await db.transaction((tx) =>
-    voidSale(tx, { saleId: c.req.param("id"), actorId: actor.id, reason: text(body.reason, "Motivo") }),
+    voidSale(tx, {
+      saleId: c.req.param("id"),
+      actorId: actor.id,
+      actorRole: actor.role,
+      reason: text(body.reason, "Motivo"),
+    }),
   );
   return c.json({ ok: true });
 });
@@ -1589,7 +1701,7 @@ app.post("/api/users", async (c) => {
   let passwordHash: string | null = null;
   if (passwordRaw.trim()) {
     const password = text(passwordRaw, "Contraseña");
-    if (password.length < 8) throw new AppError("La contraseña necesita al menos 8 caracteres");
+    if (password.length < 12) throw new AppError("La contraseña necesita al menos 12 caracteres");
     passwordHash = await hashPassword(password);
   } else if (!did) {
     throw new AppError("Sin DID vinculado hace falta contraseña");
@@ -1607,6 +1719,7 @@ app.post("/api/users", async (c) => {
       displayName,
       email,
       passwordHash,
+      mustChangePassword: Boolean(passwordHash),
       role,
       did,
       address: did ? parseDid(did).address : null,
@@ -1659,10 +1772,12 @@ app.patch("/api/users/:id", async (c) => {
       email = next || null;
     }
     let passwordHash = target.passwordHash;
+    let passwordChanged = false;
     if (body.password !== undefined && String(body.password).trim()) {
       const password = text(body.password, "Contraseña");
-      if (password.length < 8) throw new AppError("La contraseña necesita al menos 8 caracteres");
+      if (password.length < 12) throw new AppError("La contraseña necesita al menos 12 caracteres");
       passwordHash = await hashPassword(password);
+      passwordChanged = true;
     }
     if (promoting) {
       const didLinked = Boolean((did ?? target.did)?.trim());
@@ -1670,7 +1785,7 @@ app.patch("/api/users/:id", async (c) => {
         if (!email) throw new AppError("Sin DID: asigna un correo de respaldo");
         const taken = await tx.orm.public.Actor.where({ email }).first();
         if (taken && taken.id !== target.id) throw new AppError("Ese correo ya existe");
-        if (!passwordHash) throw new AppError("Sin DID: define una contraseña de al menos 8 caracteres");
+        if (!passwordHash) throw new AppError("Sin DID: define una contraseña de al menos 12 caracteres");
       } else if (email && email !== target.email) {
         const taken = await tx.orm.public.Actor.where({ email }).first();
         if (taken && taken.id !== target.id) throw new AppError("Ese correo ya existe");
@@ -1688,17 +1803,20 @@ app.patch("/api/users/:id", async (c) => {
       displayName: body.displayName === undefined ? target.displayName : text(body.displayName, "Nombre"),
       email,
       passwordHash,
+      passwordChangedAt: passwordChanged ? new Date() : target.passwordChangedAt,
+      mustChangePassword: passwordChanged ? true : target.mustChangePassword,
       role,
       status,
       did,
       address: did ? parseDid(did).address : null,
     });
+    if (passwordChanged) await tx.orm.public.Session.where({ actorId: id }).deleteAll();
     await audit(tx, {
       actorId: actor.id,
       action: promoting ? "user.promote" : "user.update",
       entity: "Actor",
       entityId: id,
-      detail: { role, status, did, promoted: promoting },
+      detail: { role, status, did, promoted: promoting, passwordChanged },
     });
     const next = await tx.orm.public.Actor.where({ id }).first();
     if (!next) throw new AppError("Persona no encontrada", 404);
@@ -2253,6 +2371,55 @@ app.put("/api/shop", async (c) => {
   const saved = await shopProfile();
   if (saved.transferClabe) saved.transferQr = await codeImage(await speiPayUrl(c));
   return c.json(saved);
+});
+
+app.get("/api/settings", async (c) => {
+  await requireActor(c, "users.manage");
+  const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
+  return c.json({ settings: settings ?? { id: "shop" } });
+});
+
+app.patch("/api/settings", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const patch: Record<string, unknown> = {};
+  if (body.closeTime !== undefined) {
+    const value = text(body.closeTime, "Hora de cierre");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new AppError("Hora inválida");
+    patch.closeTime = value;
+  }
+  if (body.timeZone !== undefined) patch.timeZone = text(body.timeZone, "Zona horaria");
+  if (body.notifyOpenShift !== undefined) patch.notifyOpenShift = Boolean(body.notifyOpenShift);
+  if (body.notifyChannel !== undefined) {
+    const value = text(body.notifyChannel, "Canal");
+    if (!["none", "telegram", "resend", "both"].includes(value)) throw new AppError("Canal inválido");
+    patch.notifyChannel = value;
+  }
+  if (body.notifyTarget !== undefined) patch.notifyTarget = String(body.notifyTarget ?? "").slice(0, 200);
+  if (body.maintenanceMode !== undefined) patch.maintenanceMode = Boolean(body.maintenanceMode);
+  const settings = await db.transaction(async (tx) => {
+    let row = await tx.orm.public.ShopSettings.where({ id: "shop" }).first();
+    if (!row) row = await tx.orm.public.ShopSettings.create({ id: "shop" });
+    const updated = await tx.orm.public.ShopSettings.where({ id: "shop" }).update(patch);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "settings.update",
+      entity: "ShopSettings",
+      entityId: "shop",
+      detail: patch,
+    });
+    return updated ?? row;
+  });
+  if (typeof patch.maintenanceMode === "boolean") maintenanceMode = patch.maintenanceMode;
+  return c.json({ settings });
+});
+
+app.post("/api/settings/test-notification", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const result = await notify(
+    notifyMessage("Prueba de avisos", `Enviado por ${actor.displayName} desde Comida by Peranto.`),
+  );
+  return c.json({ ok: true, result });
 });
 
 app.get("/api/admin/backup", async (c) => {
@@ -2829,10 +2996,13 @@ if (existsSync(dist)) {
   });
 }
 
-const port = Number(process.env.PORT ?? 8787);
+const port = env.port;
 await ensureChart();
 await ensureCounters();
 await ensureOtrosInsumo();
-serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, () => {
-  console.log(`El Irlandés API http://0.0.0.0:${port}`);
+const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
+if (!settings) await db.orm.public.ShopSettings.create({ id: "shop" });
+else maintenanceMode = env.maintenanceMode || settings.maintenanceMode;
+serve({ fetch: app.fetch, hostname: env.host, port }, () => {
+  console.log(`Comida by Peranto API http://${env.host}:${port}`);
 });

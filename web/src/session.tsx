@@ -11,6 +11,7 @@ export type Actor = {
   role: string;
   status: string;
   authMethod: "PASSWORD" | "DID" | null;
+  mustChangePassword: boolean;
   permissions: string[];
 };
 

@@ -96,6 +96,7 @@ export async function postJournal(
     createdById: string;
     lines: DraftLine[];
     reversesId?: string | null;
+    shiftId?: string | null;
   },
 ) {
   const accounts = (await tx.orm.public.Account.all()) as AccountRow[];
@@ -125,6 +126,7 @@ export async function postJournal(
     description: input.description.trim(),
     sourceType: input.sourceType,
     sourceId: input.sourceId ?? null,
+    shiftId: input.shiftId ?? null,
     createdById: input.createdById,
     reversesId: input.reversesId ?? null,
   });

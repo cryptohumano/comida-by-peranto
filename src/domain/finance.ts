@@ -1,5 +1,5 @@
 import { AppError } from "./errors.ts";
-import { audit } from "./ops.ts";
+import { audit, openShiftIdFor } from "./ops.ts";
 import { accountBalance, postJournal, trialBalance, type SystemKey, type Tx } from "./ledger.ts";
 import { db } from "../prisma/db.ts";
 
@@ -48,6 +48,7 @@ export async function fundShop(
     description,
     sourceType: "FINANCE",
     createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: [
       { systemKey: input.into, debit: cents },
       { systemKey: "CAPITAL", credit: cents },
@@ -75,6 +76,7 @@ export async function withdrawShop(
     description,
     sourceType: "FINANCE",
     createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: [
       { systemKey: "CAPITAL", debit: cents },
       { systemKey: input.into, credit: cents },
@@ -101,6 +103,7 @@ export async function recordExpense(
     description: `Gasto: ${note}`,
     sourceType: "FINANCE",
     createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: [
       { systemKey: "GASTOS", debit: cents, memo: note },
       { systemKey: input.into, credit: cents, memo: note },
@@ -126,6 +129,7 @@ export async function recordIncome(
     description: `Ingreso: ${note}`,
     sourceType: "FINANCE",
     createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: [
       { systemKey: input.into, debit: cents, memo: note },
       { systemKey: "OTROS_INGRESOS", credit: cents, memo: note },
@@ -162,6 +166,7 @@ export async function undoFinance(tx: Tx, input: { actorId: string; entryId: str
     sourceType: entry.sourceType === "FINANCE" ? "FINANCE" : "MANUAL",
     createdById: input.actorId,
     reversesId: entry.id,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: lines.flatMap((line) => {
       const systemKey = line.account?.systemKey;
       if (!systemKey) return [];

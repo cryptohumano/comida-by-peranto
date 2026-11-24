@@ -1,0 +1,438 @@
+[
+  {
+    "id": "dropCheckConstraint.WasteRecord.WasteRecord_reason_check_71374edd",
+    "label": "Drop check constraint \"WasteRecord_reason_check_71374edd\" on \"WasteRecord\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "WasteRecord_reason_check_71374edd",
+        "table": "WasteRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"WasteRecord_reason_check_71374edd\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "WasteRecord_reason_check_71374edd",
+          "public",
+          "\"public\".\"WasteRecord\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"WasteRecord_reason_check_71374edd\" on \"WasteRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"WasteRecord_reason_check_71374edd\"",
+        "sql": "ALTER TABLE \"public\".\"WasteRecord\" DROP CONSTRAINT \"WasteRecord_reason_check_71374edd\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"WasteRecord_reason_check_71374edd\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "WasteRecord_reason_check_71374edd",
+          "public",
+          "\"public\".\"WasteRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"WasteRecord_reason_check_71374edd\" on \"WasteRecord\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ShopSettings",
+    "label": "Create table \"ShopSettings\"",
+    "summary": "Creates table \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ShopSettings\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShopSettings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ShopSettings\"",
+        "sql": "CREATE TABLE \"public\".\"ShopSettings\" (\n  \"closeTime\" text DEFAULT '21:00' NOT NULL,\n  \"id\" text DEFAULT 'shop' NOT NULL,\n  \"lastBackupNotice\" timestamptz(3),\n  \"lastOpenShiftNotice\" timestamptz(3),\n  \"maintenanceMode\" bool DEFAULT false NOT NULL,\n  \"notifyChannel\" text DEFAULT 'both' NOT NULL,\n  \"notifyOpenShift\" bool DEFAULT true NOT NULL,\n  \"notifyTarget\" text DEFAULT '' NOT NULL,\n  \"timeZone\" text DEFAULT 'America/Mexico_City' NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ShopSettings\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ShopSettings\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ShopSettings\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.mustChangePassword",
+    "label": "Add column \"mustChangePassword\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "mustChangePassword",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"mustChangePassword\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mustChangePassword"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"mustChangePassword\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"mustChangePassword\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"mustChangePassword\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"mustChangePassword\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mustChangePassword"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"mustChangePassword\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"mustChangePassword\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mustChangePassword",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"mustChangePassword\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mustChangePassword",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.passwordChangedAt",
+    "label": "Add column \"passwordChangedAt\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "passwordChangedAt",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"passwordChangedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "passwordChangedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"passwordChangedAt\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"passwordChangedAt\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"passwordChangedAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"passwordChangedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "passwordChangedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"passwordChangedAt\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"passwordChangedAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "passwordChangedAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.JournalEntry.shiftId",
+    "label": "Add column \"shiftId\" to \"JournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "shiftId",
+        "table": "JournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"shiftId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "JournalEntry",
+          "shiftId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"shiftId\" on \"JournalEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"shiftId\"",
+        "sql": "ALTER TABLE \"public\".\"JournalEntry\" ADD COLUMN \"shiftId\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"shiftId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "JournalEntry",
+          "shiftId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"shiftId\" on \"JournalEntry\""
+        }
+      },
+      {
+        "description": "verify column \"shiftId\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "JournalEntry",
+          "shiftId",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.WasteRecord.WasteRecord_reason_check_c5a3036b",
+    "label": "Add check constraint \"WasteRecord_reason_check_c5a3036b\" on \"WasteRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "WasteRecord_reason_check_c5a3036b",
+        "table": "WasteRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"WasteRecord_reason_check_c5a3036b\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "WasteRecord_reason_check_c5a3036b",
+          "public",
+          "\"public\".\"WasteRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"WasteRecord_reason_check_c5a3036b\" on \"WasteRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"WasteRecord_reason_check_c5a3036b\"",
+        "sql": "ALTER TABLE \"public\".\"WasteRecord\" ADD CONSTRAINT \"WasteRecord_reason_check_c5a3036b\" CHECK (\"reason\" IN ('SPOILAGE', 'OVERCOOK', 'PREP_LOSS', 'THEFT', 'SALE_NOT_MADE', 'OTHER'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"WasteRecord_reason_check_c5a3036b\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "WasteRecord_reason_check_c5a3036b",
+          "public",
+          "\"public\".\"WasteRecord\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.JournalEntry.JournalEntry_shiftId_idx_fee8a58d",
+    "label": "Create index \"JournalEntry_shiftId_idx_fee8a58d\" on \"JournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "JournalEntry_shiftId_idx_fee8a58d",
+        "table": "JournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"JournalEntry_shiftId_idx_fee8a58d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"JournalEntry_shiftId_idx_fee8a58d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"JournalEntry_shiftId_idx_fee8a58d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"JournalEntry_shiftId_idx_fee8a58d\"",
+        "sql": "CREATE INDEX \"JournalEntry_shiftId_idx_fee8a58d\" ON \"public\".\"JournalEntry\" (\"shiftId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"JournalEntry_shiftId_idx_fee8a58d\" exists on \"JournalEntry\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"JournalEntry_shiftId_idx_fee8a58d\"",
+          "i",
+          "I",
+          "\"public\".\"JournalEntry\"",
+          "btree",
+          "[\"shiftId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.JournalEntry.JournalEntry_shiftId_fkey",
+    "label": "Add foreign key \"JournalEntry_shiftId_fkey\" on \"JournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "JournalEntry_shiftId_fkey",
+        "table": "JournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"JournalEntry_shiftId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JournalEntry_shiftId_fkey",
+          "public",
+          "\"public\".\"JournalEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"JournalEntry_shiftId_fkey\" on \"JournalEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"JournalEntry_shiftId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"JournalEntry\"\nADD CONSTRAINT \"JournalEntry_shiftId_fkey\"\nFOREIGN KEY (\"shiftId\")\nREFERENCES \"public\".\"CashShift\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"JournalEntry_shiftId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "JournalEntry_shiftId_fkey",
+          "public",
+          "\"public\".\"JournalEntry\"",
+          "f",
+          "[\"shiftId\"]",
+          "\"public\".\"CashShift\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

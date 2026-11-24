@@ -116,6 +116,9 @@ function Shell() {
     if (location.pathname === "/" || location.pathname === "/menu") return <PublicMenu />;
     return <Navigate to="/login" replace />;
   }
+  if (actor.mustChangePassword && location.pathname !== "/cambiar-contrasena") {
+    return <Navigate to="/cambiar-contrasena" replace />;
+  }
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
@@ -174,6 +177,7 @@ function Shell() {
       <main className="px-3 py-3 pb-16 md:px-6 md:pb-3">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
           <Route path="/menu" element={<Gate permission="menu.read"><MenuPage /></Gate>} />
           <Route path="/tablero" element={<Gate permission="tablero.read"><TableroPage /></Gate>} />
           <Route path="/estadisticas" element={<DidGate><EstadisticasPage /></DidGate>} />
@@ -209,7 +213,7 @@ function LoginPage() {
 
   async function enter(next: Actor) {
     setActor(next);
-    navigate(next.role === "CLIENTE" ? "/menu" : "/tablero");
+    navigate(next.mustChangePassword ? "/cambiar-contrasena" : next.role === "CLIENTE" ? "/menu" : "/tablero");
   }
 
   async function onPassword(event: FormEvent) {
@@ -343,6 +347,95 @@ function LoginPage() {
         </div>
       </form>
       </div>
+    </div>
+  );
+}
+
+function ChangePasswordPage() {
+  const { actor, setActor } = useSession();
+  const navigate = useNavigate();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (next.length < 12) {
+      setError("La contraseña necesita al menos 12 caracteres");
+      return;
+    }
+    if (next !== confirm) {
+      setError("Las contraseñas no coinciden");
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await api<{ actor: Actor }>("/api/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      setActor(data.actor);
+      navigate(data.actor.role === "CLIENTE" ? "/menu" : "/tablero", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cambiar la contraseña");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!actor) return <Navigate to="/login" replace />;
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-10">
+      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-line bg-card p-6">
+        <div>
+          <h1 className="font-display text-2xl text-pine italic">Cambia tu contraseña</h1>
+          <p className="mt-1 text-sm text-ink/70">
+            Por seguridad, define una contraseña nueva antes de seguir operando.
+          </p>
+        </div>
+        <label className="block text-sm">
+          Contraseña actual
+          <input
+            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(event) => setCurrent(event.target.value)}
+          />
+        </label>
+        <label className="block text-sm">
+          Contraseña nueva
+          <input
+            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            type="password"
+            autoComplete="new-password"
+            value={next}
+            onChange={(event) => setNext(event.target.value)}
+          />
+        </label>
+        <label className="block text-sm">
+          Repite la contraseña nueva
+          <input
+            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </label>
+        {error ? <p className="text-sm text-brick">{error}</p> : null}
+        <button
+          type="submit"
+          className="w-full rounded-xl bg-pine px-4 py-2 text-white disabled:opacity-50"
+          disabled={busy}
+        >
+          {busy ? "Guardando…" : "Guardar contraseña"}
+        </button>
+      </form>
     </div>
   );
 }

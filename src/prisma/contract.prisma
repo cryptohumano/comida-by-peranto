@@ -97,8 +97,9 @@ enum waste_reason {
   SPOILAGE  = "SPOILAGE"
   OVERCOOK  = "OVERCOOK"
   PREP_LOSS = "PREP_LOSS"
-  THEFT     = "THEFT"
-  OTHER     = "OTHER"
+  THEFT         = "THEFT"
+  SALE_NOT_MADE = "SALE_NOT_MADE"
+  OTHER         = "OTHER"
 }
 
 enum reward_kind {
@@ -122,9 +123,11 @@ enum credential_status {
 model Actor {
   id           Uuid          @id @onCreate(uuid(7))
   displayName  String
-  email        String?       @unique
-  passwordHash String?
-  did          String?       @unique
+  email             String?       @unique
+  passwordHash      String?
+  mustChangePassword Boolean      @default(false)
+  passwordChangedAt  DateTime?
+  did               String?       @unique
   address      String?
   role         actor_role
   status       actor_status  @default(ACTIVE)
@@ -207,6 +210,8 @@ model JournalEntry {
   description String
   sourceType  source_type
   sourceId    String?
+  shiftId     Uuid?
+  shift       CashShift?     @relation(fields: [shiftId], references: [id])
   createdById Uuid
   createdBy   Actor          @relation(fields: [createdById], references: [id])
   reversesId  Uuid?
@@ -215,6 +220,7 @@ model JournalEntry {
   @@index([postedAt])
   @@index([sourceType, sourceId])
   @@index([createdById])
+  @@index([shiftId])
 }
 
 model JournalLine {
@@ -360,6 +366,7 @@ model CashShift {
   openedAt          DateTime     @default(now()) @onCreate(now())
   closedAt          DateTime?
   sales             Sale[]
+  entries           JournalEntry[]
 
   @@index([cashierId, status])
 }
@@ -441,6 +448,18 @@ model ShopBrand {
   transferClabe       String?
   transferBeneficiary String?
   acceptCard          Boolean @default(false)
+}
+
+model ShopSettings {
+  id                  String   @id @default("shop")
+  closeTime           String   @default("21:00")
+  timeZone            String   @default("America/Mexico_City")
+  notifyOpenShift     Boolean  @default(true)
+  notifyChannel       String   @default("both")
+  notifyTarget        String   @default("")
+  maintenanceMode     Boolean  @default(false)
+  lastOpenShiftNotice DateTime?
+  lastBackupNotice    DateTime?
 }
 
 model IssuedCredential {

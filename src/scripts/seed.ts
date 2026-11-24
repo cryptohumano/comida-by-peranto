@@ -1,11 +1,17 @@
-import "dotenv/config";
+import { env } from "../config/env.ts";
 import { db } from "../prisma/db.ts";
 import { CHART, postJournal } from "../domain/ledger.ts";
 import { nextNumber } from "../domain/ledger.ts";
 import { produce, receivePurchase } from "../domain/ops.ts";
 import { hashPassword } from "../domain/password.ts";
 
-const password = process.env.SEED_PASSWORD ?? "Irlandes.2026";
+if (env.isProduction || process.env.SEED_ALLOW !== "YES") {
+  throw new Error("El seed solo corre en desarrollo con SEED_ALLOW=YES");
+}
+const password = process.env.SEED_PASSWORD;
+if (!password || password.length < 12) {
+  throw new Error("SEED_PASSWORD debe tener al menos 12 caracteres");
+}
 
 const existing = await db.orm.public.Actor.where({ email: "admin@elirlandes.mx" }).first();
 if (existing) {
@@ -25,24 +31,28 @@ await db.transaction(async (tx) => {
     displayName: "Administrador",
     email: "admin@elirlandes.mx",
     passwordHash,
+    mustChangePassword: true,
     role: "ADMIN",
   });
   await tx.orm.public.Actor.create({
     displayName: "Contabilidad",
     email: "cuentas@elirlandes.mx",
     passwordHash,
+    mustChangePassword: true,
     role: "CONTADOR",
   });
   await tx.orm.public.Actor.create({
     displayName: "Horno",
     email: "horno@elirlandes.mx",
     passwordHash,
+    mustChangePassword: true,
     role: "OPERADOR",
   });
   await tx.orm.public.Actor.create({
     displayName: "Caja",
     email: "caja@elirlandes.mx",
     passwordHash,
+    mustChangePassword: true,
     role: "CAJERO",
   });
 

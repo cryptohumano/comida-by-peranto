@@ -7,4 +7,4 @@ COPY . .
 RUN npm run build:web && chmod +x scripts/railway-start.sh
 ENV NODE_ENV=production
 EXPOSE 8787
-CMD ["./scripts/railway-start.sh"]
+CMD ["./scripts/start.sh"]

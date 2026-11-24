@@ -73,10 +73,12 @@ execFileSync(
   { stdio: "inherit" },
 );
 
-const children = [
-  spawn("npx", ["tsx", "watch", "src/server/index.ts"], { stdio: "inherit" }),
-  spawn("npx", ["vite", "--config", "web/vite.config.ts", "--host", "0.0.0.0"], { stdio: "inherit" }),
-];
+// La API primero: Vite proxea /api y debe encontrarla ya escuchando.
+const api = spawn("npx", ["tsx", "watch", "src/server/index.ts"], { stdio: "inherit" });
+await waitForPort("127.0.0.1", apiPort);
+
+const web = spawn("npx", ["vite", "--config", "web/vite.config.ts", "--host", "0.0.0.0"], { stdio: "inherit" });
+const children = [api, web];
 
 function shutdown() {
   for (const child of children) child.kill("SIGTERM");

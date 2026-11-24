@@ -1,0 +1,247 @@
+[
+  {
+    "id": "table.Promotion",
+    "label": "Create table \"Promotion\"",
+    "summary": "Creates table \"Promotion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Promotion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Promotion\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Promotion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Promotion\"",
+        "sql": "CREATE TABLE \"public\".\"Promotion\" (\n  \"active\" bool DEFAULT true NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"discountBps\" int4 DEFAULT 0 NOT NULL,\n  \"endsAt\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"itemId\" uuid NOT NULL,\n  \"kind\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"priceCents\" int4 DEFAULT 0 NOT NULL,\n  \"startsAt\" timestamptz(3) NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"Promotion_kind_check_b109851b\" CHECK (\"kind\" IN ('PERCENT', 'PRICE')),\n  CONSTRAINT \"promotion_window_20c1ac54\" CHECK (\"endsAt\" > \"startsAt\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Promotion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Promotion\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.Promotion.Promotion_itemId_idx_41357140",
+    "label": "Create index \"Promotion_itemId_idx_41357140\" on \"Promotion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Promotion_itemId_idx_41357140",
+        "table": "Promotion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Promotion_itemId_idx_41357140\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_itemId_idx_41357140\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Promotion_itemId_idx_41357140\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Promotion_itemId_idx_41357140\"",
+        "sql": "CREATE INDEX \"Promotion_itemId_idx_41357140\" ON \"public\".\"Promotion\" (\"itemId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Promotion_itemId_idx_41357140\" exists on \"Promotion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_itemId_idx_41357140\"",
+          "i",
+          "I",
+          "\"public\".\"Promotion\"",
+          "btree",
+          "[\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Promotion.Promotion_itemId_startsAt_endsAt_idx_04f924c1",
+    "label": "Create index \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\" on \"Promotion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Promotion_itemId_startsAt_endsAt_idx_04f924c1",
+        "table": "Promotion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_itemId_startsAt_endsAt_idx_04f924c1\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\"",
+        "sql": "CREATE INDEX \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\" ON \"public\".\"Promotion\" (\"itemId\", \"startsAt\", \"endsAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Promotion_itemId_startsAt_endsAt_idx_04f924c1\" exists on \"Promotion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_itemId_startsAt_endsAt_idx_04f924c1\"",
+          "i",
+          "I",
+          "\"public\".\"Promotion\"",
+          "btree",
+          "[\"itemId\",\"startsAt\",\"endsAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Promotion.Promotion_startsAt_endsAt_idx_11b019e2",
+    "label": "Create index \"Promotion_startsAt_endsAt_idx_11b019e2\" on \"Promotion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Promotion_startsAt_endsAt_idx_11b019e2",
+        "table": "Promotion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Promotion_startsAt_endsAt_idx_11b019e2\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_startsAt_endsAt_idx_11b019e2\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Promotion_startsAt_endsAt_idx_11b019e2\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Promotion_startsAt_endsAt_idx_11b019e2\"",
+        "sql": "CREATE INDEX \"Promotion_startsAt_endsAt_idx_11b019e2\" ON \"public\".\"Promotion\" (\"startsAt\", \"endsAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Promotion_startsAt_endsAt_idx_11b019e2\" exists on \"Promotion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Promotion_startsAt_endsAt_idx_11b019e2\"",
+          "i",
+          "I",
+          "\"public\".\"Promotion\"",
+          "btree",
+          "[\"startsAt\",\"endsAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Promotion.Promotion_itemId_fkey",
+    "label": "Add foreign key \"Promotion_itemId_fkey\" on \"Promotion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Promotion_itemId_fkey",
+        "table": "Promotion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Promotion_itemId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Promotion_itemId_fkey",
+          "public",
+          "\"public\".\"Promotion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Promotion_itemId_fkey\" on \"Promotion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Promotion_itemId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Promotion\"\nADD CONSTRAINT \"Promotion_itemId_fkey\"\nFOREIGN KEY (\"itemId\")\nREFERENCES \"public\".\"Item\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Promotion_itemId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Promotion_itemId_fkey",
+          "public",
+          "\"public\".\"Promotion\"",
+          "f",
+          "[\"itemId\"]",
+          "\"public\".\"Item\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

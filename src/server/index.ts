@@ -1,0 +1,2838 @@
+import "dotenv/config";
+import { existsSync, readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import QRCode from "qrcode";
+import type { Hex } from "viem";
+import { db } from "../prisma/db.ts";
+import { parseClabe, formatClabe } from "../domain/clabe.ts";
+import { pesosLabel, speiPayHtml, speiPayPath } from "../domain/spei-pay.ts";
+import { AppError } from "../domain/errors.ts";
+import { accountBalance, ensureChart, ensureCounters, nextNumber, postJournal, trialBalance, type Tx } from "../domain/ledger.ts";
+import { financeView, fundShop, recordExpense, recordIncome, undoFinance, withdrawShop, type FinanceKind, type Purse } from "../domain/finance.ts";
+import { quoteFinalPrice, quotePurchase } from "../domain/measure.ts";
+
+function purchaseQuote(input: Parameters<typeof quotePurchase>[0]) {
+  try {
+    return quotePurchase(input);
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "Línea de compra inválida");
+  }
+}
+
+function purchaseTotal(input: Parameters<typeof quoteFinalPrice>[0]) {
+  try {
+    return quoteFinalPrice(input);
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "Línea de compra inválida");
+  }
+}
+
+type BuyLine =
+  | { itemId: string; qty: number; qtyUnit: string; totalPesos: number }
+  | { itemId: string; qty: number; qtyUnit: string; pricePesos: number; priceUnit: string }
+  | { itemId: string; qtyMilli: number; unitCostCents: number };
+
+function parseBuyLines(raw: unknown): BuyLine[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new AppError("Agrega insumos");
+  return raw.map((line) => {
+    const row = line as Record<string, unknown>;
+    const itemId = text(row.itemId, "Insumo");
+    if (typeof row.qtyUnit === "string" && (row.total !== undefined || row.priceUnit === undefined)) {
+      return {
+        itemId,
+        qty: Number(String(row.qty ?? "").replace(",", ".")),
+        qtyUnit: text(row.qtyUnit, "Unidad"),
+        totalPesos: Number(String(row.total ?? "").replace(",", ".")),
+      };
+    }
+    if (typeof row.qtyUnit === "string") {
+      return {
+        itemId,
+        qty: Number(String(row.qty ?? "").replace(",", ".")),
+        qtyUnit: text(row.qtyUnit, "Unidad"),
+        pricePesos: Number(String(row.price ?? "").replace(",", ".")),
+        priceUnit: text(row.priceUnit, "Unidad del precio"),
+      };
+    }
+    return {
+      itemId,
+      qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+      unitCostCents: assertInt(row.unitCostCents, "Costo"),
+    };
+  });
+}
+
+async function insertBuyLines(tx: Tx, purchaseId: string, lines: BuyLine[]) {
+  for (const line of lines) {
+    const item = await tx.orm.public.Item.where({ id: line.itemId }).first();
+    if (!item || item.kind !== "INSUMO") throw new AppError("La compra solo recibe insumos");
+    const quoted = "totalPesos" in line
+      ? purchaseTotal({
+          qty: line.qty,
+          qtyUnit: line.qtyUnit,
+          totalPesos: line.totalPesos,
+          stockUnit: item.unit,
+        })
+      : "qtyUnit" in line
+      ? purchaseQuote({
+          qty: line.qty,
+          qtyUnit: line.qtyUnit,
+          pricePesos: line.pricePesos,
+          priceUnit: line.priceUnit,
+          stockUnit: item.unit,
+        })
+      : {
+          qtyMilli: line.qtyMilli,
+          unitCostCents: line.unitCostCents,
+          totalCents: lineValue(line.qtyMilli, line.unitCostCents),
+        };
+    if (quoted.qtyMilli <= 0 || quoted.totalCents <= 0) throw new AppError("Línea de compra inválida");
+    await tx.orm.public.PurchaseLine.create({
+      purchaseId,
+      itemId: line.itemId,
+      qtyMilli: quoted.qtyMilli,
+      unitCostCents: quoted.unitCostCents,
+      valueCents: quoted.totalCents,
+    });
+  }
+}
+import { assertInt, lineValue } from "../domain/money.ts";
+import {
+  CIGO_LOCATION_WAIVER,
+  closeShift,
+  openShift,
+  produce,
+  receivePurchase,
+  recordWaste,
+  replaceRecipe,
+  sell,
+  voidSale,
+  audit,
+} from "../domain/ops.ts";
+import { hashPassword, hashSessionToken, newSessionToken, verifyPassword } from "../domain/password.ts";
+import {
+  addressesEqual,
+  authMessage,
+  canonicalDid,
+  holderFromPresentation,
+  parseDid,
+  recoverSigner,
+} from "../domain/peranto.ts";
+import { can, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
+import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
+import {
+  activePromotionsByItem,
+  effectiveUnitPriceCents,
+  parsePromotionWindow,
+  presentPromotion,
+  livePromotionSummaries,
+  promotionLive,
+} from "../domain/promotions.ts";
+import {
+  altaLink,
+  newChallengeHex,
+  parseIdentityQr,
+  parseShareQr,
+  recoverEnroll,
+  recoverShare,
+  retoLink,
+} from "../domain/cigo.ts";
+import { mexicoDay, monthBounds, monthDays } from "../domain/stats.ts";
+import { finishDelivery, parkDelivery, readDelivery } from "../domain/delivery.ts";
+import {
+  brandColor,
+  buildMemberCredential,
+  createNode,
+  credentialLogo,
+  discoveredNodes,
+  pageLogo,
+  shopName,
+  nodeFromReceipt,
+  prepareNode,
+  publishCredential,
+  readNodeName,
+  revokeOnChain,
+  serviceDid,
+  serviceKey,
+  serviceTreasury,
+} from "../domain/issuer.ts";
+import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, shopBackup } from "../domain/shop-data.ts";
+import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
+import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
+import type { AuthPurpose } from "../domain/peranto.ts";
+
+const SESSION_MS = 12 * 60 * 60 * 1000;
+const COOKIE = "irlandes_session";
+const WASTE = new Set(["SPOILAGE", "OVERCOOK", "PREP_LOSS", "THEFT", "OTHER"]);
+const PAY = new Set(["CASH", "CARD", "TRANSFER"]);
+const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO"]);
+const KINDS = new Set(["INSUMO", "PRODUCTO"]);
+const UNITS = new Set(["KG", "G", "L", "ML", "PZA"]);
+const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO"]);
+
+type Actor = NonNullable<Awaited<ReturnType<typeof actorFromRequest>>>;
+
+const app = new Hono();
+
+app.onError((err, c) => {
+  if (err instanceof AppError) {
+    return c.json({ error: err.message }, err.status as 400);
+  }
+  const sqlState = typeof err === "object" && err !== null && "sqlState" in err ? String((err as { sqlState?: string }).sqlState) : "";
+  if (sqlState === "23505") {
+    return c.json({ error: "Conflicto de folio en el servidor. Recarga la página e intenta otra vez." }, 409);
+  }
+  if (sqlState === "22P02") {
+    return c.json({ error: "Un identificador no es válido." }, 400);
+  }
+  console.error(err);
+  return c.json({ error: "Error interno" }, 500);
+});
+
+function clientIp(c: Context): string | null {
+  try {
+    return getConnInfo(c).remote.address ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function requestOrigin(c: Context): string {
+  const origin = c.req.header("origin");
+  if (origin) return origin;
+  const referer = c.req.header("referer");
+  if (referer) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      /* sigue el origen de desarrollo */
+    }
+  }
+  return "http://localhost:5173";
+}
+
+async function readJson(c: Context): Promise<Record<string, unknown>> {
+  try {
+    const value = await c.req.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new AppError("JSON inválido");
+    }
+    return value as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError("JSON inválido");
+  }
+}
+
+function text(value: unknown, label: string): string {
+  if (typeof value !== "string" || !value.trim()) throw new AppError(`${label} es obligatorio`);
+  return value.trim();
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function entityId(value: unknown, label: string): string {
+  const id = text(value, label);
+  if (!UUID_RE.test(id)) throw new AppError(`${label} no es válido`);
+  return id;
+}
+
+function optionalText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function noteField(value: unknown, label: string, max: number) {
+  if (typeof value !== "string") throw new AppError(`${label} no se pudo leer`);
+  const clean = value.trim();
+  if (clean.length > max) throw new AppError(`${label} admite hasta ${max} caracteres`);
+  return clean;
+}
+
+function sheetInt(value: unknown, label: string, max: number) {
+  const number = assertInt(value ?? 0, label);
+  if (number < 0 || number > max) throw new AppError(`${label} está fuera de rango`);
+  return number;
+}
+
+function sheetFrom(body: Record<string, unknown>) {
+  const data: {
+    description?: string;
+    portion?: string;
+    allergens?: string;
+    kcal?: number;
+    proteinDg?: number;
+    fatDg?: number;
+    carbsDg?: number;
+    sodiumMg?: number;
+  } = {};
+  if (body.description !== undefined) data.description = noteField(body.description, "Descripción", 400);
+  if (body.portion !== undefined) data.portion = noteField(body.portion, "Porción", 80);
+  if (body.allergens !== undefined) data.allergens = noteField(body.allergens, "Alérgenos", 200);
+  if (body.kcal !== undefined) data.kcal = sheetInt(body.kcal, "Energía", 5000);
+  if (body.proteinDg !== undefined) data.proteinDg = sheetInt(body.proteinDg, "Proteínas", 5000);
+  if (body.fatDg !== undefined) data.fatDg = sheetInt(body.fatDg, "Grasas", 5000);
+  if (body.carbsDg !== undefined) data.carbsDg = sheetInt(body.carbsDg, "Carbohidratos", 5000);
+  if (body.sodiumMg !== undefined) data.sodiumMg = sheetInt(body.sodiumMg, "Sodio", 20000);
+  return data;
+}
+
+function memberName(value: unknown) {
+  const clean = text(value, "Nombre").replace(/\s+/g, " ");
+  if (clean.length < 2 || clean.length > 80) throw new AppError("El nombre usa entre 2 y 80 caracteres");
+  return clean;
+}
+
+function memberPhone(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const clean = value.trim();
+  if (!/^[+0-9][0-9 -]{7,18}$/.test(clean)) throw new AppError("El teléfono no tiene un formato usable");
+  return clean;
+}
+
+function decodeImage(value: string) {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match || value.length > 1_200_000) throw new AppError("La imagen tiene que ser JPG, PNG o WebP y pesar menos de 800 KB");
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length < 32 || bytes.length > 800_000) throw new AppError("La imagen tiene que pesar menos de 800 KB");
+  const mime = match[1] === "jpeg" ? "image/jpeg" : match[1] === "png" ? "image/png" : "image/webp";
+  const jpeg = mime === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const png = mime === "image/png" && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const webp = mime === "image/webp" && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  if (!jpeg && !png && !webp) throw new AppError("Ese archivo no es una imagen");
+  return { mime, bytes };
+}
+
+function coordinate(value: unknown, label: string, min: number, max: number) {
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number) || number < min || number > max) throw new AppError(`El GPS no trae una ${label.toLowerCase()} usable`);
+  return number;
+}
+
+function imageField(value: unknown) {
+  if (value === null) return null;
+  if (typeof value !== "string") throw new AppError("La imagen no se pudo leer");
+  decodeImage(value);
+  return value;
+}
+
+function withoutImage<T extends { imageData: string | null }>(item: T) {
+  const { imageData, ...rest } = item;
+  return { ...rest, hasImage: Boolean(imageData) };
+}
+
+async function picturedRevs() {
+  const rows = await db.orm.public.Item.where((item) => item.imageData.isNotNull()).select("id", "imageRev").all();
+  return new Map(rows.map((row) => [row.id, row.imageRev]));
+}
+
+function customerHandoff(releasedName: string | null, detail: string) {
+  if (!releasedName) return detail;
+  return `${releasedName} conserva su correo. Esta identidad de CiGo queda como cliente. ${detail}`.trim();
+}
+
+function shopHost() {
+  const found: string[] = [];
+  for (const rows of Object.values(networkInterfaces())) {
+    for (const row of rows ?? []) {
+      if (row.family === "IPv4" && !row.internal) found.push(row.address);
+    }
+  }
+  return found.find((ip) => ip === "192.168.100.110")
+    ?? found.find((ip) => ip.startsWith("192.168.100."))
+    ?? found.find((ip) => ip.startsWith("192.168."))
+    ?? "";
+}
+
+function envPublicOrigin() {
+  return process.env.PUBLIC_ORIGIN?.trim().replace(/\/$/, "") || "";
+}
+
+function tunnelOriginFromFile() {
+  const explicit = process.env.TUNNEL_URL?.trim().replace(/\/$/, "");
+  if (explicit) return explicit;
+  const file = fileURLToPath(new URL("../../.tunnel-url", import.meta.url));
+  if (!existsSync(file)) return "";
+  const value = readFileSync(file, "utf8").trim().replace(/\/$/, "");
+  if (!/^https?:\/\/[^\s/]+$/.test(value)) return "";
+  return value;
+}
+
+function localLanApiOrigin() {
+  const host = shopHost();
+  const port = Number(process.env.PORT ?? 8787);
+  return host ? `http://${host}:${port}` : `http://127.0.0.1:${port}`;
+}
+
+function isDevWebPort(port: string) {
+  return port === "5173" || port === "4173" || port === "";
+}
+
+function publishedOrigin() {
+  return envPublicOrigin();
+}
+
+function isPublicOrigin(origin: string) {
+  try {
+    const url = new URL(origin);
+    const host = url.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") return false;
+    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)) return false;
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function isLanOrigin(origin: string) {
+  try {
+    const host = new URL(origin).hostname;
+    return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function isLoopbackOrigin(origin: string) {
+  try {
+    const host = new URL(origin).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/** URL que clientes pueden abrir (QR / enlaces). No usa túneles efímeros salvo `USE_TUNNEL_URL=1`. */
+function deliveryOrigin(c: Context) {
+  const env = envPublicOrigin();
+  if (env) return env;
+
+  const origin = requestOrigin(c);
+  if (isPublicOrigin(origin)) return origin;
+  if (isLanOrigin(origin)) {
+    try {
+      const url = new URL(origin);
+      if (isDevWebPort(url.port)) return localLanApiOrigin();
+    } catch {
+      /* sigue */
+    }
+    return origin;
+  }
+
+  const forwardedHost = c.req.header("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() ?? "https";
+  if (forwardedHost && !forwardedHost.includes("localhost")) {
+    const candidate = `${forwardedProto}://${forwardedHost}`;
+    if (isPublicOrigin(candidate)) return candidate;
+  }
+
+  const reqHost = c.req.header("host")?.trim();
+  if (reqHost && !reqHost.startsWith("localhost") && !reqHost.startsWith("127.0.0.1")) {
+    try {
+      const url = new URL(`http://${reqHost}`);
+      if (isLanOrigin(url.origin)) {
+        if (isDevWebPort(url.port)) return localLanApiOrigin();
+        return url.origin;
+      }
+    } catch {
+      /* sigue */
+    }
+  }
+
+  if (isLoopbackOrigin(origin)) return localLanApiOrigin();
+
+  if (process.env.USE_TUNNEL_URL === "1") {
+    const tunnel = tunnelOriginFromFile();
+    if (tunnel) return tunnel;
+  }
+
+  return localLanApiOrigin();
+}
+
+function deliveryToken(value: unknown) {
+  const token = text(value, "Enlace").toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(token)) throw new AppError("Ese enlace no trae una credencial");
+  return token;
+}
+
+async function credentialForCustomer(customerId: string) {
+  const customer = await db.orm.public.Actor.where({ id: customerId }).first();
+  if (!customer || customer.role !== "CLIENTE") throw new AppError("Ese cliente no tiene credencial");
+  const own = await db.orm.public.IssuedCredential.where({ actorId: customer.id, status: "ACTIVE" }).first();
+  if (own) return own;
+  if (!customer.did) return null;
+  return db.orm.public.IssuedCredential.where({ subjectDid: customer.did, status: "ACTIVE" }).first();
+}
+
+async function credentialDelivery(c: Context, jwt: string, subjectDid: string) {
+  const parked = parkDelivery({ jwt, holder: parseDid(subjectDid).address });
+  const deliveryUrl = `${deliveryOrigin(c)}/e/${parked.token}`;
+  return {
+    deliveryUrl,
+    deliveryQr: await codeImage(deliveryUrl),
+    link: `https://peranto.app/cigo#${jwt}`,
+  };
+}
+
+async function codeImage(value: string) {
+  try {
+    return await QRCode.toDataURL(value, { errorCorrectionLevel: "L", margin: 1, width: 360 });
+  } catch {
+    return "";
+  }
+}
+
+function asRows(value: unknown, emptyMessage: string): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length === 0) throw new AppError(emptyMessage);
+  return value.filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row));
+}
+
+async function openSession(c: Context) {
+  const token = getCookie(c, COOKIE);
+  if (!token) return null;
+  const session = await db.orm.public.Session.where({ tokenHash: hashSessionToken(token) }).first();
+  if (!session || session.expiresAt.getTime() < Date.now()) return null;
+  const actor = await db.orm.public.Actor.where({ id: session.actorId }).first();
+  if (!actor || actor.status !== "ACTIVE") return null;
+  return { actor, authMethod: session.authMethod };
+}
+
+async function actorFromRequest(c: Context) {
+  return (await openSession(c))?.actor ?? null;
+}
+
+async function requireActor(c: Context, permission: Permission) {
+  const actor = await actorFromRequest(c);
+  if (!actor) throw new AppError("No autenticado", 401);
+  if (!can(actor.role, permission)) throw new AppError("No tienes permiso para esto", 403);
+  return actor;
+}
+
+async function requirePlatformDid(c: Context) {
+  const session = await openSession(c);
+  if (!session) throw new AppError("No autenticado", 401);
+  if (session.authMethod !== "DID" || !session.actor.did || !PLATFORM.has(session.actor.role)) {
+    throw new AppError("Entra con el DID de administración, caja, horno o contabilidad", 403);
+  }
+  return session.actor;
+}
+
+/** Caja exige DID vinculado en el perfil (rol CAJERO). */
+async function requireCajaDid(actor: { role: Role; did: string | null }) {
+  if (actor.role === "CAJERO" && !actor.did?.trim()) {
+    throw new AppError(
+      "El puesto de caja requiere un DID vinculado. Un administrador debe firmar y vincular tu did:peranto.",
+      403,
+    );
+  }
+}
+
+async function requirePosActor(c: Context, permission: Permission) {
+  const actor = await requireActor(c, permission);
+  await requireCajaDid(actor);
+  return actor;
+}
+
+function presentActor(actor: {
+  id: string;
+  displayName: string;
+  email: string | null;
+  did: string | null;
+  address: string | null;
+  role: Role;
+  status: "ACTIVE" | "SUSPENDED";
+  createdAt: Date;
+}, authMethod?: "PASSWORD" | "DID" | null) {
+  return {
+    id: actor.id,
+    displayName: actor.displayName,
+    email: actor.email,
+    did: actor.did,
+    address: actor.address,
+    role: actor.role,
+    status: actor.status,
+    createdAt: actor.createdAt,
+    authMethod: authMethod ?? null,
+    permissions: permissionsFor(actor.role),
+  };
+}
+
+async function issueSession(c: Context, actorId: string, authMethod: "PASSWORD" | "DID") {
+  const token = newSessionToken();
+  await db.orm.public.Session.create({
+    actorId,
+    tokenHash: hashSessionToken(token),
+    authMethod,
+    expiresAt: new Date(Date.now() + SESSION_MS),
+    userAgent: c.req.header("user-agent") ?? null,
+    ip: clientIp(c),
+  });
+  setCookie(c, COOKIE, token, {
+    httpOnly: true,
+    sameSite: "Lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: SESSION_MS / 1000,
+  });
+}
+
+function startOfBusinessDay(): Date {
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  return new Date(`${day}T00:00:00-06:00`);
+}
+
+async function tooManyAttempts(key: string) {
+  const since = new Date(Date.now() - 15 * 60 * 1000);
+  const attempts = await db.orm.public.LoginAttempt.where((row) => row.key.eq(key))
+    .where((row) => row.failedAt.gte(since))
+    .all();
+  return attempts.length >= 8;
+}
+
+app.get("/api/health", (c) => c.json({ ok: true, service: "el-irlandes" }));
+
+app.post("/api/auth/login", async (c) => {
+  const body = await readJson(c);
+  const email = text(body.email, "Correo").toLowerCase();
+  const password = text(body.password, "Contraseña");
+  const ip = clientIp(c);
+  if ((await tooManyAttempts(email)) || (ip && (await tooManyAttempts(`ip:${ip}`)))) {
+    throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
+  }
+  const actor = await db.orm.public.Actor.where({ email }).first();
+  const valid = actor?.passwordHash ? await verifyPassword(password, actor.passwordHash) : false;
+  if (!actor || !valid || actor.status !== "ACTIVE") {
+    await db.orm.public.LoginAttempt.create({ key: email });
+    if (ip) await db.orm.public.LoginAttempt.create({ key: `ip:${ip}` });
+    throw new AppError("Correo o contraseña incorrectos", 401);
+  }
+  await issueSession(c, actor.id, "PASSWORD");
+  return c.json({ actor: presentActor(actor, "PASSWORD") });
+});
+
+app.post("/api/auth/logout", async (c) => {
+  const token = getCookie(c, COOKIE);
+  if (token) {
+    const session = await db.orm.public.Session.where({ tokenHash: hashSessionToken(token) }).first();
+    if (session) await db.orm.public.Session.where({ id: session.id }).delete();
+  }
+  deleteCookie(c, COOKIE, {
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+  });
+  return c.json({ ok: true });
+});
+
+app.get("/api/auth/me", async (c) => {
+  const session = await openSession(c);
+  return c.json({ actor: session ? presentActor(session.actor, session.authMethod) : null });
+});
+
+app.post("/api/auth/did/challenge", async (c) => {
+  const body = await readJson(c);
+  const purpose: AuthPurpose =
+    body.purpose === "link" ? "link" : body.purpose === "customer" ? "customer" : "login";
+  if (purpose === "link") await requireActor(c, "tablero.read");
+  const nonce = newSessionToken();
+  const origin = requestOrigin(c);
+  const row = await db.orm.public.DidChallenge.create({
+    nonce,
+    origin,
+    purpose,
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
+  return c.json({ challengeId: row.id, nonce, origin, purpose });
+});
+
+app.post("/api/auth/did/verify", async (c) => {
+  const body = await readJson(c);
+  const challengeId = text(body.challengeId, "Reto");
+  const result = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+      throw new AppError("El reto expiró. Pide otro.", 401);
+    }
+    if (challenge.purpose !== "login") throw new AppError("Este reto no es de acceso", 401);
+    const did = await didFromBody(body, challenge.nonce, challenge.origin, "login");
+    await rejectRevokedPresentation(tx, body.presentation);
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+    return loginActorFromDid(tx, did, body.presentation);
+  });
+  await issueSession(c, result.id, "DID");
+  await db.orm.public.AuditLog.create({
+    actorId: result.id,
+    action: "auth.did",
+    entity: "Actor",
+    entityId: result.id,
+    detail: JSON.stringify({ did: result.did }),
+  });
+  return c.json({ actor: presentActor(result, "DID") });
+});
+
+app.post("/api/auth/cigo/challenge", async (c) => {
+  const nonce = newChallengeHex();
+  const origin = requestOrigin(c);
+  const row = await db.orm.public.DidChallenge.create({
+    nonce,
+    origin,
+    purpose: "cigo-login",
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
+  const link = `${retoLink(nonce, (await shopProfile()).name)}&return=${encodeURIComponent(`${origin}/login?reto=${row.id}`)}`;
+  return c.json({ challengeId: row.id, link, qr: await codeImage(link) });
+});
+
+app.post("/api/auth/cigo/enter", async (c) => {
+  const body = await readJson(c);
+  const ip = clientIp(c);
+  if (ip && (await tooManyAttempts(`cigo:${ip}`))) {
+    throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
+  }
+  const challengeId = text(body.challengeId, "Reto");
+  const parsed = parseShareQr(text(body.code, "Código"));
+  if (!parsed) throw new AppError("Ese código no es la respuesta de CiGo");
+  let actor;
+  try {
+    actor = await db.transaction(async (tx) => {
+      const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+      if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+        throw new AppError("El reto expiró. Pide otro.", 401);
+      }
+      if (challenge.purpose !== "cigo-login") throw new AppError("Este reto no es de acceso", 401);
+      let signer: string;
+      try {
+        signer = await recoverShare(challenge.nonce, parsed.credHash, parsed.signature);
+      } catch {
+        throw new AppError("La firma de CiGo no cuadra", 401);
+      }
+      const cred = await tx.orm.public.IssuedCredential.where({ credHash: parsed.credHash }).first();
+      if (cred?.status === "REVOKED") throw new AppError("Esa credencial está revocada", 401);
+      if (cred && !addressesEqual(signer, parseDid(cred.subjectDid).address)) {
+        throw new AppError("La firma no es del titular", 401);
+      }
+      const did = cred?.subjectDid || `did:peranto:paseo:${signer}`;
+      const customer = await ensureCustomer(tx, did, parsed.name || cred?.fullName || undefined);
+      if (cred && cred.actorId !== customer.id) {
+        await tx.orm.public.IssuedCredential.where({ id: cred.id }).update({ actorId: customer.id });
+      }
+      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+      await audit(tx, {
+        actorId: customer.id,
+        action: "auth.cigo",
+        entity: "Actor",
+        entityId: customer.id,
+        detail: { did: customer.did },
+      });
+      return customer;
+    });
+  } catch (error) {
+    if (error instanceof AppError && error.message === "La firma de CiGo no cuadra" && ip) {
+      await db.orm.public.LoginAttempt.create({ key: `cigo:${ip}` });
+    }
+    throw error;
+  }
+  await issueSession(c, actor.id, "DID");
+  return c.json({ actor: presentActor(actor, "DID") });
+});
+
+app.post("/api/auth/did/link", async (c) => {
+  const actor = await requireActor(c, "tablero.read");
+  const body = await readJson(c);
+  const challengeId = text(body.challengeId, "Reto");
+  const did = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+      throw new AppError("El reto expiró. Pide otro.", 401);
+    }
+    if (challenge.purpose !== "link") throw new AppError("Este reto no es para vincular", 401);
+    const linked = await didFromBody(body, challenge.nonce, challenge.origin, "link");
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+    const taken = await tx.orm.public.Actor.where({ did: linked }).first();
+    if (taken && taken.id !== actor.id) throw new AppError("Ese DID ya está vinculado a otra persona");
+    const parsed = parseDid(linked);
+    await tx.orm.public.Actor.where({ id: actor.id }).update({ did: linked, address: parsed.address });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "auth.link",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { did: linked },
+    });
+    return linked;
+  });
+  return c.json({ did });
+});
+
+async function rejectRevokedPresentation(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], presentation: unknown) {
+  if (!presentation || typeof presentation !== "object") return;
+  const body = presentation as Record<string, unknown>;
+  const credential = body.credential as { credHash?: string } | undefined;
+  const credHash = String(credential?.credHash || body.credHash || "").toLowerCase();
+  if (!credHash) return;
+  const row = await tx.orm.public.IssuedCredential.where({ credHash }).first();
+  if (row?.status === "REVOKED") throw new AppError("Esa credencial está revocada", 401);
+}
+
+async function didFromBody(
+  body: Record<string, unknown>,
+  nonce: string,
+  origin: string,
+  purpose: AuthPurpose,
+) {
+  if (body.presentation) {
+    return holderFromPresentation(body.presentation, nonce, origin);
+  }
+  const did = canonicalDid(text(body.did, "DID"));
+  const signature = text(body.signature, "Firma");
+  const recovered = await recoverSigner(authMessage(purpose, origin, nonce, did), signature);
+  if (!addressesEqual(recovered, parseDid(did).address)) {
+    throw new AppError("La firma no corresponde al DID", 401);
+  }
+  return did;
+}
+
+app.get("/api/dashboard", async (c) => {
+  await requireActor(c, "tablero.read");
+  const start = startOfBusinessDay();
+  const [sales, waste, batches, books, items] = await Promise.all([
+    db.orm.public.Sale.where((sale) => sale.createdAt.gte(start)).where({ status: "PAID" }).all(),
+    db.orm.public.WasteRecord.where((row) => row.createdAt.gte(start)).all(),
+    db.orm.public.ProductionBatch.where((row) => row.createdAt.gte(start)).all(),
+    trialBalance(),
+    db.orm.public.Item.where({ active: true })
+      .select("id", "sku", "name", "unit", "stockMilli", "minStockMilli")
+      .all(),
+  ]);
+  const caja = books.rows.find((row) => row.systemKey === "CAJA");
+  return c.json({
+    salesCents: sales.reduce((sum, sale) => sum + sale.totalCents, 0),
+    salesCount: sales.length,
+    wasteCents: waste.reduce((sum, row) => sum + Math.round((row.qtyMilli * row.unitCostCents) / 1000), 0),
+    producedUnits: batches.reduce((sum, row) => sum + row.qtyMilli / 1000, 0),
+    cajaCents: caja?.balance ?? 0,
+    booksBalanced: books.balanced,
+    lowStock: items
+      .filter((item) => item.stockMilli < item.minStockMilli)
+      .map((item) => ({
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        unit: item.unit,
+        stockMilli: item.stockMilli,
+        minStockMilli: item.minStockMilli,
+      })),
+  });
+});
+
+app.get("/api/items", async (c) => {
+  await requireActor(c, "inventory.read");
+  const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const [items, pictured, recipes, sales] = await Promise.all([
+    db.orm.public.Item.orderBy((item) => item.name.asc())
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "stockMilli", "minStockMilli", "active", "createdAt")
+      .all(),
+    picturedRevs(),
+    db.orm.public.RecipeLine.all(),
+    db.orm.public.SaleLine.include("sale", (sale) => sale.select("status", "createdAt")).all(),
+  ]);
+  const costOf = new Map(items.map((item) => [item.id, item.costCents]));
+  const recipeCost = new Map<string, number>();
+  for (const line of recipes) {
+    recipeCost.set(line.productId, (recipeCost.get(line.productId) ?? 0) + lineValue(line.qtyMilli, costOf.get(line.ingredientId) ?? 0));
+  }
+  const sold = new Map<string, number>();
+  for (const line of sales) {
+    if (line.sale?.status !== "PAID" || line.sale.createdAt.getTime() < since) continue;
+    sold.set(line.itemId, (sold.get(line.itemId) ?? 0) + line.qtyMilli);
+  }
+  const recipeProducts = new Set(recipes.map((line) => line.productId));
+  const promos = await activePromotionsByItem(db);
+  return c.json({
+    items: items.map((item) => {
+      const promo = item.kind === "PRODUCTO" ? promos.get(item.id) : undefined;
+      const salePriceCents =
+        promo && item.priceCents > 0 ? effectiveUnitPriceCents(item.priceCents, promo) : item.priceCents;
+      return {
+        ...item,
+        salePriceCents,
+        promotion: promo ? presentPromotion(promo, item.priceCents) : null,
+        hasImage: pictured.has(item.id),
+        imageRev: pictured.get(item.id) ?? 0,
+        recipeCostCents: item.kind === "PRODUCTO" && recipeCost.has(item.id) ? recipeCost.get(item.id) ?? 0 : null,
+        hasRecipe: item.kind === "PRODUCTO" && recipeProducts.has(item.id),
+        soldMilli30: sold.get(item.id) ?? 0,
+      };
+    }),
+  });
+});
+
+app.get("/api/items/:id/image", async (c) => {
+  const item = await db.orm.public.Item.where({ id: c.req.param("id") }).select("imageData", "kind", "active").first();
+  const onTheMenu = item?.kind === "PRODUCTO" && item.active;
+  if (!onTheMenu) {
+    const actor = await actorFromRequest(c);
+    if (!actor) throw new AppError("No autenticado", 401);
+    if (!can(actor.role, "menu.read") && !can(actor.role, "inventory.read")) {
+      throw new AppError("No tienes permiso para esto", 403);
+    }
+  }
+  if (!item?.imageData) throw new AppError("Sin imagen", 404);
+  const image = decodeImage(item.imageData);
+  return c.body(image.bytes, 200, {
+    "content-type": image.mime,
+    "cache-control": "private, no-cache, max-age=0, must-revalidate",
+  });
+});
+
+app.post("/api/items", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  const kind = text(body.kind, "Tipo");
+  const unit = text(body.unit, "Unidad");
+  if (!KINDS.has(kind) || !UNITS.has(unit)) throw new AppError("Tipo o unidad inválidos");
+  const item = await db.transaction(async (tx) => {
+    const name = text(body.name, "Nombre");
+    const requested = typeof body.sku === "string" ? body.sku.trim() : "";
+    const sku = requested ? cleanSku(requested) : await uniqueSku(tx, cleanSku(skuFromName(name)));
+    if (requested && await tx.orm.public.Item.where({ sku }).first()) throw new AppError("Esa clave ya existe");
+    const created = await tx.orm.public.Item.create({
+      sku,
+      name,
+      ...sheetFrom(body),
+      kind: kind as "INSUMO" | "PRODUCTO",
+      unit: unit as "KG" | "G" | "L" | "ML" | "PZA",
+      costCents: Math.max(0, assertInt(body.costCents ?? 0, "Costo")),
+      priceCents: Math.max(0, assertInt(body.priceCents ?? 0, "Precio")),
+      minStockMilli: Math.max(0, assertInt(body.minStockMilli ?? 0, "Mínimo")),
+    });
+    await audit(tx, { actorId: actor.id, action: "catalog.create", entity: "Item", entityId: created.id });
+    return created;
+  });
+  return c.json({ item: withoutImage(item) }, 201);
+});
+
+app.patch("/api/items/:id", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  const id = c.req.param("id");
+  const data: {
+    sku?: string;
+    name?: string;
+    priceCents?: number;
+    costCents?: number;
+    unit?: "KG" | "G" | "L" | "ML" | "PZA";
+    minStockMilli?: number;
+    active?: boolean;
+    imageData?: string | null;
+    imageRev?: number;
+    description?: string;
+    portion?: string;
+    allergens?: string;
+    kcal?: number;
+    proteinDg?: number;
+    fatDg?: number;
+    carbsDg?: number;
+    sodiumMg?: number;
+  } = {};
+  Object.assign(data, sheetFrom(body));
+  if (body.name !== undefined) data.name = text(body.name, "Nombre");
+  if (body.sku !== undefined) data.sku = cleanSku(String(body.sku));
+  if (body.priceCents !== undefined) data.priceCents = Math.max(0, assertInt(body.priceCents, "Precio"));
+  if (body.costCents !== undefined) data.costCents = Math.max(0, assertInt(body.costCents, "Costo"));
+  if (body.unit !== undefined) {
+    const unit = text(body.unit, "Unidad");
+    if (!UNITS.has(unit)) throw new AppError("Unidad inválida");
+    data.unit = unit as "KG" | "G" | "L" | "ML" | "PZA";
+  }
+  if (body.minStockMilli !== undefined) {
+    data.minStockMilli = Math.max(0, assertInt(body.minStockMilli, "Mínimo"));
+  }
+  if (body.active !== undefined) {
+    if (typeof body.active !== "boolean") throw new AppError("Activo debe ser sí o no");
+    data.active = body.active;
+  }
+  const item = await db.transaction(async (tx) => {
+    const current = await tx.orm.public.Item.where({ id }).first();
+    if (!current) throw new AppError("Artículo no encontrado", 404);
+    if (data.sku && data.sku !== current.sku) {
+      const taken = await tx.orm.public.Item.where({ sku: data.sku }).first();
+      if (taken) throw new AppError("Esa clave ya existe");
+    }
+    if (body.imageData !== undefined) {
+      data.imageData = imageField(body.imageData);
+      data.imageRev = data.imageData ? Math.max(1, current.imageRev + 1) : 0;
+    }
+    await tx.orm.public.Item.where({ id }).update(data);
+    await audit(tx, { actorId: actor.id, action: "catalog.update", entity: "Item", entityId: id });
+    return tx.orm.public.Item.where({ id }).first();
+  });
+  if (!item) throw new AppError("Artículo no encontrado", 404);
+  return c.json({ item: withoutImage(item) });
+});
+
+app.delete("/api/items/:id", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const id = c.req.param("id");
+  await db.transaction(async (tx) => {
+    const item = await tx.orm.public.Item.where({ id }).first();
+    if (!item) throw new AppError("Artículo no encontrado", 404);
+    if (item.stockMilli !== 0) {
+      throw new AppError("Todavía tiene existencias. Registra la merma y después se puede borrar.");
+    }
+    const [sale, purchase, batch, consumption, waste, ingredient] = await Promise.all([
+      tx.orm.public.SaleLine.where({ itemId: id }).first(),
+      tx.orm.public.PurchaseLine.where({ itemId: id }).first(),
+      tx.orm.public.ProductionBatch.where({ productId: id }).first(),
+      tx.orm.public.ProductionLine.where({ itemId: id }).first(),
+      tx.orm.public.WasteRecord.where({ itemId: id }).first(),
+      tx.orm.public.RecipeLine.where({ ingredientId: id }).first(),
+    ]);
+    if (sale || purchase || batch || consumption || waste || ingredient) {
+      throw new AppError("Ya tiene compras, producción, ventas o recetas. Apaga «Activo en el puesto» para ocultarlo; el historial se queda.");
+    }
+    await tx.orm.public.RecipeLine.where({ productId: id }).deleteAll();
+    await tx.orm.public.Item.where({ id }).delete();
+    await audit(tx, { actorId: actor.id, action: "catalog.delete", entity: "Item", entityId: id, detail: { name: item.name, sku: item.sku } });
+  });
+  return c.json({ ok: true });
+});
+
+app.get("/api/items/:id/recipe", async (c) => {
+  await requireActor(c, "inventory.read");
+  const productId = c.req.param("id");
+  const lines = await db.orm.public.RecipeLine.where({ productId })
+    .include("ingredient", (ingredient) => ingredient.select("id", "name", "sku", "unit"))
+    .all();
+  return c.json({ lines });
+});
+
+app.put("/api/items/:id/recipe", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  if (!Array.isArray(body.lines)) throw new AppError("La receta no tiene líneas");
+  const lines = body.lines.map((line) => {
+    const row = line as Record<string, unknown>;
+    return {
+      ingredientId: text(row.ingredientId, "Insumo"),
+      qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+    };
+  });
+  await db.transaction((tx) =>
+    replaceRecipe(tx, { productId: c.req.param("id"), actorId: actor.id, lines }),
+  );
+  return c.json({ ok: true });
+});
+
+app.get("/api/suppliers", async (c) => {
+  await requireActor(c, "purchases.manage");
+  const suppliers = await db.orm.public.Supplier.orderBy((supplier) => supplier.name.asc()).all();
+  return c.json({ suppliers });
+});
+
+app.get("/api/purchases/otros-insumo", async (c) => {
+  await requireActor(c, "purchases.manage");
+  const item = await ensureOtrosInsumo();
+  return c.json({ item: withoutImage(item) });
+});
+
+app.post("/api/purchases/insumos", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const unit = text(body.unit, "Unidad");
+  const item = await db.transaction((tx) =>
+    createPurchaseInsumo(tx, {
+      name: text(body.name, "Nombre"),
+      unit,
+      actorId: actor.id,
+    }),
+  );
+  return c.json({ item: withoutImage(item) }, 201);
+});
+
+app.post("/api/suppliers", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const supplier = await db.transaction(async (tx) => {
+    const created = await tx.orm.public.Supplier.create({
+      name: text(body.name, "Nombre"),
+      rfc: optionalText(body.rfc) ?? null,
+      phone: optionalText(body.phone) ?? null,
+      notes: optionalText(body.notes) ?? null,
+    });
+    await audit(tx, { actorId: actor.id, action: "supplier.create", entity: "Supplier", entityId: created.id });
+    return created;
+  });
+  return c.json({ supplier }, 201);
+});
+
+app.get("/api/purchases", async (c) => {
+  await requireActor(c, "purchases.manage");
+  const purchases = await db.orm.public.Purchase.include("supplier", (supplier) =>
+    supplier.select("id", "name"),
+  )
+    .include("lines", (line) => line.include("item", (item) => item.select("id", "name", "sku", "unit")))
+    .orderBy((purchase) => purchase.orderedAt.desc())
+    .limit(40)
+    .all();
+  const books = await trialBalance();
+  const balance = (key: string) => books.rows.find((row) => row.systemKey === key)?.balance ?? 0;
+  return c.json({ purchases, cajaCents: balance("CAJA"), bancoCents: balance("BANCO") });
+});
+
+app.post("/api/purchases", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const payWith = text(body.payWith, "Forma de pago");
+  if (!PAY_WITH.has(payWith)) throw new AppError("Forma de pago inválida");
+  const lines = parseBuyLines(body.lines);
+  const purchase = await db.transaction(async (tx) => {
+    const supplier = await tx.orm.public.Supplier.where({ id: text(body.supplierId, "Proveedor") }).first();
+    if (!supplier || !supplier.active) throw new AppError("Proveedor no disponible");
+    const number = await nextNumber(tx, "purchase");
+    const created = await tx.orm.public.Purchase.create({
+      number,
+      supplierId: supplier.id,
+      status: "ORDERED",
+      payWith: payWith as "CAJA" | "BANCO" | "CREDITO",
+      createdById: actor.id,
+      ...(optionalText(body.note) ? { note: optionalText(body.note) } : {}),
+    });
+    await insertBuyLines(tx, created.id, lines);
+    await audit(tx, { actorId: actor.id, action: "purchase.create", entity: "Purchase", entityId: created.id });
+    return created;
+  });
+  return c.json({ purchase }, 201);
+});
+
+app.patch("/api/purchases/:id", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const payWith = text(body.payWith, "Forma de pago");
+  if (!PAY_WITH.has(payWith)) throw new AppError("Forma de pago inválida");
+  const lines = parseBuyLines(body.lines);
+  const supplierId = text(body.supplierId, "Proveedor");
+  await db.transaction(async (tx) => {
+    const purchase = await tx.orm.public.Purchase.where({ id: c.req.param("id") }).forUpdate().first();
+    if (!purchase) throw new AppError("Compra no encontrada", 404);
+    if (purchase.status !== "ORDERED") throw new AppError("Solo se modifican las órdenes pedidas");
+    const supplier = await tx.orm.public.Supplier.where({ id: supplierId }).first();
+    if (!supplier || !supplier.active) throw new AppError("Proveedor no disponible");
+    await tx.orm.public.Purchase.where({ id: purchase.id }).update({
+      supplierId: supplier.id,
+      payWith: payWith as "CAJA" | "BANCO" | "CREDITO",
+    });
+    await tx.orm.public.PurchaseLine.where({ purchaseId: purchase.id }).deleteAll();
+    await insertBuyLines(tx, purchase.id, lines);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "purchase.update",
+      entity: "Purchase",
+      entityId: purchase.id,
+      detail: { lines: lines.length, payWith, supplierId: supplier.id },
+    });
+  });
+  return c.json({ ok: true });
+});
+
+app.post("/api/purchases/:id/receive", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const result = await db.transaction((tx) => receivePurchase(tx, c.req.param("id"), actor.id));
+  return c.json(result);
+});
+
+app.post("/api/purchases/:id/cancel", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  await db.transaction(async (tx) => {
+    const purchase = await tx.orm.public.Purchase.where({ id: c.req.param("id") }).forUpdate().first();
+    if (!purchase) throw new AppError("Compra no encontrada", 404);
+    if (purchase.status === "RECEIVED") throw new AppError("Ya no se puede cancelar");
+    await tx.orm.public.Purchase.where({ id: purchase.id }).update({ status: "CANCELLED" });
+    await audit(tx, { actorId: actor.id, action: "purchase.cancel", entity: "Purchase", entityId: purchase.id });
+  });
+  return c.json({ ok: true });
+});
+
+function purseOf(value: unknown): Purse {
+  const into = text(value, "Destino");
+  if (into !== "CAJA" && into !== "BANCO") throw new AppError("Elige caja o banco");
+  return into;
+}
+
+app.get("/api/finance", async (c) => {
+  await requireActor(c, "ledger.read");
+  return c.json(await financeView());
+});
+
+app.post("/api/finance", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const body = await readJson(c);
+  const kind = text(body.kind, "Movimiento") as FinanceKind;
+  const into = purseOf(body.into);
+  const amountCents = assertInt(body.amountCents, "Importe");
+  const note = optionalText(body.note);
+  const run = {
+    fund: fundShop,
+    withdraw: withdrawShop,
+    expense: recordExpense,
+    income: recordIncome,
+  }[kind];
+  if (!run) throw new AppError("Ese movimiento no existe");
+  const entry = await db.transaction((tx) => run(tx, { actorId: actor.id, into, amountCents, ...(note ? { note } : {}) }));
+  return c.json(entry, 201);
+});
+
+app.post("/api/finance/:id/undo", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const entry = await db.transaction((tx) => undoFinance(tx, { actorId: actor.id, entryId: c.req.param("id") }));
+  return c.json(entry);
+});
+
+app.post("/api/funds", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const body = await readJson(c);
+  const into = purseOf(body.into);
+  const amountCents = assertInt(body.amountCents, "Importe");
+  const note = optionalText(body.note);
+  const entry = await db.transaction((tx) => fundShop(tx, { actorId: actor.id, into, amountCents, ...(note ? { note } : {}) }));
+  return c.json(entry, 201);
+});
+
+app.post("/api/funds/:id/undo", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const entry = await db.transaction((tx) => undoFinance(tx, { actorId: actor.id, entryId: c.req.param("id") }));
+  return c.json(entry);
+});
+
+app.post("/api/payments/supplier", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const amount = assertInt(body.amountCents, "Importe");
+  const from = text(body.from, "Origen");
+  if (amount <= 0) throw new AppError("El importe debe ser mayor a cero");
+  if (from !== "CAJA" && from !== "BANCO") throw new AppError("Paga desde caja o banco");
+  const entry = await db.transaction(async (tx) => {
+    const owed = await accountBalance(tx, "CXP");
+    if (owed < amount) throw new AppError("El importe supera lo que se debe a proveedores");
+    const available = await accountBalance(tx, from);
+    if (available < amount) throw new AppError("No hay saldo suficiente");
+    const posted = await postJournal(tx, {
+      description: optionalText(body.note) ?? "Pago a proveedores",
+      sourceType: "PAYMENT",
+      createdById: actor.id,
+      lines: [
+        { systemKey: "CXP", debit: amount },
+        { systemKey: from, credit: amount },
+      ],
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "supplier.pay",
+      entity: "JournalEntry",
+      entityId: posted.id,
+      detail: { amount, from },
+    });
+    return posted;
+  });
+  return c.json({ number: entry.number });
+});
+
+app.get("/api/production", async (c) => {
+  await requireActor(c, "production.run");
+  const batches = await db.orm.public.ProductionBatch.select(
+    "id",
+    "number",
+    "productId",
+    "qtyMilli",
+    "createdAt",
+    "note",
+  )
+    .include("product", (product) => product.select("name", "sku"))
+    .orderBy((batch) => batch.createdAt.desc())
+    .limit(30)
+    .all();
+  return c.json({ batches });
+});
+
+app.post("/api/production", async (c) => {
+  const actor = await requireActor(c, "production.run");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    produce(tx, {
+      productId: entityId(body.productId, "Producto"),
+      qtyMilli: assertInt(body.qtyMilli, "Cantidad"),
+      actorId: actor.id,
+      note: optionalText(body.note),
+    }),
+  );
+  return c.json(result, 201);
+});
+
+app.get("/api/waste", async (c) => {
+  await requireActor(c, "waste.record");
+  const records = await db.orm.public.WasteRecord.include("item", (item) => item.select("name", "sku", "unit"))
+    .orderBy((record) => record.createdAt.desc())
+    .limit(30)
+    .all();
+  return c.json({ records });
+});
+
+app.post("/api/waste", async (c) => {
+  const actor = await requireActor(c, "waste.record");
+  const body = await readJson(c);
+  const reason = text(body.reason, "Motivo");
+  if (!WASTE.has(reason)) throw new AppError("Motivo de merma inválido");
+  const result = await db.transaction((tx) =>
+    recordWaste(tx, {
+      itemId: entityId(body.itemId, "Artículo"),
+      qtyMilli: assertInt(body.qtyMilli, "Cantidad"),
+      reason: reason as "SPOILAGE" | "OVERCOOK" | "PREP_LOSS" | "THEFT" | "OTHER",
+      note: optionalText(body.note),
+      actorId: actor.id,
+    }),
+  );
+  return c.json(result, 201);
+});
+
+app.get("/api/shifts/current", async (c) => {
+  const actor = await requirePosActor(c, "shift.manage");
+  const shift = await db.orm.public.CashShift.where({ cashierId: actor.id, status: "OPEN" }).first();
+  const books = await trialBalance();
+  const cajaCents = books.rows.find((row) => row.systemKey === "CAJA")?.balance ?? 0;
+  return c.json({ shift, cajaCents });
+});
+
+app.post("/api/shifts/open", async (c) => {
+  const actor = await requirePosActor(c, "shift.manage");
+  const body = await readJson(c);
+  const shift = await db.transaction((tx) =>
+    openShift(tx, {
+      cashierId: actor.id,
+      openingFloatCents: assertInt(body.openingFloatCents, "Fondo"),
+      note: optionalText(body.note),
+    }),
+  );
+  return c.json({ shift }, 201);
+});
+
+app.post("/api/shifts/close", async (c) => {
+  const actor = await requirePosActor(c, "shift.manage");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    closeShift(tx, {
+      shiftId: text(body.shiftId, "Turno"),
+      cashierId: actor.id,
+      countedCents: assertInt(body.countedCents, "Conteo"),
+      note: optionalText(body.note),
+    }),
+  );
+  return c.json(result);
+});
+
+app.get("/api/sales", async (c) => {
+  const actor = await requireActor(c, "sales.read");
+  const showCost = can(actor.role, "ledger.read") || can(actor.role, "production.run");
+  const scope = c.req.query("scope");
+  const status = c.req.query("status");
+  const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
+  const offset = Math.max(0, Number(c.req.query("offset")) || 0);
+  const saleListQuery = () =>
+    db.orm.public.Sale.include("cashier", (cashier) => cashier.select("displayName")).include("lines", (line) =>
+      line.include("item", (item) => item.select("name", "sku", "unit")),
+    );
+
+  let sales;
+  if (scope === "shift") {
+    await requireCajaDid(actor);
+    const shift = await db.orm.public.CashShift.where({ cashierId: actor.id, status: "OPEN" }).first();
+    sales = shift
+      ? await db.orm.public.Sale.where({ shiftId: shift.id })
+        .include("lines", (line) => line.include("item", (item) => item.select("name", "sku", "unit")))
+        .orderBy((sale) => sale.createdAt.desc())
+        .limit(30)
+        .all()
+      : [];
+  } else if (status === "PAID" || status === "VOID") {
+    sales = await saleListQuery()
+      .where({ status })
+      .orderBy((sale) => sale.createdAt.desc())
+      .offset(offset)
+      .limit(limit)
+      .all();
+  } else {
+    sales = await saleListQuery().orderBy((sale) => sale.createdAt.desc()).offset(offset).limit(limit).all();
+  }
+  const total =
+    scope === "shift"
+      ? sales.length
+      : await (async () => {
+          const base =
+            status === "PAID" || status === "VOID"
+              ? db.orm.public.Sale.where({ status })
+              : db.orm.public.Sale;
+          const row = await base.aggregate((agg) => ({ n: agg.count() }));
+          return row.n ?? 0;
+        })();
+  return c.json({
+    total,
+    limit: scope === "shift" ? sales.length : limit,
+    offset: scope === "shift" ? 0 : offset,
+    sales: sales.map((sale) => ({
+      id: sale.id,
+      number: sale.number,
+      status: sale.status,
+      payMethod: sale.payMethod,
+      totalCents: sale.totalCents,
+      createdAt: sale.createdAt,
+      cashierName:
+        (sale as typeof sale & { cashier?: { displayName: string } | null }).cashier?.displayName ?? null,
+      latitude: sale.latitude,
+      longitude: sale.longitude,
+      accuracyMeters: sale.accuracyMeters,
+      locationNote: sale.locationNote,
+      voidedAt: sale.voidedAt,
+      voidReason: sale.voidReason,
+      lines: sale.lines.map((line) => ({
+        name: line.item?.name ?? "",
+        sku: line.item?.sku ?? "",
+        unit: line.item?.unit ?? "",
+        qtyMilli: line.qtyMilli,
+        unitPriceCents: line.unitPriceCents,
+        ...(showCost ? { unitCostCents: line.unitCostCents } : {}),
+      })),
+    })),
+  });
+});
+
+app.post("/api/sales", async (c) => {
+  const actor = await requirePosActor(c, "pos.sell");
+  const body = await readJson(c);
+  const payMethod = text(body.payMethod, "Pago");
+  if (!PAY.has(payMethod)) throw new AppError("Forma de cobro inválida");
+  const ticketLines = asRows(body.lines, "El ticket está vacío");
+  const withoutGps = body.withoutGps === true;
+  const sentGps = body.latitude != null || body.longitude != null;
+  const latitude = sentGps ? coordinate(body.latitude, "Latitud", -90, 90) : null;
+  const longitude = sentGps ? coordinate(body.longitude, "Longitud", -180, 180) : null;
+  const accuracyMeters = !sentGps || body.accuracyMeters == null
+    ? null
+    : Math.max(0, Math.round(coordinate(body.accuracyMeters, "Precisión", 0, 100_000)));
+  const result = await db.transaction((tx) =>
+    sell(tx, {
+      cashierId: actor.id,
+      payMethod: payMethod as "CASH" | "CARD" | "TRANSFER",
+      customerId: optionalText(body.customerId),
+      latitude,
+      longitude,
+      accuracyMeters,
+      locationNote: withoutGps ? CIGO_LOCATION_WAIVER : null,
+      lines: ticketLines.map((row) => ({
+        itemId: text(row.itemId, "Producto"),
+        qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+      })),
+    }),
+  );
+  return c.json(result, 201);
+});
+
+app.post("/api/sales/:id/void", async (c) => {
+  const actor = await requireActor(c, "pos.void");
+  const body = await readJson(c);
+  await db.transaction((tx) =>
+    voidSale(tx, { saleId: c.req.param("id"), actorId: actor.id, reason: text(body.reason, "Motivo") }),
+  );
+  return c.json({ ok: true });
+});
+
+app.get("/api/ledger/trial-balance", async (c) => {
+  await requireActor(c, "ledger.read");
+  return c.json(await trialBalance());
+});
+
+function dayBounds(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new AppError("Día inválido");
+  const start = new Date(`${day}T00:00:00-06:00`);
+  return { start, end: new Date(start.getTime() + 86_400_000) };
+}
+
+function presentEntry(entry: {
+  id: string;
+  number: number;
+  postedAt: Date;
+  description: string;
+  sourceType: string;
+  createdBy?: { displayName: string } | null;
+  lines: { debit: number; credit: number; memo: string | null; account?: { code: string; name: string } | null }[];
+}) {
+  return {
+    id: entry.id,
+    number: entry.number,
+    postedAt: entry.postedAt,
+    description: entry.description,
+    sourceType: entry.sourceType,
+    createdBy: entry.createdBy?.displayName ?? "",
+    lines: entry.lines.map((line) => ({
+      code: line.account?.code ?? "",
+      name: line.account?.name ?? "",
+      debit: line.debit,
+      credit: line.credit,
+      memo: line.memo,
+    })),
+  };
+}
+
+app.get("/api/ledger/days", async (c) => {
+  await requireActor(c, "ledger.read");
+  const month = c.req.query("month") ?? "";
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new AppError("Mes inválido");
+  const { start, end } = monthBounds(month);
+  const entries = await db.orm.public.JournalEntry
+    .where((entry) => entry.postedAt.gte(start))
+    .where((entry) => entry.postedAt.lt(end))
+    .select("postedAt")
+    .all();
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    const key = mexicoDay(entry.postedAt);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return c.json({ days: [...counts].map(([day, count]) => ({ day, count })) });
+});
+
+app.get("/api/ledger/entries", async (c) => {
+  await requireActor(c, "ledger.read");
+  const day = c.req.query("day");
+  const bounds = day ? dayBounds(day) : null;
+  const listed = bounds
+    ? await db.orm.public.JournalEntry
+      .where((entry) => entry.postedAt.gte(bounds.start))
+      .where((entry) => entry.postedAt.lt(bounds.end))
+      .include("lines", (line) => line.include("account", (account) => account.select("code", "name")))
+      .include("createdBy", (person) => person.select("displayName"))
+      .orderBy((entry) => entry.number.asc())
+      .limit(200)
+      .all()
+    : await db.orm.public.JournalEntry
+      .include("lines", (line) => line.include("account", (account) => account.select("code", "name")))
+      .include("createdBy", (person) => person.select("displayName"))
+      .orderBy((entry) => entry.number.desc())
+      .limit(40)
+      .all();
+  return c.json({ entries: listed.map(presentEntry) });
+});
+
+app.post("/api/ledger/entries", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const body = await readJson(c);
+  const journalLines = asRows(body.lines, "El asiento necesita líneas");
+  if (journalLines.length < 2) throw new AppError("El asiento necesita líneas");
+  const entry = await db.transaction(async (tx) => {
+    const posted = await postJournal(tx, {
+      description: text(body.description, "Descripción"),
+      sourceType: "MANUAL",
+      createdById: actor.id,
+      lines: journalLines.map((row) => ({
+        code: text(row.code, "Cuenta"),
+        debit: assertInt(row.debit ?? 0, "Cargo"),
+        credit: assertInt(row.credit ?? 0, "Abono"),
+        memo: optionalText(row.memo),
+      })),
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "ledger.post",
+      entity: "JournalEntry",
+      entityId: posted.id,
+    });
+    return posted;
+  });
+  return c.json({ number: entry.number }, 201);
+});
+
+app.get("/api/users", async (c) => {
+  await requireActor(c, "users.manage");
+  const users = await db.orm.public.Actor.select(
+    "id",
+    "displayName",
+    "email",
+    "did",
+    "address",
+    "role",
+    "status",
+    "createdAt",
+  )
+    .orderBy((user) => user.displayName.asc())
+    .all();
+  return c.json({ users: users.filter((user) => user.role !== "CLIENTE") });
+});
+
+app.post("/api/users", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const role = text(body.role, "Rol");
+  if (!isStaffRole(role)) throw new AppError("Rol de personal inválido");
+  const displayName = text(body.displayName, "Nombre");
+  const did =
+    body.did !== undefined && String(body.did ?? "").trim() ? canonicalDid(String(body.did)) : null;
+  const email = String(body.email ?? "").trim().toLowerCase() || null;
+  const passwordRaw = String(body.password ?? "");
+  if (!did && !email) throw new AppError("Vincula un DID o asigna un correo de respaldo");
+  let passwordHash: string | null = null;
+  if (passwordRaw.trim()) {
+    const password = text(passwordRaw, "Contraseña");
+    if (password.length < 8) throw new AppError("La contraseña necesita al menos 8 caracteres");
+    passwordHash = await hashPassword(password);
+  } else if (!did) {
+    throw new AppError("Sin DID vinculado hace falta contraseña");
+  }
+  const user = await db.transaction(async (tx) => {
+    if (did) {
+      const takenDid = await tx.orm.public.Actor.where({ did }).first();
+      if (takenDid) throw new AppError("Ese DID ya está vinculado");
+    }
+    if (email) {
+      const taken = await tx.orm.public.Actor.where({ email }).first();
+      if (taken) throw new AppError("Ese correo ya existe");
+    }
+    const created = await tx.orm.public.Actor.create({
+      displayName,
+      email,
+      passwordHash,
+      role,
+      did,
+      address: did ? parseDid(did).address : null,
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "user.create",
+      entity: "Actor",
+      entityId: created.id,
+      detail: { role, didFirst: Boolean(did) },
+    });
+    return created;
+  });
+  return c.json({ user: presentActor(user) }, 201);
+});
+
+app.patch("/api/users/:id", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const id = c.req.param("id");
+  const updated = await db.transaction(async (tx) => {
+    const target = await tx.orm.public.Actor.where({ id }).forUpdate().first();
+    if (!target) throw new AppError("Persona no encontrada", 404);
+    const role = body.role === undefined ? target.role : text(body.role, "Rol");
+    if (!isStaffRole(role)) throw new AppError("Rol de personal inválido");
+    const promoting = target.role === "CLIENTE" && isStaffRole(role);
+    const status = body.status === undefined ? target.status : text(body.status, "Estado");
+    if (status !== "ACTIVE" && status !== "SUSPENDED") throw new AppError("Estado inválido");
+    if (target.role === "ADMIN" && (role !== "ADMIN" || status !== "ACTIVE")) {
+      const admins = await tx.orm.public.Actor.where({ role: "ADMIN", status: "ACTIVE" }).all();
+      if (admins.length <= 1) throw new AppError("Debe quedar al menos un administrador activo");
+    }
+    let did = target.did;
+    if (body.did === null) did = null;
+    if (typeof body.did === "string" && body.did.trim()) {
+      did = canonicalDid(body.did);
+      const taken = await tx.orm.public.Actor.where({ did }).first();
+      if (taken && taken.id !== target.id) throw new AppError("Ese DID ya está vinculado");
+    }
+    if (did !== target.did) {
+      await tx.orm.public.IssuedCredential.where({ actorId: id, status: "ACTIVE" }).updateAll({
+        status: "REVOKED",
+        revokedAt: new Date(),
+        revokeReason: "El DID de la cuenta cambió",
+      });
+    }
+    let email = target.email;
+    if (body.email !== undefined) {
+      const next = String(body.email ?? "").trim().toLowerCase();
+      email = next || null;
+    }
+    let passwordHash = target.passwordHash;
+    if (body.password !== undefined && String(body.password).trim()) {
+      const password = text(body.password, "Contraseña");
+      if (password.length < 8) throw new AppError("La contraseña necesita al menos 8 caracteres");
+      passwordHash = await hashPassword(password);
+    }
+    if (promoting) {
+      const didLinked = Boolean((did ?? target.did)?.trim());
+      if (!didLinked) {
+        if (!email) throw new AppError("Sin DID: asigna un correo de respaldo");
+        const taken = await tx.orm.public.Actor.where({ email }).first();
+        if (taken && taken.id !== target.id) throw new AppError("Ese correo ya existe");
+        if (!passwordHash) throw new AppError("Sin DID: define una contraseña de al menos 8 caracteres");
+      } else if (email && email !== target.email) {
+        const taken = await tx.orm.public.Actor.where({ email }).first();
+        if (taken && taken.id !== target.id) throw new AppError("Ese correo ya existe");
+      }
+      await tx.orm.public.IssuedCredential.where({ actorId: id, status: "ACTIVE" }).updateAll({
+        status: "REVOKED",
+        revokedAt: new Date(),
+        revokeReason: "Pasó a personal del puesto",
+      });
+    } else if (email && email !== target.email) {
+      const taken = await tx.orm.public.Actor.where({ email }).first();
+      if (taken && taken.id !== target.id) throw new AppError("Ese correo ya existe");
+    }
+    await tx.orm.public.Actor.where({ id }).update({
+      displayName: body.displayName === undefined ? target.displayName : text(body.displayName, "Nombre"),
+      email,
+      passwordHash,
+      role,
+      status,
+      did,
+      address: did ? parseDid(did).address : null,
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: promoting ? "user.promote" : "user.update",
+      entity: "Actor",
+      entityId: id,
+      detail: { role, status, did, promoted: promoting },
+    });
+    const next = await tx.orm.public.Actor.where({ id }).first();
+    if (!next) throw new AppError("Persona no encontrada", 404);
+    return next;
+  });
+  return c.json({ user: presentActor(updated) });
+});
+
+app.delete("/api/users/:id", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = c.req.param("id");
+  await db.transaction(async (tx) => {
+    const target = await tx.orm.public.Actor.where({ id }).forUpdate().first();
+    if (!target) throw new AppError("Persona no encontrada", 404);
+    if (target.id === actor.id) throw new AppError("No puedes eliminar tu propia cuenta");
+    if (target.role === "ADMIN") {
+      const admins = await tx.orm.public.Actor.where({ role: "ADMIN" }).all();
+      if (admins.length <= 1) throw new AppError("Debe quedar al menos un administrador");
+    }
+    const movements = [
+      await tx.orm.public.JournalEntry.where({ createdById: id }).first(),
+      await tx.orm.public.Purchase.where({ createdById: id }).first(),
+      await tx.orm.public.ProductionBatch.where({ createdById: id }).first(),
+      await tx.orm.public.WasteRecord.where({ createdById: id }).first(),
+      await tx.orm.public.CashShift.where({ cashierId: id }).first(),
+      await tx.orm.public.Sale.where({ cashierId: id }).first(),
+    ];
+    if (movements.some(Boolean)) {
+      throw new AppError("Esta persona ya anotó movimientos del puesto. Suspéndela: el historial se queda en los libros.");
+    }
+    await tx.orm.public.Session.where({ actorId: id }).deleteAll();
+    await tx.orm.public.LoyaltyStamp.where({ actorId: id }).deleteAll();
+    await tx.orm.public.LoyaltyRedemption.where({ actorId: id }).deleteAll();
+    await tx.orm.public.Sale.where({ customerId: id }).updateAll({ customerId: null });
+    await tx.orm.public.IssuedCredential.where({ actorId: id, status: "ACTIVE" }).updateAll({
+      status: "REVOKED",
+      revokedAt: new Date(),
+      revokeReason: "La cuenta fue eliminada",
+    });
+    await tx.orm.public.IssuedCredential.where({ actorId: id }).updateAll({ actorId: null });
+    await tx.orm.public.AuditLog.where({ actorId: id }).updateAll({ actorId: null });
+    await tx.orm.public.Actor.where({ id }).delete();
+    await audit(tx, {
+      actorId: actor.id,
+      action: "user.delete",
+      entity: "Actor",
+      entityId: id,
+      detail: { displayName: target.displayName, did: target.did },
+    });
+  });
+  return c.json({ ok: true });
+});
+
+app.get("/api/audit", async (c) => {
+  await requireActor(c, "audit.read");
+  const category = c.req.query("category")?.trim() || "todo";
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
+  const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
+  const { listAuditEvents } = await import("../domain/audit-report.ts");
+  const result = await listAuditEvents(db, { category, limit, offset });
+  return c.json(result);
+});
+
+app.get("/api/audit/reconcile", async (c) => {
+  await requireActor(c, "audit.read");
+  const itemId = c.req.query("itemId")?.trim();
+  const sku = c.req.query("sku")?.trim();
+  const item = itemId
+    ? await db.orm.public.Item.where({ id: itemId }).first()
+    : sku
+      ? await db.orm.public.Item.where({ sku }).first()
+      : null;
+  if (!item) throw new AppError("Elige un artículo del catálogo");
+  const { reconcileItemStock } = await import("../domain/audit-report.ts");
+  const report = await reconcileItemStock(db, item.id);
+  if (!report) throw new AppError("Artículo no encontrado");
+  return c.json(report);
+});
+
+app.get("/api/permissions", async (c) => {
+  await requireActor(c, "users.manage");
+  return c.json({ matrix: permissionMatrix() });
+});
+
+async function menuItems() {
+  const [items, pictured, promos] = await Promise.all([
+    db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
+      .orderBy((item) => item.name.asc())
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents")
+      .all(),
+    picturedRevs(),
+    activePromotionsByItem(db),
+  ]);
+  return items.map((item) => {
+    const promo = promos.get(item.id);
+    const basePriceCents = item.priceCents;
+    const unitPriceCents = promo ? effectiveUnitPriceCents(basePriceCents, promo) : basePriceCents;
+    const onPromo = promo && unitPriceCents < basePriceCents;
+    return {
+      id: item.id,
+      sku: item.sku,
+      name: item.name,
+      description: item.description,
+      portion: item.portion,
+      kcal: item.kcal,
+      proteinDg: item.proteinDg,
+      fatDg: item.fatDg,
+      carbsDg: item.carbsDg,
+      sodiumMg: item.sodiumMg,
+      allergens: item.allergens,
+      priceCents: unitPriceCents,
+      listPriceCents: onPromo ? basePriceCents : null,
+      promotion: promo ? presentPromotion(promo, basePriceCents) : null,
+      hasImage: pictured.has(item.id),
+      imageRev: pictured.get(item.id) ?? 0,
+    };
+  });
+}
+
+app.get("/api/public/menu", async (c) => {
+  const [items, promotions] = await Promise.all([menuItems(), livePromotionSummaries(db)]);
+  return c.json({ items, promotions, loyalty: null });
+});
+
+app.get("/api/menu", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  const loyalty = actor.role === "CLIENTE" ? await db.transaction((tx) => loyaltyCard(tx, actor.id)) : null;
+  const [items, promotions] = await Promise.all([menuItems(), livePromotionSummaries(db)]);
+  return c.json({ items, promotions, loyalty });
+});
+
+function visitWhen(date: Date) {
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Mexico_City",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+app.get("/api/me/visits", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El perfil de consumo es de quien viene a comer", 403);
+  const [loyalty, promotions, cred, sales, catalog, stamps] = await Promise.all([
+    db.transaction((tx) => loyaltyCard(tx, actor.id)),
+    livePromotionSummaries(db),
+    db.orm.public.IssuedCredential.where({ actorId: actor.id, status: "ACTIVE" })
+      .orderBy((row) => row.createdAt.desc())
+      .first(),
+    db.orm.public.Sale.where({ customerId: actor.id, status: "PAID" })
+      .orderBy((sale) => sale.createdAt.desc())
+      .limit(80)
+      .all(),
+    db.orm.public.Item.select("id", "name").all(),
+    db.orm.public.LoyaltyStamp.where({ actorId: actor.id }).all(),
+  ]);
+  const names = new Map(catalog.map((item) => [item.id, item.name]));
+  const starsBySale = new Map(stamps.map((stamp) => [stamp.saleId, stamp.stars]));
+  const visits = await Promise.all(sales.map(async (sale) => {
+    const lines = await db.orm.public.SaleLine.where({ saleId: sale.id }).all();
+    const detailed = lines.map((line) => ({
+      name: names.get(line.itemId) ?? "Papa",
+      qtyMilli: line.qtyMilli,
+      unitPriceCents: line.unitPriceCents,
+      lineCents: Math.round((line.qtyMilli / 1000) * line.unitPriceCents),
+    }));
+    return {
+      id: sale.id,
+      number: sale.number,
+      when: visitWhen(sale.createdAt),
+      totalCents: sale.totalCents,
+      discountCents: sale.discountCents,
+      pieces: detailed.reduce((sum, line) => sum + Math.round(line.qtyMilli / 1000), 0),
+      stars: starsBySale.get(sale.id) ?? 0,
+      lines: detailed,
+    };
+  }));
+  const memberSince = new Intl.DateTimeFormat("es-MX", {
+    dateStyle: "long",
+    timeZone: "America/Mexico_City",
+  }).format(actor.createdAt);
+  return c.json({
+    memberSince,
+    phone: cred?.phone ?? null,
+    loyalty,
+    promotions,
+    totals: {
+      visits: visits.length,
+      spentCents: visits.reduce((sum, visit) => sum + visit.totalCents, 0),
+      pieces: visits.reduce((sum, visit) => sum + visit.pieces, 0),
+      discountCents: visits.reduce((sum, visit) => sum + visit.discountCents, 0),
+    },
+    visits,
+  });
+});
+
+app.get("/api/loyalty/program", async (c) => {
+  await requireActor(c, "catalog.manage");
+  const program = await db.transaction((tx) => ensureProgram(tx));
+  return c.json({ program });
+});
+
+function promotionPayload(row: {
+  id: string;
+  name: string;
+  itemId: string;
+  kind: "PERCENT" | "PRICE";
+  discountBps: number;
+  priceCents: number;
+  startsAt: Date;
+  endsAt: Date;
+  active: boolean;
+  item?: { name: string; sku: string; priceCents: number } | null;
+}) {
+  const basePriceCents = row.item?.priceCents ?? 0;
+  return {
+    id: row.id,
+    name: row.name,
+    itemId: row.itemId,
+    itemName: row.item?.name ?? "",
+    itemSku: row.item?.sku ?? "",
+    kind: row.kind,
+    discountBps: row.discountBps,
+    priceCents: row.priceCents,
+    startsAt: row.startsAt.toISOString(),
+    endsAt: row.endsAt.toISOString(),
+    active: row.active,
+    live: promotionLive(row),
+    preview: presentPromotion(row, basePriceCents),
+  };
+}
+
+app.get("/api/promotions", async (c) => {
+  await requireActor(c, "catalog.manage");
+  const rows = await db.orm.public.Promotion.orderBy((row) => row.startsAt.desc())
+    .include("item", (item) => item.select("name", "sku", "priceCents"))
+    .all();
+  return c.json({ promotions: rows.map((row) => promotionPayload(row)) });
+});
+
+app.post("/api/promotions", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  const name = text(body.name, "Nombre").trim();
+  if (!name) throw new AppError("El nombre de la promoción es obligatorio");
+  const itemId = entityId(body.itemId, "Producto");
+  const item = await db.orm.public.Item.where({ id: itemId }).first();
+  if (!item || item.kind !== "PRODUCTO") throw new AppError("La promoción va ligada a un producto del menú");
+  const kind = text(body.kind, "Tipo de promoción");
+  if (kind !== "PERCENT" && kind !== "PRICE") throw new AppError("Tipo de promoción inválido");
+  const { startsAt, endsAt } = parsePromotionWindow(body.startsAt, body.endsAt);
+  const discountBps =
+    kind === "PERCENT" ? Math.min(10_000, Math.max(1, assertInt(body.discountBps, "Descuento"))) : 0;
+  const priceCents = kind === "PRICE" ? Math.max(1, assertInt(body.priceCents, "Precio promocional")) : 0;
+  if (kind === "PRICE" && priceCents >= item.priceCents) {
+    throw new AppError("El precio promocional debe ser menor al precio de lista");
+  }
+  const created = await db.transaction(async (tx) => {
+    const row = await tx.orm.public.Promotion.create({
+      name,
+      itemId,
+      kind,
+      discountBps,
+      priceCents,
+      startsAt,
+      endsAt,
+      active: body.active !== false,
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "promotion.create",
+      entity: "Promotion",
+      entityId: row.id,
+      detail: { name, itemId, kind, startsAt, endsAt },
+    });
+    return tx.orm.public.Promotion.where({ id: row.id })
+      .include("item", (item) => item.select("name", "sku", "priceCents"))
+      .first();
+  });
+  if (!created) throw new AppError("No se pudo crear la promoción");
+  return c.json({ promotion: promotionPayload(created) });
+});
+
+app.patch("/api/promotions/:id", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const id = entityId(c.req.param("id"), "Promoción");
+  const body = await readJson(c);
+  const current = await db.orm.public.Promotion.where({ id })
+    .include("item", (item) => item.select("name", "sku", "priceCents", "kind"))
+    .first();
+  if (!current) throw new AppError("Promoción no encontrada", 404);
+  const data: Record<string, unknown> = {};
+  if (body.name !== undefined) {
+    const name = text(body.name, "Nombre").trim();
+    if (!name) throw new AppError("El nombre de la promoción es obligatorio");
+    data.name = name;
+  }
+  if (body.itemId !== undefined) {
+    const itemId = entityId(body.itemId, "Producto");
+    const item = await db.orm.public.Item.where({ id: itemId }).first();
+    if (!item || item.kind !== "PRODUCTO") throw new AppError("La promoción va ligada a un producto del menú");
+    data.itemId = itemId;
+  }
+  const kind = (body.kind ?? current.kind) as "PERCENT" | "PRICE";
+  if (body.kind !== undefined && kind !== "PERCENT" && kind !== "PRICE") throw new AppError("Tipo de promoción inválido");
+  if (body.kind !== undefined) data.kind = kind;
+  const itemForPrice =
+    (body.itemId !== undefined
+      ? await db.orm.public.Item.where({ id: data.itemId as string }).first()
+      : current.item) ?? current.item;
+  const basePrice = itemForPrice?.priceCents ?? 0;
+  if (body.discountBps !== undefined || body.kind !== undefined) {
+    data.discountBps =
+      kind === "PERCENT"
+        ? Math.min(10_000, Math.max(1, assertInt(body.discountBps ?? current.discountBps, "Descuento")))
+        : 0;
+  }
+  if (body.priceCents !== undefined || body.kind !== undefined) {
+    const priceCents =
+      kind === "PRICE"
+        ? Math.max(1, assertInt(body.priceCents ?? current.priceCents, "Precio promocional"))
+        : 0;
+    if (kind === "PRICE" && priceCents >= basePrice) {
+      throw new AppError("El precio promocional debe ser menor al precio de lista");
+    }
+    data.priceCents = priceCents;
+  }
+  if (body.startsAt !== undefined || body.endsAt !== undefined) {
+    const window = parsePromotionWindow(body.startsAt ?? current.startsAt, body.endsAt ?? current.endsAt);
+    data.startsAt = window.startsAt;
+    data.endsAt = window.endsAt;
+  }
+  if (body.active !== undefined) data.active = Boolean(body.active);
+  const updated = await db.transaction(async (tx) => {
+    await tx.orm.public.Promotion.where({ id }).update(data);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "promotion.update",
+      entity: "Promotion",
+      entityId: id,
+      detail: data,
+    });
+    return tx.orm.public.Promotion.where({ id })
+      .include("item", (item) => item.select("name", "sku", "priceCents"))
+      .first();
+  });
+  if (!updated) throw new AppError("Promoción no encontrada", 404);
+  return c.json({ promotion: promotionPayload(updated) });
+});
+
+app.delete("/api/promotions/:id", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const id = entityId(c.req.param("id"), "Promoción");
+  await db.transaction(async (tx) => {
+    const row = await tx.orm.public.Promotion.where({ id }).first();
+    if (!row) throw new AppError("Promoción no encontrada", 404);
+    await tx.orm.public.Promotion.where({ id }).deleteAll();
+    await audit(tx, {
+      actorId: actor.id,
+      action: "promotion.delete",
+      entity: "Promotion",
+      entityId: id,
+      detail: { name: row.name },
+    });
+  });
+  return c.json({ ok: true });
+});
+
+app.put("/api/loyalty/program", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  const starsPerPiece = Math.max(1, assertInt(body.starsPerPiece, "Estrellas por papa"));
+  const monthGoal = Math.max(1, assertInt(body.monthGoal, "Meta del mes"));
+  const rewardKind = text(body.rewardKind, "Premio");
+  if (rewardKind !== "DISCOUNT" && rewardKind !== "GIFT") throw new AppError("El premio es descuento o regalo");
+  const discountBps = Math.min(10_000, Math.max(0, assertInt(body.discountBps ?? 0, "Descuento")));
+  const giftName = text(body.giftName, "Regalo");
+  const program = await db.transaction(async (tx) => {
+    await ensureProgram(tx);
+    await tx.orm.public.LoyaltyProgram.where({ id: "shop" }).update({
+      starsPerPiece,
+      monthGoal,
+      rewardKind,
+      discountBps,
+      giftName,
+    });
+    await audit(tx, { actorId: actor.id, action: "loyalty.update", entity: "LoyaltyProgram", entityId: "shop" });
+    const next = await tx.orm.public.LoyaltyProgram.where({ id: "shop" }).first();
+    if (!next) throw new AppError("No está el programa de lealtad");
+    return next;
+  });
+  return c.json({ program });
+});
+
+app.post("/api/loyalty/identify", async (c) => {
+  await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const challengeId = text(body.challengeId, "Reto");
+  const found = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+      throw new AppError("El reto expiró. Pide otro.", 401);
+    }
+    if (challenge.purpose !== "customer") throw new AppError("Este reto no identifica a un cliente", 401);
+    const did = await didFromBody(body, challenge.nonce, challenge.origin, "customer");
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+    const customer = await ensureCustomer(tx, did);
+    if (customer.role !== "CLIENTE") throw new AppError("Ese DID pertenece a un puesto");
+    return { customer: presentActor(customer), card: await loyaltyCard(tx, customer.id) };
+  });
+  return c.json(found);
+});
+
+async function rememberNode(address: string, name: string, txHash: string) {
+  const canonical = address.toLowerCase();
+  const existing = await db.orm.public.ShopNode.where({ address: canonical }).first();
+  if (existing) {
+    await db.orm.public.ShopNode.where({ id: existing.id }).update({ name, tx: txHash });
+    return { ...existing, name, tx: txHash };
+  }
+  return db.orm.public.ShopNode.create({ address: canonical, name, tx: txHash });
+}
+
+async function shopProfile() {
+  const row = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
+  const transferClabe = row?.transferClabe?.trim() || "";
+  const transferBeneficiary = row?.transferBeneficiary?.trim() || "";
+  const acceptCard = row?.acceptCard ?? false;
+  return {
+    name: row?.name?.trim() || "El Irlandés",
+    mark: row?.mark ?? "",
+    transferClabe,
+    transferBeneficiary,
+    transferClabeFormatted: transferClabe ? formatClabe(transferClabe) : "",
+    transferQr: "",
+    acceptCard,
+  };
+}
+
+async function speiPayUrl(c: Context, totalCents?: number) {
+  return `${deliveryOrigin(c)}${speiPayPath(totalCents)}`;
+}
+
+async function speiQrBundle(c: Context, totalCents?: number) {
+  const profile = await shopProfile();
+  if (!profile.transferClabe) return null;
+  const url = await speiPayUrl(c, totalCents);
+  return {
+    url,
+    qr: await codeImage(url),
+    transferClabe: profile.transferClabe,
+    transferClabeFormatted: profile.transferClabeFormatted,
+    transferBeneficiary: profile.transferBeneficiary,
+    totalCents: totalCents ?? null,
+    amountLabel: totalCents != null && totalCents > 0 ? pesosLabel(totalCents) : null,
+  };
+}
+
+async function brandForCredential() {
+  const row = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
+  return {
+    logo: row?.logo ?? undefined,
+    brandInk: row?.ink,
+    brandAccent: row?.accent,
+    place: row?.name?.trim() || "El Irlandés",
+  };
+}
+
+app.get("/spei", async (c) => {
+  const profile = await shopProfile();
+  if (!profile.transferClabe) {
+    return c.html(
+      "<!DOCTYPE html><html lang=\"es-MX\"><body style=\"font-family:system-ui;padding:1.5rem\">Este local aún no tiene CLABE configurada.</body></html>",
+      404,
+    );
+  }
+  const raw = Math.max(0, Number(c.req.query("m")) || 0);
+  const totalCents = raw > 0 ? Math.min(50_000_000, Math.round(raw)) : null;
+  const html = speiPayHtml({
+    place: profile.name,
+    beneficiary: profile.transferBeneficiary,
+    clabe: profile.transferClabe,
+    totalCents,
+  });
+  return c.html(html);
+});
+
+app.get("/api/shop/spei-qr", async (c) => {
+  const raw = Math.max(0, Number(c.req.query("totalCents")) || 0);
+  const totalCents = raw > 0 ? Math.min(50_000_000, Math.round(raw)) : undefined;
+  const bundle = await speiQrBundle(c, totalCents);
+  if (!bundle) throw new AppError("Configura la CLABE en Admin → El local", 404);
+  return c.json(bundle);
+});
+
+app.get("/api/shop", async (c) => {
+  const profile = await shopProfile();
+  if (profile.transferClabe) {
+    const url = await speiPayUrl(c);
+    profile.transferQr = await codeImage(url);
+  }
+  return c.json(profile);
+});
+
+app.put("/api/shop", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const name = shopName(String(body.name ?? ""));
+  const mark = body.mark ? pageLogo(String(body.mark)) : null;
+  let transferClabe: string | null | undefined;
+  if (body.transferClabe === undefined) transferClabe = undefined;
+  else {
+    const raw = String(body.transferClabe ?? "").trim();
+    transferClabe = raw ? parseClabe(raw) : null;
+  }
+  let transferBeneficiary: string | null | undefined;
+  if (body.transferBeneficiary === undefined) transferBeneficiary = undefined;
+  else transferBeneficiary = String(body.transferBeneficiary ?? "").trim().slice(0, 80) || null;
+  const acceptCard = body.acceptCard === undefined ? undefined : body.acceptCard === true;
+  const existing = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
+  const patch = {
+    name,
+    mark,
+    ...(transferClabe !== undefined ? { transferClabe } : {}),
+    ...(transferBeneficiary !== undefined ? { transferBeneficiary } : {}),
+    ...(acceptCard !== undefined ? { acceptCard } : {}),
+  };
+  if (existing) await db.orm.public.ShopBrand.where({ id: "shop" }).update(patch);
+  else
+    await db.orm.public.ShopBrand.create({
+      id: "shop",
+      ...patch,
+      transferClabe: transferClabe ?? null,
+      transferBeneficiary: transferBeneficiary ?? null,
+      acceptCard: acceptCard ?? false,
+    });
+  await db.orm.public.AuditLog.create({
+    actorId: actor.id,
+    action: "shop.profile",
+    entity: "ShopBrand",
+    entityId: "shop",
+    detail: JSON.stringify({
+      name,
+      mark: Boolean(mark),
+      transferClabe: transferClabe ? "set" : transferClabe === null ? "clear" : "keep",
+      acceptCard: acceptCard ?? "keep",
+    }),
+  });
+  const saved = await shopProfile();
+  if (saved.transferClabe) saved.transferQr = await codeImage(await speiPayUrl(c));
+  return c.json(saved);
+});
+
+app.get("/api/admin/backup", async (c) => {
+  await requireActor(c, "users.manage");
+  const backup = await shopBackup();
+  const day = backup.exportedAt.slice(0, 10);
+  return c.body(JSON.stringify(backup), 200, {
+    "content-type": "application/json; charset=utf-8",
+    "content-disposition": `attachment; filename="el-irlandes-${day}.json"`,
+  });
+});
+
+app.post("/api/admin/reset", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  assertResetWord(body.confirm);
+  await db.transaction((tx) => emptyShop(tx, actor.id));
+  return c.json({ ok: true });
+});
+
+app.post("/api/admin/restore", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  if (body.confirm !== RESTORE_WORD) throw new AppError("Escribe CARGAR para subir el respaldo");
+  const backup = readShopBackup(body.backup);
+  const result = await db.transaction((tx) => restoreShop(tx, actor.id, backup));
+  return c.json(result);
+});
+
+app.get("/api/issuer", async (c) => {
+  await requireActor(c, "users.manage");
+  let account: { did: string; address: string; pas: string; mxnz: string } | null = null;
+  try {
+    account = await serviceTreasury();
+  } catch {
+    account = null;
+  }
+  try {
+    const profile = await shopProfile();
+    const found = await discoveredNodes();
+    for (const node of found) {
+      if ((node.name === profile.name || node.name === "El Irlandés") && node.tx) {
+        await rememberNode(node.address, node.name, node.tx);
+      }
+    }
+  } catch {
+    /* la lista guardada sigue disponible */
+  }
+  const nodes = await db.orm.public.ShopNode.orderBy((node) => node.createdAt.desc()).all();
+  let did = account?.did ?? "";
+  if (!did) {
+    try {
+      did = serviceDid();
+    } catch {
+      did = "";
+    }
+  }
+  return c.json({
+    serviceDid: did,
+    address: account?.address ?? (did.includes("0x") ? did.slice(did.lastIndexOf("0x")) : ""),
+    pas: account?.pas ?? "",
+    mxnz: account?.mxnz ?? "",
+    nodes,
+  });
+});
+
+app.post("/api/issuer/nodes", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const created = await createNode(text(body.name, "Nombre"));
+  const node = await rememberNode(created.address, created.name, created.tx);
+  await db.orm.public.AuditLog.create({
+    actorId: actor.id,
+    action: "issuer.node",
+    entity: "ShopNode",
+    entityId: node.id,
+    detail: JSON.stringify({ tx: created.tx }),
+  });
+  return c.json({ node }, 201);
+});
+
+app.post("/api/issuer/nodes/prepare", async (c) => {
+  await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  return c.json(await prepareNode(text(body.name, "Nombre"), text(body.payer, "Cuenta")));
+});
+
+app.post("/api/issuer/nodes/confirm", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const created = await nodeFromReceipt(text(body.hash, "Transacción"));
+  const node = await rememberNode(created.address, created.name, created.tx);
+  await db.orm.public.AuditLog.create({
+    actorId: actor.id,
+    action: "issuer.node",
+    entity: "ShopNode",
+    entityId: node.id,
+    detail: JSON.stringify({ tx: created.tx, via: "aura" }),
+  });
+  return c.json({ node });
+});
+
+app.get("/api/issuer/brand", async (c) => {
+  await requireActor(c, "users.manage");
+  const row = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
+  return c.json({
+    logo: row?.logo ?? "",
+    ink: row?.ink ?? "#143126",
+    accent: row?.accent ?? "#C4622D",
+    saved: Boolean(row),
+  });
+});
+
+app.put("/api/issuer/brand", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const ink = brandColor(String(body.ink ?? ""));
+  const accent = brandColor(String(body.accent ?? ""));
+  const logo = body.logo ? credentialLogo(String(body.logo)) : null;
+  const existing = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
+  if (existing) await db.orm.public.ShopBrand.where({ id: "shop" }).update({ logo, ink, accent });
+  else await db.orm.public.ShopBrand.create({ id: "shop", logo, ink, accent });
+  await db.orm.public.AuditLog.create({
+    actorId: actor.id,
+    action: "issuer.brand",
+    entity: "ShopBrand",
+    entityId: "shop",
+    detail: JSON.stringify({ ink, accent, logo: Boolean(logo) }),
+  });
+  return c.json({ logo: logo ?? "", ink, accent, saved: true });
+});
+
+app.post("/api/issuer/credentials", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  const fullName = text(body.fullName, "Nombre");
+  const subjectDid = canonicalDid(text(body.subjectDid, "DID"));
+  const nodeAddress = optionalText(body.nodeAddress);
+  const node = nodeAddress
+    ? await db.orm.public.ShopNode.where({ address: nodeAddress.toLowerCase() }).first()
+    : null;
+  if (nodeAddress && !node) throw new AppError("Ese nodo no está en el puesto");
+  let nodeLabel = node?.name;
+  if (node && !nodeLabel) {
+    try {
+      nodeLabel = await readNodeName(node.address);
+    } catch {
+      nodeLabel = node.name;
+    }
+  }
+  const key = serviceKey();
+  const issued = buildMemberCredential({
+    issuerKey: key,
+    subjectDid,
+    fullName,
+    nodeAddress: node?.address,
+    nodeName: nodeLabel,
+    ...(await brandForCredential()),
+  });
+  const published = await publishCredential(
+    key,
+    {
+      credHash: issued.credHash,
+      schemaKey: issued.schemaKey,
+      subject: issued.subject,
+      validUntil: issued.validUntil,
+    },
+    node?.address,
+  );
+    const saved = await db.transaction(async (tx) => {
+    const customer = await ensureCustomer(tx, subjectDid, fullName);
+    const row = await tx.orm.public.IssuedCredential.create({
+      actorId: customer.role === "CLIENTE" ? customer.id : null,
+      subjectDid: issued.subjectDid,
+      fullName,
+      credHash: issued.credHash,
+      schemaKey: issued.schemaKey,
+      jwt: issued.jwt,
+      nodeAddress: node?.address ?? null,
+      tx: published.tx || null,
+      note: published.note,
+      status: "ACTIVE",
+      attesterDid: serviceDid(),
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "issuer.credential",
+      entity: "IssuedCredential",
+      entityId: row.id,
+      detail: { subjectDid: issued.subjectDid },
+    });
+    return row;
+  });
+  return c.json({
+    id: saved.id,
+    credHash: issued.credHash,
+    jwt: issued.jwt,
+    link: issued.link,
+    tx: published.tx,
+    note: published.note,
+  }, 201);
+});
+
+app.post("/api/pos/cigo/challenge", async (c) => {
+  await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const kind = text(body.kind, "Tipo");
+  if (kind !== "present" && kind !== "enroll") throw new AppError("El código es de presentación o de alta");
+  const nonce = newChallengeHex();
+  const row = await db.orm.public.DidChallenge.create({
+    nonce,
+    origin: requestOrigin(c),
+    purpose: kind === "present" ? "cigo-present" : "cigo-enroll",
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
+  const place = (await shopProfile()).name;
+  const link = kind === "present" ? retoLink(nonce, place) : altaLink(nonce);
+  return c.json({ challengeId: row.id, link, qr: await codeImage(link), place, kind });
+});
+
+app.post("/api/pos/cigo/present", async (c) => {
+  const actor = await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const challengeId = text(body.challengeId, "Reto");
+  const parsed = parseShareQr(text(body.code, "Código"));
+  if (!parsed) throw new AppError("Ese código no es la respuesta de CiGo");
+  const found = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+      throw new AppError("El reto expiró. Muestra otro código.", 401);
+    }
+    if (challenge.purpose !== "cigo-present") throw new AppError("Este código no es para presentar", 401);
+    let signer: string;
+    try {
+      signer = await recoverShare(challenge.nonce, parsed.credHash, parsed.signature);
+    } catch {
+      throw new AppError("La firma de CiGo no cuadra", 401);
+    }
+    const cred = await tx.orm.public.IssuedCredential.where({ credHash: parsed.credHash }).first();
+    if (!cred) throw new AppError(`Esa credencial no es de ${(await shopProfile()).name}`);
+    if (cred.status !== "ACTIVE") throw new AppError("Esa credencial está revocada");
+    if (!addressesEqual(signer, parseDid(cred.subjectDid).address)) {
+      throw new AppError("La firma no es del titular", 401);
+    }
+    const { customer, releasedName } = await assignCustomer(tx, cred.subjectDid, parsed.name || cred.fullName);
+    if (cred.actorId !== customer.id) {
+      await tx.orm.public.IssuedCredential.where({ id: cred.id }).update({ actorId: customer.id });
+    }
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+    if (releasedName) {
+      await audit(tx, {
+        actorId: actor.id,
+        action: "customer.enroll",
+        entity: "Actor",
+        entityId: customer.id,
+        detail: { did: customer.did, released: releasedName },
+      });
+    }
+    return { customer: presentActor(customer), card: await loyaltyCard(tx, customer.id) };
+  });
+  return c.json(found);
+});
+
+app.post("/api/pos/cigo/enroll", async (c) => {
+  const actor = await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const challengeId = text(body.challengeId, "Reto");
+  const fullName = memberName(body.fullName);
+  const phone = memberPhone(body.phone);
+  const parsed = parseIdentityQr(text(body.code, "Código"));
+  if (!parsed) throw new AppError("Ese código no es la identidad de CiGo");
+  const prepared = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+      throw new AppError("El reto expiró. Muestra otro código.", 401);
+    }
+    if (challenge.purpose !== "cigo-enroll") throw new AppError("Este código no es de alta", 401);
+    let signer: string;
+    try {
+      signer = await recoverEnroll(challenge.nonce, parsed.address, parsed.signature);
+    } catch {
+      throw new AppError("La firma de CiGo no cuadra", 401);
+    }
+    if (!addressesEqual(signer, parsed.address)) throw new AppError("La firma no es de ese DID", 401);
+    const did = canonicalDid(`did:peranto:paseo:${parsed.address}`);
+    const { customer, releasedName } = await assignCustomer(tx, did, fullName);
+    if (releasedName) {
+      await audit(tx, {
+        actorId: actor.id,
+        action: "customer.enroll",
+        entity: "Actor",
+        entityId: customer.id,
+        detail: { did: customer.did, released: releasedName },
+      });
+    }
+    const active = await tx.orm.public.IssuedCredential.where({ actorId: customer.id, status: "ACTIVE" }).first();
+    if (active) {
+      if (phone && phone !== active.phone) {
+        await tx.orm.public.IssuedCredential.where({ id: active.id }).update({ phone, fullName });
+      }
+      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+      return { customer, card: await loyaltyCard(tx, customer.id), existing: active, challengeId: "", releasedName };
+    }
+    return { customer, card: await loyaltyCard(tx, customer.id), existing: null, challengeId: challenge.id, releasedName };
+  });
+  if (prepared.existing) {
+    const delivery = await credentialDelivery(c, prepared.existing.jwt, prepared.existing.subjectDid);
+    return c.json({
+      customer: presentActor(prepared.customer),
+      card: prepared.card,
+      reused: true,
+      ...delivery,
+      qr: delivery.deliveryQr,
+      credHash: prepared.existing.credHash,
+      attesterDid: prepared.existing.attesterDid,
+      note: customerHandoff(prepared.releasedName, "Ya tenía credencial. Puede guardarla otra vez en CiGo."),
+    });
+  }
+  if (!prepared.customer.did) throw new AppError("El cliente no quedó con DID");
+  const key = serviceKey();
+  const attesterDid = serviceDid();
+  const profile = await shopProfile();
+  const named = await db.orm.public.ShopNode.where({ name: profile.name }).orderBy((row) => row.createdAt.desc()).first();
+  const node = named ?? (profile.name === "El Irlandés"
+    ? null
+    : await db.orm.public.ShopNode.where({ name: "El Irlandés" }).orderBy((row) => row.createdAt.desc()).first());
+  const issued = buildMemberCredential({
+    issuerKey: key,
+    subjectDid: prepared.customer.did,
+    fullName,
+    phone: phone ?? undefined,
+    nodeAddress: node?.address,
+    nodeName: node?.name,
+    ...(await brandForCredential()),
+  });
+  const published = await publishCredential(key, {
+    credHash: issued.credHash,
+    schemaKey: issued.schemaKey,
+    subject: issued.subject,
+    validUntil: issued.validUntil,
+  }, node?.address);
+  const saved = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: prepared.challengeId }).forUpdate().first();
+    if (!challenge || challenge.consumedAt) throw new AppError("El reto expiró. Muestra otro código.", 401);
+    const again = await tx.orm.public.IssuedCredential.where({ actorId: prepared.customer.id, status: "ACTIVE" }).first();
+    if (again) {
+      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+      return again;
+    }
+    const row = await tx.orm.public.IssuedCredential.create({
+      actorId: prepared.customer.id,
+      subjectDid: issued.subjectDid,
+      fullName,
+      phone,
+      credHash: issued.credHash,
+      schemaKey: issued.schemaKey,
+      jwt: issued.jwt,
+      nodeAddress: node?.address ?? null,
+      tx: published.tx || null,
+      note: published.note,
+      status: "ACTIVE",
+      attesterDid,
+    });
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "issuer.credential",
+      entity: "IssuedCredential",
+      entityId: row.id,
+      detail: { subjectDid: issued.subjectDid, via: "pos" },
+    });
+    return row;
+  });
+  const reused = saved.credHash !== issued.credHash;
+  const delivery = await credentialDelivery(c, saved.jwt, saved.subjectDid);
+  return c.json({
+    customer: presentActor(prepared.customer),
+    card: prepared.card,
+    reused,
+    ...delivery,
+    qr: delivery.deliveryQr,
+    credHash: saved.credHash,
+    attesterDid: saved.attesterDid || attesterDid,
+    tx: published.tx,
+    note: customerHandoff(
+      prepared.releasedName,
+      reused ? "Ya tenía credencial. Puede guardarla otra vez en CiGo." : published.note,
+    ),
+  }, reused ? 200 : 201);
+});
+
+app.post("/api/pos/cigo/deliver", async (c) => {
+  await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const customerId = typeof body.customerId === "string" ? body.customerId.trim() : "";
+  const cred = customerId
+    ? await credentialForCustomer(customerId)
+    : (await db.orm.public.IssuedCredential.where({ status: "ACTIVE" }).orderBy((row) => row.createdAt.desc()).all())[0];
+  if (!cred) throw new AppError("No hay una credencial vigente para entregar");
+  return c.json({ ...(await credentialDelivery(c, cred.jwt, cred.subjectDid)), fullName: cred.fullName });
+});
+
+app.post("/api/entrega/recibir", async (c) => {
+  const body = await readJson(c);
+  const token = deliveryToken(body.token);
+  const jwt = await readDelivery(token, text(body.signature, "Firma"));
+  return c.json({ jwt });
+});
+
+app.post("/api/entrega/lista", async (c) => {
+  const body = await readJson(c);
+  await finishDelivery(deliveryToken(body.token), text(body.signature, "Firma"));
+  return c.json({ ok: true });
+});
+
+app.get("/api/crm", async (c) => {
+  await requireActor(c, "users.manage");
+  const key = monthKey();
+  const [people, credentials, sales, stamps] = await Promise.all([
+    db.orm.public.Actor.where({ role: "CLIENTE" }).orderBy((person) => person.displayName.asc()).all(),
+    db.orm.public.IssuedCredential.orderBy((row) => row.createdAt.desc()).all(),
+    db.orm.public.Sale.where({ status: "PAID" }).all(),
+    db.orm.public.LoyaltyStamp.where({ monthKey: key }).all(),
+  ]);
+  const stars = new Map<string, number>();
+  for (const stamp of stamps) stars.set(stamp.actorId, (stars.get(stamp.actorId) ?? 0) + stamp.stars);
+  const visits = new Map<string, { count: number; cents: number }>();
+  for (const sale of sales) {
+    if (!sale.customerId) continue;
+    const row = visits.get(sale.customerId) ?? { count: 0, cents: 0 };
+    row.count += 1;
+    row.cents += sale.totalCents;
+    visits.set(sale.customerId, row);
+  }
+  return c.json({
+    monthKey: key,
+    customers: people.map((person) => {
+      const own = credentials.filter((row) => row.actorId === person.id || row.subjectDid === person.did);
+      const visit = visits.get(person.id) ?? { count: 0, cents: 0 };
+      return {
+        id: person.id,
+        displayName: person.displayName,
+        email: person.email,
+        did: person.did,
+        status: person.status,
+        stars: stars.get(person.id) ?? 0,
+        visits: visit.count,
+        spentCents: visit.cents,
+        phone: own.find((row) => row.phone)?.phone ?? null,
+        credentials: own.map((row) => ({
+          id: row.id,
+          credHash: row.credHash,
+          fullName: row.fullName,
+          phone: row.phone,
+          status: row.status,
+          attesterDid: row.attesterDid,
+          createdAt: row.createdAt,
+          revokedAt: row.revokedAt,
+          revokeReason: row.revokeReason,
+          note: row.note,
+        })),
+      };
+    }),
+  });
+});
+
+app.post("/api/crm/credentials/:id/revoke", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const reason = text((await readJson(c)).reason, "Motivo");
+  if (reason.length < 3 || reason.length > 120) throw new AppError("El motivo usa entre 3 y 120 caracteres");
+  const row = await db.orm.public.IssuedCredential.where({ id: c.req.param("id") }).first();
+  if (!row) throw new AppError("No está esa credencial", 404);
+  if (row.status === "REVOKED") throw new AppError("Esa credencial ya está revocada");
+  let chain = { tx: "", note: "Sin llave de servicio. El puesto ya no la acepta." };
+  if (/^0x[0-9a-fA-F]{64}$/.test(row.credHash)) {
+    try {
+      chain = await revokeOnChain(serviceKey(), row.credHash as Hex, reason);
+    } catch (error) {
+      chain = { tx: "", note: error instanceof Error ? error.message : "Sin llave de servicio" };
+    }
+  }
+  await db.transaction(async (tx) => {
+    await tx.orm.public.IssuedCredential.where({ id: row.id }).update({
+      status: "REVOKED",
+      revokedAt: new Date(),
+      revokeReason: reason,
+      note: chain.note,
+      tx: chain.tx || row.tx,
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "issuer.revoke",
+      entity: "IssuedCredential",
+      entityId: row.id,
+      detail: { reason, tx: chain.tx },
+    });
+  });
+  return c.json({ status: "REVOKED", note: chain.note, tx: chain.tx });
+});
+
+app.get("/api/stats", async (c) => {
+  await requirePlatformDid(c);
+  const key = monthKey();
+  const bounds = monthBounds(key);
+  const today = mexicoDay();
+  const [actors, credentials, sales, lines] = await Promise.all([
+    db.orm.public.Actor.all(),
+    db.orm.public.IssuedCredential.all(),
+    db.orm.public.Sale.where((sale) => sale.createdAt.gte(bounds.start)).all(),
+    db.orm.public.SaleLine.all(),
+  ]);
+  const pieces = new Map<string, number>();
+  for (const line of lines) pieces.set(line.saleId, (pieces.get(line.saleId) ?? 0) + line.qtyMilli);
+  const paid = sales.filter((sale) => sale.status === "PAID" && mexicoDay(sale.createdAt).startsWith(key));
+  const todaySales = paid.filter((sale) => mexicoDay(sale.createdAt) === today);
+  const sum = (rows: typeof paid, pick: (sale: (typeof paid)[number]) => number) => rows.reduce((total, sale) => total + pick(sale), 0);
+  const staff = actors.filter((person) => person.role !== "CLIENTE");
+  const customers = actors.filter((person) => person.role === "CLIENTE");
+  const activeCreds = credentials.filter((row) => row.status === "ACTIVE");
+  const byRole = { ADMIN: 0, CONTADOR: 0, OPERADOR: 0, CAJERO: 0 };
+  for (const person of staff) {
+    if (person.status === "ACTIVE" && person.role in byRole) byRole[person.role as keyof typeof byRole] += 1;
+  }
+  return c.json({
+    monthKey: key,
+    today,
+    users: {
+      total: staff.length,
+      active: staff.filter((person) => person.status === "ACTIVE").length,
+      byRole,
+    },
+    customers: {
+      total: customers.length,
+      active: customers.filter((person) => person.status === "ACTIVE").length,
+      withCredential: new Set(activeCreds.map((row) => row.actorId).filter(Boolean)).size,
+      revoked: credentials.filter((row) => row.status === "REVOKED").length,
+    },
+    todaySales: {
+      salesCount: todaySales.length,
+      salesCents: sum(todaySales, (sale) => sale.totalCents),
+      discountCents: sum(todaySales, (sale) => sale.discountCents),
+      pieces: todaySales.reduce((total, sale) => total + Math.round((pieces.get(sale.id) ?? 0) / 1000), 0),
+    },
+    month: {
+      salesCount: paid.length,
+      salesCents: sum(paid, (sale) => sale.totalCents),
+      days: monthDays(key).map((day) => {
+        const rows = paid.filter((sale) => mexicoDay(sale.createdAt) === day);
+        return {
+          day,
+          salesCount: rows.length,
+          salesCents: sum(rows, (sale) => sale.totalCents),
+          pieces: rows.reduce((total, sale) => total + Math.round((pieces.get(sale.id) ?? 0) / 1000), 0),
+        };
+      }),
+    },
+  });
+});
+
+app.get("/.well-known/did-configuration.json", (c) => {
+  const path = fileURLToPath(new URL("../../well-known/did-configuration.json", import.meta.url));
+  if (!existsSync(path)) return c.json({ error: "Este origen todavía no publica domain linkage" }, 404);
+  c.header("Access-Control-Allow-Origin", "*");
+  c.header("Cache-Control", "no-cache");
+  return c.body(readFileSync(path, "utf8"), 200, { "Content-Type": "application/json" });
+});
+
+const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));
+if (existsSync(dist)) {
+  app.use("/*", serveStatic({ root: dist }));
+  app.get("*", (c) => {
+    if (c.req.path.startsWith("/api") || c.req.path.startsWith("/.well-known")) return c.notFound();
+    return c.html(readFileSync(`${dist}/index.html`, "utf8"));
+  });
+}
+
+const port = Number(process.env.PORT ?? 8787);
+await ensureChart();
+await ensureCounters();
+await ensureOtrosInsumo();
+serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, () => {
+  console.log(`El Irlandés API http://0.0.0.0:${port}`);
+});

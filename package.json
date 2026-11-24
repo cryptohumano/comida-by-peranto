@@ -1,0 +1,50 @@
+{
+  "name": "comida-by-peranto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/scripts/dev.ts",
+    "dev:clean": "rm -rf node_modules/.vite && tsx src/scripts/dev.ts",
+    "start": "tsx src/server/index.ts",
+    "build:web": "vite build --config web/vite.config.ts",
+    "seed": "tsx src/scripts/seed.ts",
+    "smoke": "tsx src/scripts/smoke.ts",
+    "did:config": "tsx src/scripts/did-config.ts",
+    "test": "tsx --test src/domain/money.test.ts src/domain/measure.test.ts src/domain/loyalty.test.ts src/domain/promotions.test.ts src/domain/cigo.test.ts src/domain/stats.test.ts src/domain/delivery.test.ts src/domain/clabe.test.ts",
+    "vendor:sdk": "sh scripts/vendor-peranto-sdk.sh",
+    "deploy:railway": "npm run vendor:sdk && railway up --detach",
+    "typecheck": "tsc --noEmit",
+    "contract:emit": "prisma contract emit"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "^5.3.0",
+    "@fontsource/outfit": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@hono/node-server": "^2.1.6",
+    "@noble/hashes": "1.8.0",
+    "@peranto/sdk": "file:./vendor/peranto-sdk",
+    "@prisma/orm-postgres": "^8.0.0-rc.23",
+    "dotenv": "^18.0.9",
+    "hono": "^4.13.17",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "viem": "^2.57.17"
+  },
+  "devDependencies": {
+    "@prisma/cli-engine": "^0.9.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "prisma": "^8.0.0-rc.33",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.5",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6"
+  }
+}

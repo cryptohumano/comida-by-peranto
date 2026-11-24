@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: el-irlandes-postgres
+    environment:
+      POSTGRES_USER: irlandes
+      POSTGRES_PASSWORD: irlandes_dev
+      POSTGRES_DB: el_irlandes
+    ports:
+      - "5440:5432"
+    volumes:
+      - el_irlandes_pg:/var/lib/postgresql/data
+
+volumes:
+  el_irlandes_pg:

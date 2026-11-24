@@ -1,0 +1,717 @@
+import { useEffect, useMemo, useState } from "react";
+import { api } from "./api";
+import { signDid } from "./aura";
+import { OrderDesk } from "./cigo-desk";
+import { itemPhoto } from "./catalog";
+import { ConfirmAction, PageHeader, Sheet } from "./components";
+import { money, pesosToCents, qty } from "./format";
+import { allowed, useSession } from "./session";
+import { useShop } from "./shop";
+import { useToast } from "./toast";
+import { Banner, Modal, mexicoTime } from "./ui";
+
+type Ticket = {
+  id: string;
+  number: number;
+  status: string;
+  payMethod: string;
+  totalCents: number;
+  createdAt: string;
+  lines: { name: string; qtyMilli: number }[];
+};
+
+const PAY_NAME: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia" };
+
+function ticketLabel(sale: Ticket) {
+  const names = sale.lines.map((line) => `${qty(line.qtyMilli)} ${line.name}`).join(", ");
+  return names || "Sin productos";
+}
+
+type Item = {
+  id: string;
+  name: string;
+  kind: "INSUMO" | "PRODUCTO";
+  priceCents: number;
+  salePriceCents?: number;
+  promotion?: { name: string; live: boolean } | null;
+  stockMilli: number;
+  active: boolean;
+  hasImage: boolean;
+  imageRev: number;
+};
+
+function sellPriceCents(item: Item) {
+  return item.salePriceCents ?? item.priceCents;
+}
+
+function ProductPhoto({ id, hasImage, rev, className, alt }: { id: string; hasImage: boolean; rev: number; className: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [id, rev]);
+  if (!hasImage || failed) return null;
+  return <img key={rev} src={itemPhoto(id, rev)} alt={alt} className={className} onError={() => setFailed(true)} />;
+}
+
+export function PosPage() {
+  const { actor } = useSession();
+  const { shop } = useShop();
+  const toast = useToast();
+  const [items, setItems] = useState<Item[]>([]);
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [shiftId, setShiftId] = useState<string | null>(null);
+  const [cajaCents, setCajaCents] = useState(0);
+  const [floatPesos, setFloatPesos] = useState("0");
+  const [countPesos, setCountPesos] = useState("");
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const [ticket, setTicket] = useState("");
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [lastSaleId, setLastSaleId] = useState<string | null>(null);
+  const [undoId, setUndoId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [customer, setCustomer] = useState<{ id: string; displayName: string; stars: number; goal: number } | null>(null);
+  const [memberStep, setMemberStep] = useState<"present" | "enroll" | null>(null);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [voidsOpen, setVoidsOpen] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [withoutGps, setWithoutGps] = useState(() => sessionStorage.getItem("irlandes-sin-gps") === "1");
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [clabeCopied, setClabeCopied] = useState(false);
+  const [transferQr, setTransferQr] = useState("");
+  const [transferUrl, setTransferUrl] = useState("");
+
+  async function load() {
+    const [stock, shift] = await Promise.all([
+      api<{ items: Item[] }>("/api/items"),
+      api<{ shift: { id: string } | null; cajaCents: number }>("/api/shifts/current"),
+    ]);
+    const sold = shift.shift
+      ? await api<{ sales: Ticket[] }>("/api/sales?scope=shift")
+      : { sales: [] as Ticket[] };
+    setItems(stock.items.filter((item) => item.kind === "PRODUCTO" && item.active));
+    setShiftId(shift.shift?.id ?? null);
+    setCajaCents(shift.cajaCents);
+    setTickets(sold.sales);
+    if (!shift.shift) {
+      clearOrder();
+      setVoidsOpen(false);
+    }
+  }
+
+  function clearOrder() {
+    setCart({});
+    setOrderOpen(false);
+    setCustomer(null);
+    setMemberStep(null);
+  }
+
+  function dismissTicket() {
+    setTicket("");
+    setLastSaleId(null);
+    setUndoId(null);
+  }
+
+  useEffect(() => {
+    load().catch((err: Error) => setError(err.message));
+  }, []);
+
+  const voidableSales = useMemo(() => tickets.filter((sale) => sale.status === "PAID"), [tickets]);
+
+  const total = useMemo(
+    () =>
+      Object.entries(cart).reduce((sum, [id, piecesCount]) => {
+        const item = items.find((row) => row.id === id);
+        return sum + (item ? sellPriceCents(item) * piecesCount : 0);
+      }, 0),
+    [cart, items],
+  );
+  const hasCart = useMemo(() => Object.values(cart).some((n) => n > 0), [cart]);
+
+  useEffect(() => {
+    if (!transferOpen || !shop.transferClabe || total <= 0) {
+      setTransferQr("");
+      setTransferUrl("");
+      return;
+    }
+    api<{ qr: string; url: string }>(`/api/shop/spei-qr?totalCents=${total}`)
+      .then((row) => {
+        setTransferQr(row.qr);
+        setTransferUrl(row.url);
+      })
+      .catch(() => {
+        setTransferQr(shop.transferQr);
+        setTransferUrl("");
+      });
+  }, [transferOpen, total, shop.transferClabe, shop.transferQr]);
+
+  function openMemberFlow(step: "present" | "enroll") {
+    setOrderOpen(false);
+    setMemberStep(step);
+  }
+
+  function closeMemberFlow() {
+    setMemberStep(null);
+    if (hasCart) setOrderOpen(true);
+  }
+
+  const lines = useMemo(
+    () =>
+      Object.entries(cart).flatMap(([id, piecesCount]) => {
+        const item = items.find((row) => row.id === id);
+        if (!item || piecesCount <= 0) return [];
+        return [{ item, piecesCount, lineCents: sellPriceCents(item) * piecesCount }];
+      }),
+    [cart, items],
+  );
+  const pieceCount = lines.reduce((sum, line) => sum + line.piecesCount, 0);
+
+  async function openShift() {
+    setError("");
+    try {
+      await api("/api/shifts/open", {
+        method: "POST",
+        body: JSON.stringify({ openingFloatCents: pesosToCents(floatPesos) }),
+      });
+      await load();
+      setShiftOpen(false);
+      toast.ok("Turno abierto");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se abrió el turno");
+    }
+  }
+
+  async function closeShift() {
+    if (!shiftId) return;
+    setError("");
+    let counted = 0;
+    try {
+      counted = pesosToCents(countPesos || "0");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "El conteo no se pudo leer");
+      return;
+    }
+    if (counted !== cajaCents && !confirmClose) {
+      setConfirmClose(true);
+      return;
+    }
+    try {
+      const result = await api<{ expected: number; counted: number; difference: number }>("/api/shifts/close", {
+        method: "POST",
+        body: JSON.stringify({ shiftId, countedCents: counted }),
+      });
+      const gap =
+        result.difference === 0
+          ? "La cuenta y el conteo coinciden."
+          : result.difference < 0
+            ? `Se anotó un faltante de ${money(-result.difference)}.`
+            : `Se anotó un sobrante de ${money(result.difference)}.`;
+      toast.ok(`Turno cerrado. Caja ${money(result.counted)}. ${gap}`);
+      setShiftId(null);
+      setConfirmClose(false);
+      setCountPesos("");
+      setShiftOpen(false);
+      clearOrder();
+      dismissTicket();
+      setVoidsOpen(false);
+      setTickets([]);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se cerró el turno");
+    }
+  }
+
+  function readGps() {
+    return new Promise<{ latitude: number; longitude: number; accuracyMeters: number }>((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Este dispositivo no comparte su ubicación"));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) =>
+          resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyMeters: Math.round(position.coords.accuracy),
+          }),
+        () => reject(new Error("Permite la ubicación: cada venta guarda el GPS de este dispositivo")),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+      );
+    });
+  }
+
+  function chooseGps(next: boolean) {
+    setWithoutGps(next);
+    sessionStorage.setItem("irlandes-sin-gps", next ? "1" : "0");
+  }
+
+  function openCheckout() {
+    if (!shiftId) {
+      setShiftOpen(true);
+      return;
+    }
+    setOrderOpen(true);
+  }
+
+  async function charge(payMethod: "CASH" | "CARD" | "TRANSFER") {
+    setError("");
+    if (!shiftId) {
+      setShiftOpen(true);
+      return;
+    }
+    if (!withoutGps) setLocating(true);
+    try {
+      const gps = withoutGps ? null : await readGps();
+      const result = await api<{
+        id: string;
+        number: number;
+        totalCents: number;
+        discountCents: number;
+        latitude: number | null;
+        longitude: number | null;
+        locationNote: string | null;
+        loyalty: { starsAdded: number; starsMonth: number; goal: number; gift: string | null } | null;
+      }>("/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          payMethod,
+          customerId: customer?.id,
+          ...(gps
+            ? { latitude: gps.latitude, longitude: gps.longitude, accuracyMeters: gps.accuracyMeters }
+            : { withoutGps: true }),
+          lines: Object.entries(cart).map(([itemId, piecesCount]) => ({
+            itemId,
+            qtyMilli: piecesCount * 1000,
+          })),
+        }),
+      });
+      setCart({});
+      const who = customer?.displayName ?? "mostrador";
+      const loyalty = result.loyalty
+        ? ` · ${result.loyalty.starsMonth}/${result.loyalty.goal} estrellas${result.loyalty.gift ? ` · regalo: ${result.loyalty.gift}` : ""}`
+        : "";
+      const discount = result.discountCents ? ` · descuento ${money(result.discountCents)}` : "";
+      const place =
+        result.latitude != null && result.longitude != null
+          ? ` · ${result.latitude.toFixed(5)}, ${result.longitude.toFixed(5)}`
+          : result.locationNote
+            ? ` · sin GPS, ${result.locationNote}`
+            : "";
+      setTicket(`Orden #${result.number} de ${who} · ${money(result.totalCents)}${discount}${loyalty}${place}`);
+      setLastSaleId(result.id);
+      setUndoId(null);
+      setCustomer(null);
+      setMemberStep(null);
+      setOrderOpen(false);
+      toast.ok(`Cobro registrado · orden #${result.number}`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se cobró");
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function undoSale(id: string) {
+    setError("");
+    try {
+      await api(`/api/sales/${id}/void`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Esta venta no se hizo" }),
+      });
+      if (lastSaleId === id) {
+        setLastSaleId(null);
+        setTicket("");
+      }
+      setUndoId(null);
+      toast.ok("Esa venta quedó como si no se hubiera hecho.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo quitar la venta");
+    }
+  }
+
+  return (
+    <div className="flex h-[calc(100dvh-6rem)] flex-col pb-20 md:h-auto md:pb-0">
+      <PageHeader
+        title="Caja"
+        subtitle={
+          <>
+            {actor?.displayName}
+            {shiftId ? <span className="text-pine"> · Turno abierto</span> : <span className="text-brick"> · Sin turno</span>}
+          </>
+        }
+        action={
+          <div className="flex gap-1">
+            <button
+              type="button"
+              className="rounded-xl border border-line bg-card px-2 py-1 text-xs"
+              onClick={() => setShiftOpen(true)}
+            >
+              Turno
+            </button>
+            {shiftId && allowed(actor, "pos.void") ? (
+              <button
+                type="button"
+                className="rounded-xl border border-line bg-card px-2 py-1 text-xs"
+                onClick={() => setVoidsOpen(true)}
+              >
+                Anular{voidableSales.length ? ` (${voidableSales.length})` : ""}
+              </button>
+            ) : null}
+          </div>
+        }
+      />
+      <Banner error={error} />
+
+      {ticket ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e7f2ea] px-3 py-2 text-sm text-pine">
+          <p className="min-w-0 flex-1">{ticket}</p>
+          <div className="flex shrink-0 gap-2">
+            {lastSaleId && shiftId && allowed(actor, "pos.void") ? (
+              <ConfirmAction
+                idleLabel="No se hizo"
+                confirmLabel="Sí, quitar"
+                armed={undoId === lastSaleId}
+                onArm={() => setUndoId(lastSaleId)}
+                onConfirm={() => void undoSale(lastSaleId)}
+              />
+            ) : null}
+            <button type="button" className="text-xs underline" onClick={dismissTicket}>
+              Cerrar
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="overflow-hidden rounded-2xl bg-pine text-left text-[#f6f1e6]"
+              onClick={() => setCart((current) => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))}
+            >
+              <ProductPhoto id={item.id} hasImage={item.hasImage} rev={item.imageRev} alt="" className="h-28 w-full object-cover" />
+              <span className="block p-3">
+                <span className="block font-medium">{item.name}</span>
+                <span className="mt-1 block text-copper">
+                  {sellPriceCents(item) < item.priceCents ? (
+                    <>
+                      {money(sellPriceCents(item))}{" "}
+                      <span className="text-xs text-[#f6f1e6]/60 line-through">{money(item.priceCents)}</span>
+                    </>
+                  ) : (
+                    money(item.priceCents)
+                  )}
+                </span>
+                <span className="block text-xs text-[#f6f1e6]/70">{qty(item.stockMilli)} disponibles</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-14 z-20 border-t border-line bg-card/95 px-3 py-2 backdrop-blur md:bottom-0">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="min-w-0 flex-1 rounded-xl border border-pine/30 px-2 py-2 text-left text-sm"
+            onClick={() => {
+              setError("");
+              setOrderOpen(true);
+            }}
+          >
+            {customer ? customer.displayName : "Mostrador"}
+            <span className="ml-2 text-xs text-ink/55">Membresía</span>
+          </button>
+          <button
+            type="button"
+            className="rounded-xl bg-copper px-4 py-3 font-display text-xl text-white disabled:opacity-40"
+            disabled={pieceCount === 0}
+            onClick={openCheckout}
+          >
+            {money(total)}
+            <span className="block text-xs font-sans font-normal">
+              {pieceCount === 0 ? "Orden vacía" : `${pieceCount} pza · Cobrar`}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {shiftOpen ? (
+        <Sheet title={shiftId ? "Cerrar turno" : "Abrir turno"} onClose={() => setShiftOpen(false)}>
+          {!shiftId ? (
+            <>
+              <label className="block text-sm">
+                Fondo con el que abres
+                <input
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                  value={floatPesos}
+                  onChange={(e) => setFloatPesos(e.target.value)}
+                />
+                <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)} (no mete dinero).</span>
+              </label>
+              <button type="button" className="mt-3 w-full rounded-xl bg-moss px-4 py-2 text-white" onClick={() => void openShift()}>
+                Abrir turno
+              </button>
+            </>
+          ) : (
+            <>
+              <label className="block text-sm">
+                Efectivo contado
+                <input
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                  value={countPesos}
+                  onChange={(e) => {
+                    setCountPesos(e.target.value);
+                    setConfirmClose(false);
+                  }}
+                />
+                <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)}.</span>
+              </label>
+              <button type="button" className="mt-3 w-full rounded-xl border border-pine px-4 py-2" onClick={() => void closeShift()}>
+                {confirmClose ? "Sí, cerrar con este conteo" : "Cerrar turno"}
+              </button>
+            </>
+          )}
+        </Sheet>
+      ) : null}
+
+      {voidsOpen ? (
+        <Sheet
+          title="Si una venta no se hizo"
+          onClose={() => {
+            setVoidsOpen(false);
+            setUndoId(null);
+          }}
+        >
+          <p className="text-sm text-ink/70">Solo ventas de este turno.</p>
+          {voidableSales.length > 0 ? (
+            <ul className="mt-3 divide-y divide-line">
+              {voidableSales.map((sale) => (
+                <li key={sale.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate">
+                      #{sale.number} · {ticketLabel(sale)}
+                    </p>
+                    <p className="text-xs text-ink/55">
+                      {PAY_NAME[sale.payMethod] ?? sale.payMethod} · {mexicoTime(sale.createdAt)} · {money(sale.totalCents)}
+                    </p>
+                  </div>
+                  <ConfirmAction
+                    idleLabel="No se hizo"
+                    confirmLabel="Sí, quitar"
+                    armed={undoId === sale.id}
+                    onArm={() => setUndoId(sale.id)}
+                    onConfirm={() => void undoSale(sale.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-ink/60">En este turno no hay ventas por quitar.</p>
+          )}
+        </Sheet>
+      ) : null}
+
+      {memberStep ? (
+        <Sheet
+          title={memberStep === "present" ? "Presentar credencial" : "Crear la credencial"}
+          onClose={closeMemberFlow}
+        >
+          <OrderDesk
+            mode={memberStep}
+            onClose={closeMemberFlow}
+            onCustomer={setCustomer}
+            onError={setError}
+          />
+        </Sheet>
+      ) : null}
+
+      {orderOpen && !memberStep ? (
+        <Sheet title="Cobrar orden" onClose={() => setOrderOpen(false)}>
+          <p className="text-sm text-ink/70">{customer ? customer.displayName : "De mostrador"}</p>
+          {!customer ? (
+            <div className="mt-2 flex flex-wrap gap-1">
+              <button
+                type="button"
+                className="rounded-full bg-pine px-3 py-1 text-sm text-white"
+                onClick={() => openMemberFlow("present")}
+              >
+                Presentar
+              </button>
+              <button type="button" className="rounded-full border border-pine px-3 py-1 text-sm" onClick={() => openMemberFlow("enroll")}>
+                Membresía
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-line px-3 py-1 text-sm"
+                onClick={() => {
+                  setError("");
+                  signDid("customer", "paseo")
+                    .then((proof) =>
+                      api<{ customer: { id: string; displayName: string }; card: { stars: number; goal: number } }>(
+                        "/api/loyalty/identify",
+                        { method: "POST", body: JSON.stringify(proof) },
+                      ),
+                    )
+                    .then((found) =>
+                      setCustomer({
+                        id: found.customer.id,
+                        displayName: found.customer.displayName,
+                        stars: found.card.stars,
+                        goal: found.card.goal,
+                      }),
+                    )
+                    .catch((err: Error) => setError(err.message));
+                }}
+              >
+                Aura aquí
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="mt-1 text-sm underline" onClick={() => setCustomer(null)}>
+              Quitar cliente
+            </button>
+          )}
+          <Banner error={error} />
+          {lines.length === 0 ? (
+            <p className="mt-3 text-sm text-ink/60">Agrega productos en la rejilla.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {lines.map((line) => (
+                <li key={line.item.id} className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{line.item.name}</span>
+                  <button
+                    type="button"
+                    className="h-8 w-8 rounded-full border border-line"
+                    onClick={() => setCart((c) => ({ ...c, [line.item.id]: Math.max(0, line.piecesCount - 1) }))}
+                  >
+                    −
+                  </button>
+                  <span>{line.piecesCount}</span>
+                  <button
+                    type="button"
+                    className="h-8 w-8 rounded-full border border-line"
+                    onClick={() => setCart((c) => ({ ...c, [line.item.id]: line.piecesCount + 1 }))}
+                  >
+                    +
+                  </button>
+                  <span className="text-copper">{money(line.lineCents)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-right font-display text-2xl text-copper">{money(total)}</p>
+          {shiftId ? (
+            <label className="mt-2 flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={withoutGps} onChange={(e) => chooseGps(e.target.checked)} />
+              <span>Operar sin GPS</span>
+            </label>
+          ) : (
+            <p className="mt-2 text-sm text-brick">Abre el turno para cobrar.</p>
+          )}
+          <div className="mt-3 grid gap-2">
+            <button
+              type="button"
+              className="rounded-xl bg-copper px-3 py-2 text-white"
+              disabled={!shiftId || total === 0 || locating}
+              onClick={() => void charge("CASH")}
+            >
+              {locating ? "Ubicación…" : "Efectivo"}
+            </button>
+            {shop.acceptCard ? (
+              <button
+                type="button"
+                className="rounded-xl bg-moss px-3 py-2 text-white"
+                disabled={!shiftId || total === 0 || locating}
+                onClick={() => void charge("CARD")}
+              >
+                Tarjeta (terminal aparte)
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="rounded-xl border border-line px-3 py-2"
+              disabled={!shiftId || total === 0 || locating}
+              onClick={() => {
+                setClabeCopied(false);
+                setTransferOpen(true);
+              }}
+            >
+              Transferencia
+            </button>
+          </div>
+        </Sheet>
+      ) : null}
+
+      {transferOpen ? (
+        <Modal
+          title="Transferencia SPEI"
+          onClose={() => setTransferOpen(false)}
+        >
+          <p className="text-sm text-ink/70">
+            El cliente escanea el QR: se abre una página para <strong>copiar la CLABE</strong> (la cámara no pega sola en el banco).
+            Cuando veas el SPEI, registra la venta.
+          </p>
+          <p className="mt-2 text-right font-display text-2xl text-copper">{money(total)}</p>
+          {shop.transferClabe ? (
+            <>
+              {shop.transferBeneficiary ? (
+                <p className="mt-3 text-sm">
+                  <span className="text-ink/55">Titular · </span>
+                  {shop.transferBeneficiary}
+                </p>
+              ) : null}
+              <p className="mt-2 font-mono text-lg tracking-wide text-pine">
+                {shop.transferClabeFormatted || shop.transferClabe}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="rounded-xl border border-pine px-3 py-2 text-sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(shop.transferClabe).then(() => {
+                      setClabeCopied(true);
+                      window.setTimeout(() => setClabeCopied(false), 1500);
+                    });
+                  }}
+                >
+                  {clabeCopied ? "CLABE copiada" : "Copiar CLABE"}
+                </button>
+              </div>
+              {transferQr ? (
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <img src={transferQr} alt="QR para copiar CLABE" className="h-52 w-52 rounded-2xl border border-line bg-white p-2" />
+                  <p className="text-center text-xs text-ink/55">
+                    Incluye el monto {money(total)}. El cliente debe estar en la misma WiFi (en local) o usar el sitio público en producción.
+                  </p>
+                  {transferUrl ? (
+                    <a className="text-xs text-pine underline" href={transferUrl} target="_blank" rel="noreferrer">
+                      Abrir enlace de pago
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="mt-4 w-full rounded-xl bg-pine px-3 py-2 text-white disabled:opacity-40"
+                disabled={locating}
+                onClick={() => {
+                  setTransferOpen(false);
+                  void charge("TRANSFER");
+                }}
+              >
+                {locating ? "Ubicación…" : "Ya llegó el pago — registrar venta"}
+              </button>
+            </>
+          ) : (
+            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Aún no hay CLABE configurada. En <strong>Admin → El local</strong> guarda la CLABE interbancaria del negocio.
+            </p>
+          )}
+        </Modal>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+web/dist/
+.DS_Store
+*.tsbuildinfo
+.env
+.env.local
+!.env.example
+.tunnel-url
+backups/
+el-irlandes-*.json
+.env.production
+*.dump
+*.dump.age
+*.sql.gz
+well-known/*.local.json

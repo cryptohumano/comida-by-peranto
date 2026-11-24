@@ -1,0 +1,240 @@
+import { useEffect, type ReactNode } from "react";
+
+/** Tarjeta de métrica (tablero, finanzas). */
+export function StatCard({ title, value, note }: { title: string; value: string; note?: string }) {
+  return (
+    <article className="rounded-2xl border border-line bg-card p-4">
+      <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">{title}</p>
+      <p className="mt-1 font-display text-2xl text-pine">{value}</p>
+      {note ? <p className="mt-1 text-xs text-ink/60">{note}</p> : null}
+    </article>
+  );
+}
+
+/** Encabezado compacto: título utilitario, sin text-4xl en móvil. */
+export function PageHeader({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <header className="flex items-start justify-between gap-2">
+      <div className="min-w-0">
+        <h1 className="font-display text-2xl text-pine italic">{title}</h1>
+        {subtitle ? <p className="mt-0.5 text-sm text-ink/70">{subtitle}</p> : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </header>
+  );
+}
+
+/** Selector de modo (Hornear | Merma | …), estilo chip horizontal. */
+export function Segmented({
+  options,
+  value,
+  onChange,
+}: {
+  options: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="flex gap-1 overflow-x-auto pb-1" role="tablist">
+      {options.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          role="tab"
+          aria-selected={value === opt.id}
+          className={`shrink-0 rounded-full px-3 py-1.5 text-sm ${
+            value === opt.id ? "bg-pine text-[#f6f1e6]" : "bg-card text-ink/70"
+          }`}
+          onClick={() => onChange(opt.id)}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Fila horizontal de chips seleccionables. */
+export function ChipRow<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { id: T; label: string; hint?: string }[];
+  value: T;
+  onChange: (id: T) => void;
+  label?: string;
+}) {
+  return (
+    <div>
+      {label ? (
+        <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">{label}</p>
+      ) : null}
+      <div className={`flex gap-1.5 overflow-x-auto pb-1 ${label ? "mt-1" : ""}`}>
+        {options.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            className={`shrink-0 rounded-full px-3 py-1.5 text-left text-sm ${
+              value === opt.id ? "bg-pine text-[#f6f1e6]" : "bg-card"
+            }`}
+            onClick={() => onChange(opt.id)}
+          >
+            <span className="block font-medium">{opt.label}</span>
+            {opt.hint ? <span className="block text-xs opacity-80">{opt.hint}</span> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function QtyStepper({
+  value,
+  onChange,
+  min = 1,
+  max = 9999,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <button
+        type="button"
+        className="h-10 w-10 rounded-full border border-line bg-card text-lg"
+        aria-label="Menos"
+        disabled={value <= min}
+        onClick={() => onChange(Math.max(min, value - 1))}
+      >
+        −
+      </button>
+      <span className="min-w-[2.5rem] text-center text-xl font-semibold">{value}</span>
+      <button
+        type="button"
+        className="h-10 w-10 rounded-full border border-line bg-card text-lg"
+        aria-label="Más"
+        disabled={value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+/** Panel inferior o centrado; sustituto de modales largos en móvil. */
+export function Sheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-3 sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-xl text-pine italic">{title}</h2>
+          <button type="button" className="text-sm text-ink/60" onClick={onClose}>
+            Cerrar
+          </button>
+        </div>
+        <div className="mt-3">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Barra fija inferior con CTA principal (reservar espacio con pb en el contenedor padre). */
+export function BottomBar({
+  label,
+  disabled,
+  busy,
+  onClick,
+  secondary,
+  variant = "moss",
+}: {
+  label: string;
+  disabled?: boolean;
+  busy?: boolean;
+  onClick: () => void;
+  secondary?: ReactNode;
+  variant?: "moss" | "brick";
+}) {
+  const bg = variant === "brick" ? "bg-brick" : "bg-moss";
+  return (
+    <div className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-card/95 px-3 py-3 backdrop-blur md:static md:z-auto md:border-t-0 md:bg-transparent md:p-0">
+      {secondary ? <div className="mb-2">{secondary}</div> : null}
+      <button
+        type="button"
+        className={`w-full rounded-xl px-4 py-3 text-white disabled:opacity-40 ${bg}`}
+        disabled={disabled || busy}
+        onClick={onClick}
+      >
+        {busy ? "Guardando…" : label}
+      </button>
+    </div>
+  );
+}
+
+/** Confirmación en dos toques (anular, deshacer). */
+export function ConfirmAction({
+  idleLabel,
+  confirmLabel,
+  armed,
+  onArm,
+  onConfirm,
+  disabled,
+  tone = "brick",
+}: {
+  idleLabel: string;
+  confirmLabel: string;
+  armed: boolean;
+  onArm: () => void;
+  onConfirm: () => void;
+  disabled?: boolean;
+  tone?: "brick" | "pine";
+}) {
+  const color = tone === "brick" ? "text-brick" : "text-pine";
+  return (
+    <button
+      type="button"
+      className={`shrink-0 text-sm font-medium ${color} disabled:opacity-40`}
+      disabled={disabled}
+      onClick={() => (armed ? onConfirm() : onArm())}
+    >
+      {armed ? confirmLabel : idleLabel}
+    </button>
+  );
+}

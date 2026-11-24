@@ -1,0 +1,532 @@
+// use prisma-8
+
+enum actor_role {
+  @@type("pg/text@1")
+  ADMIN    = "ADMIN"
+  CONTADOR = "CONTADOR"
+  OPERADOR = "OPERADOR"
+  CAJERO   = "CAJERO"
+  CLIENTE  = "CLIENTE"
+}
+
+enum actor_status {
+  @@type("pg/text@1")
+  ACTIVE    = "ACTIVE"
+  SUSPENDED = "SUSPENDED"
+}
+
+enum auth_method {
+  @@type("pg/text@1")
+  PASSWORD = "PASSWORD"
+  DID      = "DID"
+}
+
+enum account_kind {
+  @@type("pg/text@1")
+  ASSET     = "ASSET"
+  LIABILITY = "LIABILITY"
+  EQUITY    = "EQUITY"
+  INCOME    = "INCOME"
+  EXPENSE   = "EXPENSE"
+}
+
+enum source_type {
+  @@type("pg/text@1")
+  OPENING    = "OPENING"
+  PURCHASE   = "PURCHASE"
+  PRODUCTION = "PRODUCTION"
+  SALE       = "SALE"
+  WASTE      = "WASTE"
+  MANUAL     = "MANUAL"
+  SHIFT      = "SHIFT"
+  PAYMENT    = "PAYMENT"
+  FINANCE    = "FINANCE"
+}
+
+enum item_kind {
+  @@type("pg/text@1")
+  INSUMO   = "INSUMO"
+  PRODUCTO = "PRODUCTO"
+}
+
+enum item_unit {
+  @@type("pg/text@1")
+  KG  = "KG"
+  G   = "G"
+  L   = "L"
+  ML  = "ML"
+  PZA = "PZA"
+}
+
+enum purchase_status {
+  @@type("pg/text@1")
+  DRAFT     = "DRAFT"
+  ORDERED   = "ORDERED"
+  RECEIVED  = "RECEIVED"
+  CANCELLED = "CANCELLED"
+}
+
+enum pay_with {
+  @@type("pg/text@1")
+  CAJA    = "CAJA"
+  BANCO   = "BANCO"
+  CREDITO = "CREDITO"
+}
+
+enum shift_status {
+  @@type("pg/text@1")
+  OPEN   = "OPEN"
+  CLOSED = "CLOSED"
+}
+
+enum sale_status {
+  @@type("pg/text@1")
+  PAID = "PAID"
+  VOID = "VOID"
+}
+
+enum pay_method {
+  @@type("pg/text@1")
+  CASH     = "CASH"
+  CARD     = "CARD"
+  TRANSFER = "TRANSFER"
+}
+
+enum waste_reason {
+  @@type("pg/text@1")
+  SPOILAGE  = "SPOILAGE"
+  OVERCOOK  = "OVERCOOK"
+  PREP_LOSS = "PREP_LOSS"
+  THEFT     = "THEFT"
+  OTHER     = "OTHER"
+}
+
+enum reward_kind {
+  @@type("pg/text@1")
+  DISCOUNT = "DISCOUNT"
+  GIFT     = "GIFT"
+}
+
+enum promotion_kind {
+  @@type("pg/text@1")
+  PERCENT = "PERCENT"
+  PRICE   = "PRICE"
+}
+
+enum credential_status {
+  @@type("pg/text@1")
+  ACTIVE  = "ACTIVE"
+  REVOKED = "REVOKED"
+}
+
+model Actor {
+  id           Uuid          @id @onCreate(uuid(7))
+  displayName  String
+  email        String?       @unique
+  passwordHash String?
+  did          String?       @unique
+  address      String?
+  role         actor_role
+  status       actor_status  @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @onCreate(now())
+  sessions     Session[]
+  journals     JournalEntry[]
+  purchases    Purchase[]
+  batches      ProductionBatch[]
+  wastes       WasteRecord[]
+  shifts       CashShift[]
+  sales        Sale[]            @relation("SaleCashier")
+  customerSales Sale[]           @relation("SaleCustomer")
+  stamps       LoyaltyStamp[]
+  redemptions  LoyaltyRedemption[]
+  credentials  IssuedCredential[]
+
+  @@index([role])
+}
+
+model Session {
+  id         Uuid        @id @onCreate(uuid(7))
+  actorId    Uuid
+  actor      Actor       @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  tokenHash  String      @unique
+  authMethod auth_method
+  expiresAt  DateTime
+  createdAt  DateTime    @default(now()) @onCreate(now())
+  userAgent  String?
+  ip         String?
+
+  @@index([actorId])
+  @@index([expiresAt])
+}
+
+model DidChallenge {
+  id         Uuid      @id @onCreate(uuid(7))
+  nonce      String    @unique
+  origin     String
+  purpose    String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now()) @onCreate(now())
+}
+
+model LoginAttempt {
+  id       Uuid     @id @onCreate(uuid(7))
+  key      String
+  failedAt DateTime @default(now()) @onCreate(now())
+
+  @@index([key, failedAt])
+}
+
+model AuditLog {
+  id        Uuid     @id @onCreate(uuid(7))
+  actorId   Uuid?
+  action    String
+  entity    String
+  entityId  String?
+  detail    String?
+  createdAt DateTime @default(now()) @onCreate(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+}
+
+model Account {
+  id        Uuid         @id @onCreate(uuid(7))
+  code      String       @unique
+  name      String
+  kind      account_kind
+  systemKey String?      @unique
+  active    Boolean      @default(true)
+  lines     JournalLine[]
+}
+
+model JournalEntry {
+  id          Uuid           @id @onCreate(uuid(7))
+  number      Int            @unique
+  postedAt    DateTime       @default(now()) @onCreate(now())
+  description String
+  sourceType  source_type
+  sourceId    String?
+  createdById Uuid
+  createdBy   Actor          @relation(fields: [createdById], references: [id])
+  reversesId  Uuid?
+  lines       JournalLine[]
+
+  @@index([postedAt])
+  @@index([sourceType, sourceId])
+  @@index([createdById])
+}
+
+model JournalLine {
+  id        Uuid         @id @onCreate(uuid(7))
+  entryId   Uuid
+  entry     JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId Uuid
+  account   Account      @relation(fields: [accountId], references: [id])
+  debit     Int          @default(0)
+  credit    Int          @default(0)
+  memo      String?
+
+  @@index([entryId])
+  @@index([accountId])
+  @@check(expression: sql`"debit" >= 0 AND "credit" >= 0 AND ("debit" = 0 OR "credit" = 0) AND ("debit" > 0 OR "credit" > 0)`, name: "journal_line_one_side")
+}
+
+model Supplier {
+  id        Uuid       @id @onCreate(uuid(7))
+  name      String
+  rfc       String?
+  phone     String?
+  notes     String?
+  active    Boolean    @default(true)
+  purchases Purchase[]
+  createdAt DateTime   @default(now()) @onCreate(now())
+}
+
+model Item {
+  id            Uuid         @id @onCreate(uuid(7))
+  sku           String       @unique
+  name          String
+  description   String       @default("")
+  portion       String       @default("")
+  kcal          Int          @default(0)
+  proteinDg     Int          @default(0)
+  fatDg         Int          @default(0)
+  carbsDg       Int          @default(0)
+  sodiumMg      Int          @default(0)
+  allergens     String       @default("")
+  kind          item_kind
+  unit          item_unit
+  costCents     Int          @default(0)
+  priceCents    Int          @default(0)
+  stockMilli    Int          @default(0)
+  minStockMilli Int          @default(0)
+  active        Boolean      @default(true)
+  imageData     String?
+  imageRev      Int          @default(0)
+  recipeUses    RecipeLine[] @relation("RecipeProduct")
+  recipeOf      RecipeLine[] @relation("RecipeIngredient")
+  purchaseLines PurchaseLine[]
+  batchOutputs  ProductionBatch[]
+  consumptions  ProductionLine[]
+  saleLines     SaleLine[]
+  wastes        WasteRecord[]
+  promotions    Promotion[]
+  createdAt     DateTime     @default(now()) @onCreate(now())
+}
+
+model RecipeLine {
+  id           Uuid @id @onCreate(uuid(7))
+  productId    Uuid
+  product      Item @relation("RecipeProduct", fields: [productId], references: [id], onDelete: Cascade)
+  ingredientId Uuid
+  ingredient   Item @relation("RecipeIngredient", fields: [ingredientId], references: [id])
+  qtyMilli     Int
+
+  @@unique([productId, ingredientId])
+  @@index([ingredientId])
+}
+
+model Purchase {
+  id          Uuid            @id @onCreate(uuid(7))
+  number      Int             @unique
+  supplierId  Uuid
+  supplier    Supplier        @relation(fields: [supplierId], references: [id])
+  status      purchase_status
+  payWith     pay_with
+  note        String?
+  orderedAt   DateTime        @default(now()) @onCreate(now())
+  receivedAt  DateTime?
+  createdById Uuid
+  createdBy   Actor           @relation(fields: [createdById], references: [id])
+  lines       PurchaseLine[]
+
+  @@index([supplierId])
+  @@index([status])
+}
+
+model PurchaseLine {
+  id            Uuid     @id @onCreate(uuid(7))
+  purchaseId    Uuid
+  purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  itemId        Uuid
+  item          Item     @relation(fields: [itemId], references: [id])
+  qtyMilli      Int
+  unitCostCents Int
+  valueCents    Int      @default(0)
+
+  @@index([purchaseId])
+  @@index([itemId])
+}
+
+model ProductionBatch {
+  id          Uuid             @id @onCreate(uuid(7))
+  number      Int              @unique
+  productId   Uuid
+  product     Item             @relation(fields: [productId], references: [id])
+  qtyMilli    Int
+  note        String?
+  createdById Uuid
+  createdBy   Actor            @relation(fields: [createdById], references: [id])
+  createdAt   DateTime         @default(now()) @onCreate(now())
+  lines       ProductionLine[]
+
+  @@index([productId])
+  @@index([createdAt])
+}
+
+model ProductionLine {
+  id            Uuid            @id @onCreate(uuid(7))
+  batchId       Uuid
+  batch         ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  itemId        Uuid
+  item          Item            @relation(fields: [itemId], references: [id])
+  qtyMilli      Int
+  unitCostCents Int
+
+  @@index([batchId])
+  @@index([itemId])
+}
+
+model CashShift {
+  id                Uuid         @id @onCreate(uuid(7))
+  cashierId         Uuid
+  cashier           Actor        @relation(fields: [cashierId], references: [id])
+  status            shift_status
+  openingFloatCents Int
+  expectedCents     Int?
+  countedCents      Int?
+  note              String?
+  openedAt          DateTime     @default(now()) @onCreate(now())
+  closedAt          DateTime?
+  sales             Sale[]
+
+  @@index([cashierId, status])
+}
+
+model Sale {
+  id            Uuid        @id @onCreate(uuid(7))
+  number        Int         @unique
+  shiftId       Uuid?
+  shift         CashShift?  @relation(fields: [shiftId], references: [id])
+  cashierId     Uuid
+  cashier       Actor       @relation("SaleCashier", fields: [cashierId], references: [id])
+  customerId    Uuid?
+  customer      Actor?      @relation("SaleCustomer", fields: [customerId], references: [id])
+  status        sale_status
+  payMethod     pay_method
+  totalCents    Int
+  discountCents Int         @default(0)
+  latitude       Float?
+  longitude      Float?
+  accuracyMeters Int?
+  locationNote   String?
+  createdAt     DateTime    @default(now()) @onCreate(now())
+  voidedAt      DateTime?
+  voidedById    Uuid?
+  voidReason    String?
+  lines         SaleLine[]
+  stamp         LoyaltyStamp?
+  redemption    LoyaltyRedemption?
+
+  @@index([createdAt])
+  @@index([cashierId])
+  @@index([customerId])
+  @@index([shiftId])
+}
+
+model LoyaltyProgram {
+  id            String      @id
+  starsPerPiece Int         @default(1)
+  monthGoal     Int         @default(8)
+  rewardKind    reward_kind @default(DISCOUNT)
+  discountBps   Int         @default(1000)
+  giftName      String      @default("Una papa de cortesía")
+}
+
+model Promotion {
+  id           Uuid           @id @onCreate(uuid(7))
+  name         String
+  itemId       Uuid
+  item         Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  kind         promotion_kind
+  discountBps  Int            @default(0)
+  priceCents   Int            @default(0)
+  startsAt     DateTime
+  endsAt       DateTime
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @onCreate(now())
+  updatedAt    DateTime       @default(now()) @onUpdate(now())
+
+  @@index([itemId, startsAt, endsAt])
+  @@index([startsAt, endsAt])
+  @@check(expression: sql`"endsAt" > "startsAt"`, name: "promotion_window")
+}
+
+model ShopNode {
+  id        Uuid     @id @onCreate(uuid(7))
+  address   String   @unique
+  name      String
+  tx        String?
+  createdAt DateTime @default(now()) @onCreate(now())
+}
+
+model ShopBrand {
+  id                  String  @id
+  name                String  @default("El Irlandés")
+  mark                String?
+  logo                String?
+  ink                 String  @default("#143126")
+  accent              String  @default("#C4622D")
+  transferClabe       String?
+  transferBeneficiary String?
+  acceptCard          Boolean @default(false)
+}
+
+model IssuedCredential {
+  id           Uuid               @id @onCreate(uuid(7))
+  actorId      Uuid?
+  actor        Actor?             @relation(fields: [actorId], references: [id])
+  subjectDid   String
+  fullName     String             @default("")
+  phone        String?
+  credHash     String             @unique
+  schemaKey    String
+  jwt          String
+  nodeAddress  String?
+  tx           String?
+  note         String?
+  status       credential_status  @default(ACTIVE)
+  attesterDid  String             @default("")
+  revokedAt    DateTime?
+  revokeReason String?
+  createdAt    DateTime           @default(now()) @onCreate(now())
+
+  @@index([subjectDid])
+  @@index([actorId])
+  @@index([status])
+}
+
+model LoyaltyStamp {
+  id        Uuid     @id @onCreate(uuid(7))
+  actorId   Uuid
+  actor     Actor    @relation(fields: [actorId], references: [id])
+  saleId    Uuid     @unique
+  sale      Sale     @relation(fields: [saleId], references: [id])
+  stars     Int
+  monthKey  String
+  createdAt DateTime @default(now()) @onCreate(now())
+
+  @@index([actorId, monthKey])
+}
+
+model LoyaltyRedemption {
+  id        Uuid        @id @onCreate(uuid(7))
+  actorId   Uuid
+  actor     Actor       @relation(fields: [actorId], references: [id])
+  saleId    Uuid?       @unique
+  sale      Sale?       @relation(fields: [saleId], references: [id])
+  monthKey  String
+  kind      reward_kind
+  note      String?
+  createdAt DateTime    @default(now()) @onCreate(now())
+
+  @@unique([actorId, monthKey])
+  @@index([monthKey])
+}
+
+model SaleLine {
+  id             Uuid @id @onCreate(uuid(7))
+  saleId         Uuid
+  sale           Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  itemId         Uuid
+  item           Item @relation(fields: [itemId], references: [id])
+  qtyMilli       Int
+  unitPriceCents Int
+  unitCostCents  Int
+
+  @@index([saleId])
+  @@index([itemId])
+}
+
+model WasteRecord {
+  id            Uuid         @id @onCreate(uuid(7))
+  number        Int          @unique
+  itemId        Uuid
+  item          Item         @relation(fields: [itemId], references: [id])
+  qtyMilli      Int
+  unitCostCents Int
+  reason        waste_reason
+  note          String?
+  createdById   Uuid
+  createdBy     Actor        @relation(fields: [createdById], references: [id])
+  createdAt     DateTime     @default(now()) @onCreate(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+model Counter {
+  key   String @id
+  value Int
+}

@@ -1,0 +1,9 @@
+node_modules
+web/dist
+.git
+.env
+.env.local
+.tunnel-url
+*.md
+!vendor/peranto-sdk/**
+*.md

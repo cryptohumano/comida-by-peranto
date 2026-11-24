@@ -1,6 +1,7 @@
-import { execSync, spawn } from "node:child_process";
+import { execFileSync, execSync, spawn } from "node:child_process";
+import { env } from "../config/env.ts";
 
-const apiPort = Number(process.env.PORT ?? 8787);
+const apiPort = env.port;
 
 /** Libera el puerto de la API para que `tsx watch` no falle con EADDRINUSE y Vite no proxyee un proceso viejo. */
 function freeApiPort(port: number) {
@@ -12,6 +13,13 @@ function freeApiPort(port: number) {
 }
 
 freeApiPort(apiPort);
+
+// Mantiene el esquema de desarrollo alineado con el contrato antes de arrancar API y Vite.
+execFileSync(
+  "npx",
+  ["prisma", "db", "migrate", "--db", env.databaseUrl],
+  { stdio: "inherit" },
+);
 
 const children = [
   spawn("npx", ["tsx", "watch", "src/server/index.ts"], { stdio: "inherit" }),

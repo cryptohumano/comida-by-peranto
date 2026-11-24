@@ -502,7 +502,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                       <span className="min-w-0 truncate font-medium">{line.name}</span>
                       <span className="shrink-0 text-xs tabular-nums">
                         {stockLabel(line.haveMilli, line.unit)}
-                        <span className="text-ink/40"> / </span>
+                        <span className="text-ink/60"> / </span>
                         {stockLabel(line.needMilli, line.unit)}
                       </span>
                     </li>
@@ -641,7 +641,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                       {thumb ? (
                         <ItemThumb item={thumb} className="h-12 w-12 shrink-0 rounded-xl" />
                       ) : (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-paper text-xs text-ink/40">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-paper text-xs text-ink/60">
                           {row.item.sku.slice(0, 2)}
                         </div>
                       )}

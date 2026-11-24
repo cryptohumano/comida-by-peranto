@@ -148,7 +148,7 @@ export function AuditoriaPage() {
   useEffect(() => {
     api<{ items: ItemRow[] }>("/api/items")
       .then((data) => setItems(data.items.sort((a, b) => a.name.localeCompare(b.name))))
-      .catch(() => undefined);
+      .catch((err: Error) => setError(err.message || "No se pudo cargar el catálogo"));
   }, []);
 
   const selectedItem = useMemo(() => items.find((row) => row.id === itemId) ?? null, [items, itemId]);
@@ -156,7 +156,7 @@ export function AuditoriaPage() {
   const pageCount = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <div className="space-y-3 pb-16">
+    <div className="space-y-3">
       <PageHeader title="Auditoría" subtitle="Bitácora de acciones y cuadre de existencias." />
       <Segmented
         options={[

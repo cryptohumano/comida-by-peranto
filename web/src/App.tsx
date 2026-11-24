@@ -6,7 +6,7 @@ import { ComprasPage } from "./compras";
 import { FinanzasPage } from "./finanzas";
 import { CigoLogin, GuestShell, MenuPage, PublicMenu } from "./guest";
 import { ContabilidadPage } from "./libros";
-import { StaffBottomNav } from "./components";
+import { PasswordInput, StaffBottomNav } from "./components";
 import { InventarioPage } from "./inventario";
 import { OperacionPage } from "./operacion";
 import { PosPage } from "./pos";
@@ -116,8 +116,12 @@ function Shell() {
     if (location.pathname === "/" || location.pathname === "/menu") return <PublicMenu />;
     return <Navigate to="/login" replace />;
   }
-  if (actor.mustChangePassword && location.pathname !== "/cambiar-contrasena") {
-    return <Navigate to="/cambiar-contrasena" replace />;
+  if (actor.mustChangePassword) {
+    return (
+      <main className="min-h-screen">
+        <ChangePasswordPage />
+      </main>
+    );
   }
 
   async function logout() {
@@ -144,6 +148,15 @@ function Shell() {
         <p className="font-display text-lg text-pine italic">{section}</p>
         <p className="ml-auto truncate text-sm text-ink/60">{actor.displayName}</p>
       </header>
+      {shop.maintenance ? (
+        <div
+          role="status"
+          data-no-print
+          className="border-b border-amber-300 bg-amber-50 px-3 py-2 text-center text-sm text-amber-900"
+        >
+          Puesto en mantenimiento: no se pueden registrar operaciones hasta que se desactive.
+        </div>
+      ) : null}
       {navOpen ? (
         <div className="fixed inset-0 z-30 bg-ink/40" onClick={() => setNavOpen(false)}>
           <aside className="flex h-full w-64 max-w-[80vw] flex-col bg-pine text-[#f6f1e6]" onClick={(event) => event.stopPropagation()}>
@@ -299,13 +312,12 @@ function LoginPage() {
         <h2 className="font-display text-2xl">Entrar</h2>
         <label className="mt-4 block text-sm">
           Correo
-          <input className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input aria-label="Correo" autoComplete="username" className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label className="mt-3 block text-sm">
-          Contraseña
-          <input className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
-        {error ? <p className="mt-3 text-sm text-brick">{error}</p> : null}
+        <div className="mt-3">
+          <PasswordInput label="Contraseña" value={password} onChange={setPassword} autoComplete="current-password" />
+        </div>
+        {error ? <p role="alert" className="mt-3 text-sm text-brick">{error}</p> : null}
         {auraHint ? <p className="mt-3 text-sm text-pine">{auraHint}</p> : null}
         <button className="mt-4 w-full rounded-xl bg-moss px-4 py-2 font-medium text-white" disabled={busy}>
           Entrar con contraseña
@@ -387,6 +399,9 @@ function ChangePasswordPage() {
   }
 
   if (!actor) return <Navigate to="/login" replace />;
+  if (!actor.mustChangePassword) {
+    return <Navigate to={actor.role === "CLIENTE" ? "/menu" : "/tablero"} replace />;
+  }
 
   return (
     <div className="mx-auto max-w-md px-4 py-10">
@@ -397,37 +412,27 @@ function ChangePasswordPage() {
             Por seguridad, define una contraseña nueva antes de seguir operando.
           </p>
         </div>
-        <label className="block text-sm">
-          Contraseña actual
-          <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(event) => setCurrent(event.target.value)}
-          />
-        </label>
-        <label className="block text-sm">
-          Contraseña nueva
-          <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(event) => setNext(event.target.value)}
-          />
-        </label>
-        <label className="block text-sm">
-          Repite la contraseña nueva
-          <input
-            className="mt-1 w-full rounded-xl border border-line px-3 py-2"
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
-          />
-        </label>
-        {error ? <p className="text-sm text-brick">{error}</p> : null}
+        <PasswordInput
+          label="Contraseña actual"
+          value={current}
+          onChange={setCurrent}
+          autoComplete="current-password"
+        />
+        <PasswordInput
+          label="Contraseña nueva"
+          value={next}
+          onChange={setNext}
+          autoComplete="new-password"
+          hint="Mínimo 12 caracteres"
+        />
+        <PasswordInput
+          label="Repite la contraseña nueva"
+          value={confirm}
+          onChange={setConfirm}
+          autoComplete="new-password"
+          hint={confirm && next === confirm ? "Coinciden ✓" : "Deben coincidir"}
+        />
+        {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
         <button
           type="submit"
           className="w-full rounded-xl bg-pine px-4 py-2 text-white disabled:opacity-50"

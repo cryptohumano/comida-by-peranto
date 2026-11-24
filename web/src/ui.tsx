@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useToast } from "./toast";
 
 export function Banner({ error }: { error: string }) {
@@ -10,7 +10,23 @@ export function Banner({ error }: { error: string }) {
     toast.bad(error);
   }, [error, toast]);
   if (!error) return null;
-  return <p className="rounded-xl bg-[#f8e4df] px-3 py-2 text-sm text-brick">{error}</p>;
+  return <p role="alert" className="rounded-xl bg-[#f8e4df] px-3 py-2 text-sm text-brick">{error}</p>;
+}
+
+export function Loading({ label = "Cargando…" }: { label?: string }) {
+  return (
+    <p role="status" className="px-1 py-3 text-sm text-ink/60">
+      {label}
+    </p>
+  );
+}
+
+export function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-line bg-card/60 px-4 py-8 text-center text-sm text-ink/60">
+      {children}
+    </div>
+  );
 }
 
 const TONE = {
@@ -35,11 +51,18 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="sticky top-12 z-10 -mx-3 flex gap-1 overflow-x-auto bg-paper px-3 py-2 md:-mx-6 md:px-6">
+    <div
+      className="sticky top-12 z-10 -mx-3 flex gap-1 overflow-x-auto bg-paper px-3 py-2 md:-mx-6 md:px-6"
+      role="tablist"
+      aria-label="Secciones"
+    >
       {tabs.map((tab) => (
         <button
           key={tab.id}
-          className={`shrink-0 rounded-full px-3 py-1 text-sm ${value === tab.id ? "bg-pine text-[#f6f1e6]" : "bg-card text-ink/70"}`}
+          type="button"
+          role="tab"
+          aria-selected={value === tab.id}
+          className={`shrink-0 rounded-full px-3 py-1.5 text-sm ${value === tab.id ? "bg-pine text-[#f6f1e6]" : "bg-card text-ink/70"}`}
           onClick={() => onChange(tab.id)}
         >
           {tab.label}
@@ -58,18 +81,29 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const titleId = useId();
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-3 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-3 backdrop-blur-sm sm:items-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         className="max-h-[min(78dvh,40rem)] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-4"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-2xl text-pine italic">{title}</h2>
-          <button className="text-sm text-ink/60" onClick={onClose}>Cerrar</button>
+          <h2 id={titleId} className="font-display text-2xl text-pine italic">{title}</h2>
+          <button type="button" className="min-w-11 rounded-xl px-2 py-1 text-sm text-ink/60 hover:bg-paper" onClick={onClose} autoFocus>
+            Cerrar
+          </button>
         </div>
         <div className="mt-3">{children}</div>
       </div>
@@ -87,7 +121,7 @@ export function shortId(value: string) {
 
 export function CopyId({ value, empty = "Sin identificador" }: { value: string | null; empty?: string }) {
   const [copied, setCopied] = useState(false);
-  if (!value) return <span className="text-ink/40">{empty}</span>;
+  if (!value) return <span className="text-ink/60">{empty}</span>;
   return (
     <span className="inline-flex max-w-full items-center gap-2">
       <span className="truncate font-mono text-xs text-ink/70" title={value}>{shortId(value)}</span>

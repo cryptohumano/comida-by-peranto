@@ -6,7 +6,7 @@ import { money } from "./format";
 import { allowed, useSession } from "./session";
 import { type Shop, useShop } from "./shop";
 import { useToast } from "./toast";
-import { PageHeader, Segmented, Sheet } from "./components";
+import { ConfirmAction, PageHeader, Segmented, Sheet } from "./components";
 import { Badge, Banner, CopyId, Modal, shortId } from "./ui";
 
 function AccountActions({
@@ -127,7 +127,20 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
           </thead>
           <tbody>
             {rows.map((person) => (
-              <tr key={person.id} className="cursor-pointer border-t border-line" onClick={() => setOpenId(person.id)}>
+              <tr
+                key={person.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver ficha de ${person.displayName}`}
+                className="cursor-pointer border-t border-line"
+                onClick={() => setOpenId(person.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setOpenId(person.id);
+                  }
+                }}
+              >
                 <td className="px-3 py-2">
                   <p className="font-medium">{person.displayName}</p>
                   <CopyId value={person.did} empty="Sin credencial" />
@@ -577,6 +590,7 @@ function PromotionsPanel({ onError }: { onError: (message: string) => void }) {
   const [products, setProducts] = useState<{ id: string; name: string; priceCents: number }[]>([]);
   const [rows, setRows] = useState<PromotionAdmin[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [armedDelete, setArmedDelete] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [itemId, setItemId] = useState("");
   const [kind, setKind] = useState<"PERCENT" | "PRICE">("PERCENT");
@@ -661,7 +675,7 @@ function PromotionsPanel({ onError }: { onError: (message: string) => void }) {
         Precio especial o descuento por producto. Solo aplican entre la fecha de inicio y fin que definas (hora de México).
       </p>
       <form className="grid gap-2 md:grid-cols-2" onSubmit={(event) => void save(event)}>
-        <input className="rounded-xl border border-line px-3 py-2 md:col-span-2" placeholder="Nombre (ej. Semana del chef)" value={name} onChange={(e) => setName(e.target.value)} required />
+        <input className="rounded-xl border border-line px-3 py-2 md:col-span-2" placeholder="Nombre (ej. Semana del chef)" aria-label="Nombre de la promoción" value={name} onChange={(e) => setName(e.target.value)} required />
         <select className="rounded-xl border border-line px-3 py-2" value={itemId} onChange={(e) => setItemId(e.target.value)} required>
           <option value="">Producto</option>
           {products.map((item) => (
@@ -675,9 +689,9 @@ function PromotionsPanel({ onError }: { onError: (message: string) => void }) {
           <option value="PRICE">Precio fijo</option>
         </select>
         {kind === "PERCENT" ? (
-          <input className="rounded-xl border border-line px-3 py-2" placeholder="Descuento %" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
+          <input className="rounded-xl border border-line px-3 py-2" placeholder="Descuento %" aria-label="Descuento porcentual" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
         ) : (
-          <input className="rounded-xl border border-line px-3 py-2" placeholder="Precio promocional (pesos)" value={pricePesos} onChange={(e) => setPricePesos(e.target.value)} />
+          <input className="rounded-xl border border-line px-3 py-2" placeholder="Precio promocional (pesos)" aria-label="Precio promocional en pesos" value={pricePesos} onChange={(e) => setPricePesos(e.target.value)} />
         )}
         <label className="text-sm">
           Empieza
@@ -728,18 +742,19 @@ function PromotionsPanel({ onError }: { onError: (message: string) => void }) {
               <button type="button" className="text-pine underline" onClick={() => startEdit(row)}>
                 Editar
               </button>
-              <button
-                type="button"
-                className="text-brick underline"
-                onClick={() => {
-                  if (!confirm(`¿Borrar «${row.name}»?`)) return;
+              <ConfirmAction
+                idleLabel="Borrar"
+                confirmLabel="¿Seguro?"
+                armed={armedDelete === row.id}
+                tone="brick"
+                onArm={() => setArmedDelete(row.id)}
+                onConfirm={() => {
+                  setArmedDelete(null);
                   api(`/api/promotions/${row.id}`, { method: "DELETE" })
                     .then(() => { toast.ok("Promoción eliminada"); if (editingId === row.id) resetForm(); return load(); })
                     .catch((err: Error) => onError(err.message));
                 }}
-              >
-                Borrar
-              </button>
+              />
             </div>
           </li>
         ))}
@@ -871,8 +886,8 @@ function IssuerPanel({ onError }: { onError: (message: string) => void }) {
           body: JSON.stringify({ fullName, subjectDid, nodeAddress }),
         }).then((issued) => { setIssued(issued); toast.ok("Credencial emitida"); }).catch((err: Error) => onError(err.message));
       }}>
-        <input className="rounded-xl border border-line px-3 py-2" placeholder="Nombre del cliente" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-        <input className="rounded-xl border border-line px-3 py-2" placeholder="did:peranto:paseo:0x…" value={subjectDid} onChange={(e) => setSubjectDid(e.target.value)} />
+        <input className="rounded-xl border border-line px-3 py-2" placeholder="Nombre del cliente" aria-label="Nombre del cliente" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <input className="rounded-xl border border-line px-3 py-2" placeholder="did:peranto:paseo:0x…" aria-label="DID del cliente" value={subjectDid} onChange={(e) => setSubjectDid(e.target.value)} />
         <select className="rounded-xl border border-line px-3 py-2" value={nodeAddress} onChange={(e) => setNodeAddress(e.target.value)}>
           <option value="">Sin nodo</option>
           {nodes.map((node) => <option key={node.id} value={node.address}>{node.name} · {shortId(node.address)}</option>)}
@@ -1015,6 +1030,7 @@ export function AdminPage() {
   const [tab, setTab] = useState("personal");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingRole, setEditingRole] = useState("CAJERO");
+  const [armedStatus, setArmedStatus] = useState(false);
   const roleName: Record<string, string> = {
     ADMIN: "Administración",
     CONTADOR: "Contabilidad",
@@ -1025,6 +1041,7 @@ export function AdminPage() {
   const editing = users.find((user) => user.id === editingId) ?? null;
 
   useEffect(() => {
+    setArmedStatus(false);
     if (editing) setEditingRole(editing.role);
   }, [editing]);
 
@@ -1049,7 +1066,7 @@ export function AdminPage() {
   }, []);
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3">
       <PageHeader title="Administración" subtitle="Personal, catálogo, clientes y configuración del puesto." />
       <Segmented
         options={[
@@ -1178,12 +1195,22 @@ export function AdminPage() {
               </button>
               <p className="mt-2"><Badge tone={editing.status === "ACTIVE" ? "ok" : "bad"}>{editing.status === "ACTIVE" ? "Activo" : "Suspendido"}</Badge></p>
               <p className="mt-2"><CopyId value={editing.did} empty="Sin DID" /></p>
-              <button className="mt-3 text-sm text-brick" onClick={() => {
-                api(`/api/users/${editing.id}`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ status: editing.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }),
-                }).then(() => { toast.ok(editing.status === "ACTIVE" ? "Cuenta suspendida" : "Cuenta reactivada"); return load(); }).catch((err: Error) => setError(err.message));
-              }}>{editing.status === "ACTIVE" ? "Suspender" : "Reactivar"}</button>
+              <div className="mt-3">
+                <ConfirmAction
+                  idleLabel={editing.status === "ACTIVE" ? "Suspender" : "Reactivar"}
+                  confirmLabel="¿Seguro?"
+                  armed={armedStatus}
+                  tone={editing.status === "ACTIVE" ? "brick" : "pine"}
+                  onArm={() => setArmedStatus(true)}
+                  onConfirm={() => {
+                    setArmedStatus(false);
+                    api(`/api/users/${editing.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ status: editing.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }),
+                    }).then(() => { toast.ok(editing.status === "ACTIVE" ? "Cuenta suspendida" : "Cuenta reactivada"); return load(); }).catch((err: Error) => setError(err.message));
+                  }}
+                />
+              </div>
               <AccountActions
                 id={editing.id}
                 did={editing.did}

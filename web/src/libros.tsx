@@ -92,7 +92,7 @@ export function ContabilidadPage() {
     : "Los libros no cuadran.";
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3">
       <PageHeader title="Contabilidad" subtitle={balanceNote} />
       <Segmented
         options={[{ id: "dia", label: "Por día" }, { id: "balanza", label: "Balanza" }, { id: "ajuste", label: "Ajuste" }]}
@@ -108,7 +108,7 @@ export function ContabilidadPage() {
               <p>{monthTitle(day)}</p>
               <button className="px-2" onClick={() => setDay(shiftMonth(day, 1))} aria-label="Mes siguiente">›</button>
             </div>
-            <div className="mt-2 grid grid-cols-7 text-center text-xs text-ink/40">
+            <div className="mt-2 grid grid-cols-7 text-center text-xs text-ink/60">
               {["L", "M", "M", "J", "V", "S", "D"].map((label, index) => <span key={`${label}${index}`}>{label}</span>)}
             </div>
             <div className="mt-1 grid grid-cols-7 gap-1 text-center text-sm">
@@ -135,7 +135,20 @@ export function ContabilidadPage() {
               </thead>
               <tbody>
                 {entries.map((entry) => (
-                  <tr key={entry.id} className="cursor-pointer border-t border-line" onClick={() => setOpen(entry)}>
+                  <tr
+                    key={entry.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Ver asiento #${entry.number}`}
+                    className="cursor-pointer border-t border-line"
+                    onClick={() => setOpen(entry)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setOpen(entry);
+                      }
+                    }}
+                  >
                     <td className="px-3 py-2">{mexicoTime(entry.postedAt)}</td>
                     <td>{entry.description}</td>
                     <td><Badge tone={entry.sourceType === "MANUAL" ? "warn" : "mute"}>{SOURCE[entry.sourceType] ?? entry.sourceType}</Badge></td>
@@ -195,7 +208,7 @@ export function ContabilidadPage() {
                   }),
                 }).then(() => { setDescription(""); setAmount(""); toast.ok("Ajuste anotado"); return loadDay(); }).catch((err: Error) => setError(err.message));
               }}>
-                <input className="rounded-xl border border-line px-3 py-2" placeholder="Qué pasó" value={description} onChange={(event) => setDescription(event.target.value)} />
+                <input className="rounded-xl border border-line px-3 py-2" placeholder="Qué pasó" aria-label="Concepto del ajuste" value={description} onChange={(event) => setDescription(event.target.value)} />
                 <label className="text-sm">Entra a
                   <select className="mt-1 w-full rounded-xl border border-line px-3 py-2" value={debitCode} onChange={(event) => setDebitCode(event.target.value)}>
                     {books?.rows.map((row) => <option key={row.code} value={row.code}>{row.code} {row.name}</option>)}
@@ -206,7 +219,7 @@ export function ContabilidadPage() {
                     {books?.rows.map((row) => <option key={row.code} value={row.code}>{row.code} {row.name}</option>)}
                   </select>
                 </label>
-                <input className="rounded-xl border border-line px-3 py-2" placeholder="Pesos" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                <input className="rounded-xl border border-line px-3 py-2" placeholder="Pesos" aria-label="Importe en pesos" value={amount} onChange={(event) => setAmount(event.target.value)} />
                 <button className="rounded-xl bg-pine px-3 py-2 text-white">Anotar el ajuste</button>
               </form>
             ) : <p className="mt-3 text-sm">Esta cuenta puede ver el ajuste, no anotarlo.</p>}

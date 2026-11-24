@@ -1,4 +1,5 @@
 export {
+  PasswordInput,
   PageHeader,
   StatCard,
   Segmented,

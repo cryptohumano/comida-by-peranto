@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { PageHeader, StatCard } from "./components";
 import { money } from "./format";
-import { Banner } from "./ui";
+import { Banner, Loading } from "./ui";
 
 export function EstadisticasPage() {
   const [data, setData] = useState<{
@@ -21,11 +21,11 @@ export function EstadisticasPage() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
-  if (!data) return <Banner error={error || "Cargando estadísticas…"} />;
+  if (!data) return <Loading label="Cargando estadísticas…" />;
   const max = Math.max(1, ...data.month.days.map((day) => day.salesCents));
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3">
       <PageHeader title="Estadísticas" subtitle={`${data.today} · mes ${data.monthKey}`} />
       <Banner error={error} />
       <section className="grid grid-cols-2 gap-2 md:grid-cols-4">

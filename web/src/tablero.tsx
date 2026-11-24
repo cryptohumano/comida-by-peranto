@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import { PageHeader, StatCard } from "./components";
 import { money, qty } from "./format";
-import { Banner } from "./ui";
+import { Banner, Loading } from "./ui";
 
 export function TableroPage() {
   const [data, setData] = useState<{
@@ -23,7 +23,7 @@ export function TableroPage() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
-  if (!data) return <Banner error={error || "Cargando el día…"} />;
+  if (!data) return <Loading label="Cargando el día…" />;
 
   const subtitle = data.booksBalanced ? (
     "Los libros cuadran."
@@ -37,7 +37,7 @@ export function TableroPage() {
   );
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3">
       <PageHeader title="Hoy en el puesto" subtitle={subtitle} />
       <Banner error={error} />
       <section className="grid grid-cols-2 gap-2 md:grid-cols-4">

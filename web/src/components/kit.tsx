@@ -1,4 +1,48 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+
+/** Campo de contraseña con botón para mostrar/ocultar y etiqueta accesible. */
+export function PasswordInput({
+  label,
+  value,
+  onChange,
+  autoComplete = "current-password",
+  hint,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  autoComplete?: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="block text-sm">
+      {label}
+      <span className="mt-1 flex overflow-hidden rounded-xl border border-line bg-paper focus-within:border-pine">
+        <input
+          className="min-w-0 flex-1 bg-transparent px-3 py-2"
+          type={visible ? "text" : "password"}
+          autoComplete={autoComplete}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="button"
+          aria-label={visible ? `Ocultar ${label.toLowerCase()}` : `Mostrar ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="shrink-0 border-l border-line px-3 text-xs text-ink/70 hover:bg-card"
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? "Ocultar" : "Ver"}
+        </button>
+      </span>
+      {hint ? <span className="mt-1 block text-xs text-ink/60">{hint}</span> : null}
+    </label>
+  );
+}
 
 /** Tarjeta de métrica (tablero, finanzas). */
 export function StatCard({ title, value, note }: { title: string; value: string; note?: string }) {
@@ -84,6 +128,7 @@ export function ChipRow<T extends string>({
           <button
             key={opt.id}
             type="button"
+            aria-pressed={value === opt.id}
             className={`shrink-0 rounded-full px-3 py-1.5 text-left text-sm ${
               value === opt.id ? "bg-pine text-[#f6f1e6]" : "bg-card"
             }`}
@@ -144,6 +189,7 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const titleId = useId();
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -154,19 +200,24 @@ export function Sheet({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-3 sm:items-center"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 p-3 backdrop-blur-sm sm:items-center"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-4"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-xl text-pine italic">{title}</h2>
-          <button type="button" className="text-sm text-ink/60" onClick={onClose}>
+          <h2 id={titleId} className="font-display text-xl text-pine italic">{title}</h2>
+          <button
+            type="button"
+            className="min-w-11 rounded-xl px-2 py-1 text-sm text-ink/60 hover:bg-paper"
+            onClick={onClose}
+            autoFocus
+          >
             Cerrar
           </button>
         </div>

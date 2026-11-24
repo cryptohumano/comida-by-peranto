@@ -20,15 +20,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 top-14 z-[60] flex flex-col items-center gap-2 px-3 sm:top-16" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 top-12 z-[60] flex flex-col items-center gap-2 px-3 sm:top-12" aria-live="polite">
         {toasts.map((toast) => (
-          <p
+          <div
             key={toast.id}
-            role="status"
-            className={`pointer-events-auto w-full max-w-sm rounded-2xl px-4 py-3 text-sm shadow-lg ${toast.tone === "bad" ? "bg-brick text-white" : "bg-pine text-[#f6f1e6]"}`}
+            role={toast.tone === "bad" ? "alert" : "status"}
+            className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl px-4 py-3 text-sm shadow-lg ${toast.tone === "bad" ? "bg-brick text-white" : "bg-pine text-[#f6f1e6]"}`}
           >
-            {toast.text}
-          </p>
+            <span className="flex-1">{toast.text}</span>
+            <button
+              type="button"
+              aria-label="Cerrar aviso"
+              className="-mr-1 rounded-lg px-2 py-0.5 text-xs opacity-80 hover:bg-white/15"
+              onClick={() => setToasts((rows) => rows.filter((row) => row.id !== toast.id))}
+            >
+              ×
+            </button>
+          </div>
         ))}
       </div>
     </ToastContext.Provider>

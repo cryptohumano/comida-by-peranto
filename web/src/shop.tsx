@@ -11,6 +11,7 @@ export type Shop = {
   transferClabeFormatted: string;
   transferQr: string;
   acceptCard: boolean;
+  maintenance: boolean;
 };
 
 const emptyShop = (): Shop => ({
@@ -21,6 +22,7 @@ const emptyShop = (): Shop => ({
   transferClabeFormatted: "",
   transferQr: "",
   acceptCard: false,
+  maintenance: false,
 });
 
 const ShopContext = createContext<{ shop: Shop; setShop: (shop: Shop) => void }>({
@@ -32,6 +34,23 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<Shop>(emptyShop);
   useEffect(() => {
     api<Shop>("/api/shop").then(setShop).catch(() => {});
+  }, []);
+  useEffect(() => {
+    let active = true;
+    async function refreshHealth() {
+      try {
+        const health = await api<{ maintenance?: boolean }>("/api/health");
+        if (active) setShop((current) => ({ ...current, maintenance: Boolean(health.maintenance) }));
+      } catch {
+        if (active) setShop((current) => ({ ...current, maintenance: false }));
+      }
+    }
+    void refreshHealth();
+    const timer = window.setInterval(() => void refreshHealth(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
   useEffect(() => {
     document.title = shop.name;

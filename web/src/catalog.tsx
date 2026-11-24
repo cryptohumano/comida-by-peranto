@@ -371,7 +371,7 @@ export function CatalogBoard({
   const suggestMilli = editing ? Math.max(gapMilli, editing.soldMilli30) : 0;
 
   return (
-    <section className="space-y-4 pb-16">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <button className="rounded-xl bg-pine px-3 py-2 text-sm font-semibold text-white" onClick={() => startCreate("INSUMO")}>+ Nuevo insumo</button>
         <button className="rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine" onClick={() => startCreate("PRODUCTO")}>+ Nuevo producto</button>

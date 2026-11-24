@@ -13,7 +13,7 @@ export function InventarioPage() {
 
   if (canCatalog) {
     return (
-      <div className="pb-16">
+      <div>
         <PageHeader title="Inventario" subtitle="Catálogo y existencias" />
         <Banner error={error} />
         <CatalogBoard onError={setError} compact />

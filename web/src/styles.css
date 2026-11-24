@@ -7,7 +7,7 @@
   --color-paper: #faf8f5;
   --color-pine: #134e3f;
   --color-moss: #059669;
-  --color-copper: #b8860b;
+  --color-copper: #8a6508;
   --color-card: #ffffff;
   --color-line: #e2e8f0;
   --color-brick: #be3a3a;
@@ -35,4 +35,43 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+/* Foco visible y consistente para teclado en toda la app. */
+:where(a, button, input, select, textarea, [role="button"], [role="tab"]):focus-visible {
+  outline: 3px solid var(--color-copper);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+
+/* Diálogos: el fondo se aparta visualmente del contenido. */
+[role="dialog"] {
+  box-shadow: 0 24px 60px rgb(28 25 21 / 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header,
+  nav,
+  [data-no-print] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
 }

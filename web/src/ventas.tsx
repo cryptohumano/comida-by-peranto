@@ -101,7 +101,7 @@ export function VentasPage() {
   const pageCount = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <div className="space-y-3 pb-16">
+    <div className="space-y-3">
       <PageHeader title="Ventas" subtitle={`${total} en el registro · toca una fila para el detalle`} />
       <Segmented
         options={[
@@ -145,8 +145,17 @@ export function VentasPage() {
                 return (
                   <tr
                     key={sale.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Ver ticket #${sale.number}`}
                     className="cursor-pointer border-t border-line align-top transition hover:bg-paper/80"
                     onClick={() => setDetail(sale)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setDetail(sale);
+                      }
+                    }}
                   >
                     <td className="px-3 py-2 font-medium">#{sale.number}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-xs text-ink/70">{mexicoTime(sale.createdAt)}</td>
@@ -155,7 +164,16 @@ export function VentasPage() {
                       <span className="block max-w-[12rem] truncate sm:max-w-md" title={lineSummary(sale)}>
                         {lineSummary(sale)}
                       </span>
-                      <span className="text-[11px] text-pine underline">Ver ticket</span>
+                      <button
+                        type="button"
+                        className="text-[11px] text-pine underline"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDetail(sale);
+                        }}
+                      >
+                        Ver ticket
+                      </button>
                     </td>
                     <td className="hidden max-w-[8rem] truncate px-3 py-2 text-xs text-ink/60 md:table-cell" title={gps ?? undefined}>
                       {gps ?? "—"}

@@ -398,7 +398,7 @@ export function PosPage() {
                   {sellPriceCents(item) < item.priceCents ? (
                     <>
                       {money(sellPriceCents(item))}{" "}
-                      <span className="text-xs text-[#f6f1e6]/60 line-through">{money(item.priceCents)}</span>
+                      <span className="text-xs text-[#f6f1e6]/80 line-through">{money(item.priceCents)}</span>
                     </>
                   ) : (
                     money(item.priceCents)

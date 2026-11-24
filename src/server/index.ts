@@ -171,11 +171,12 @@ import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, 
 import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
 import { notify, notifyMessage } from "../domain/notifications.ts";
+import { isWasteReason, WASTE_REASONS } from "../domain/waste.ts";
+import { profitReport, type GroupBy } from "../domain/profit.ts";
 import type { AuthPurpose } from "../domain/peranto.ts";
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const COOKIE = "irlandes_session";
-const WASTE = new Set(["SPOILAGE", "OVERCOOK", "PREP_LOSS", "THEFT", "OTHER"]);
 const PAY = new Set(["CASH", "CARD", "TRANSFER"]);
 const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO"]);
 const KINDS = new Set(["INSUMO", "PRODUCTO"]);
@@ -909,7 +910,7 @@ async function didFromBody(
 }
 
 app.get("/api/dashboard", async (c) => {
-  await requireActor(c, "tablero.read");
+  const actor = await requireActor(c, "tablero.read");
   const start = startOfBusinessDay();
   const [sales, waste, batches, books, items] = await Promise.all([
     db.orm.public.Sale.where((sale) => sale.createdAt.gte(start)).where({ status: "PAID" }).all(),
@@ -921,6 +922,10 @@ app.get("/api/dashboard", async (c) => {
       .all(),
   ]);
   const caja = books.rows.find((row) => row.systemKey === "CAJA");
+  const today = mexicoDay();
+  const profit = can(actor.role, "reports.profit")
+    ? await profitReport({ from: today, to: today, groupBy: "product" })
+    : null;
   return c.json({
     salesCents: sales.reduce((sum, sale) => sum + sale.totalCents, 0),
     salesCount: sales.length,
@@ -928,6 +933,8 @@ app.get("/api/dashboard", async (c) => {
     producedUnits: batches.reduce((sum, row) => sum + row.qtyMilli / 1000, 0),
     cajaCents: caja?.balance ?? 0,
     booksBalanced: books.balanced,
+    profitCents: profit?.netProfitCents ?? null,
+    grossProfitCents: profit?.grossProfitCents ?? null,
     lowStock: items
       .filter((item) => item.stockMilli < item.minStockMilli)
       .map((item) => ({
@@ -1386,23 +1393,41 @@ app.post("/api/production", async (c) => {
 
 app.get("/api/waste", async (c) => {
   await requireActor(c, "waste.record");
-  const records = await db.orm.public.WasteRecord.include("item", (item) => item.select("name", "sku", "unit"))
-    .orderBy((record) => record.createdAt.desc())
-    .limit(30)
-    .all();
-  return c.json({ records });
+  const reason = c.req.query("reason")?.trim() || "";
+  const from = c.req.query("from")?.trim() || "";
+  const to = c.req.query("to")?.trim() || "";
+  const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
+  const offset = Math.max(0, Number(c.req.query("offset")) || 0);
+  for (const value of [from, to]) {
+    if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AppError("Fecha inválida");
+  }
+  if (reason && !isWasteReason(reason)) throw new AppError("Motivo de merma inválido");
+
+  let query = db.orm.public.WasteRecord.include("item", (item) => item.select("name", "sku", "unit"));
+  if (reason) query = query.where({ reason } as never);
+  if (from) {
+    const start = new Date(`${from}T00:00:00-06:00`);
+    query = query.where((row) => row.createdAt.gte(start));
+  }
+  if (to) {
+    const start = new Date(`${to}T00:00:00-06:00`);
+    query = query.where((row) => row.createdAt.lt(new Date(start.getTime() + 86_400_000)));
+  }
+  const totalRow = await query.aggregate((agg) => ({ n: agg.count() }));
+  const records = await query.orderBy((row) => row.createdAt.desc()).limit(limit).offset(offset).all();
+  return c.json({ records, total: totalRow.n ?? 0, limit, offset, hasMore: offset + records.length < (totalRow.n ?? 0) });
 });
 
 app.post("/api/waste", async (c) => {
   const actor = await requireActor(c, "waste.record");
   const body = await readJson(c);
   const reason = text(body.reason, "Motivo");
-  if (!WASTE.has(reason)) throw new AppError("Motivo de merma inválido");
+  if (!isWasteReason(reason)) throw new AppError("Motivo de merma inválido");
   const result = await db.transaction((tx) =>
     recordWaste(tx, {
       itemId: entityId(body.itemId, "Artículo"),
       qtyMilli: assertInt(body.qtyMilli, "Cantidad"),
-      reason: reason as "SPOILAGE" | "OVERCOOK" | "PREP_LOSS" | "THEFT" | "OTHER",
+      reason,
       note: optionalText(body.note),
       actorId: actor.id,
     }),
@@ -1443,6 +1468,67 @@ app.post("/api/shifts/close", async (c) => {
     }),
   );
   return c.json(result);
+});
+
+async function profitRequest(c: Context) {
+  await requireActor(c, "reports.profit");
+  const today = mexicoDay();
+  const from = c.req.query("from")?.trim() || `${today.slice(0, 7)}-01`;
+  const to = c.req.query("to")?.trim() || today;
+  const groupBy = (c.req.query("groupBy")?.trim() || "day") as GroupBy;
+  try {
+    return await profitReport({ from, to, groupBy });
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "No se pudo generar el reporte", 400);
+  }
+}
+
+app.get("/api/reports/profit", async (c) => c.json(await profitRequest(c)));
+
+app.get("/api/reports/profit.csv", async (c) => {
+  const report = await profitRequest(c);
+  const esc = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+  const rows: (string | number)[][] = [
+    ["Fecha", "Ventas netas", "COGS", "Utilidad bruta", "Merma", "Gastos", "Otros ingresos", "Utilidad neta", "Margen %"],
+  ];
+  for (const day of report.byDay) {
+    rows.push([
+      day.day,
+      day.revenueCents / 100,
+      day.cogsCents / 100,
+      day.grossProfitCents / 100,
+      day.wasteCents / 100,
+      day.expensesCents / 100,
+      day.otherIncomeCents / 100,
+      day.netProfitCents / 100,
+      day.marginPct,
+    ]);
+  }
+  rows.push([
+    "TOTAL",
+    report.revenue.netCents / 100,
+    report.cogsCents / 100,
+    report.grossProfitCents / 100,
+    report.waste.totalCents / 100,
+    report.expensesCents / 100,
+    report.otherIncomeCents / 100,
+    report.netProfitCents / 100,
+    report.netMarginPct,
+  ]);
+  const csv = `\uFEFF${rows.map((row) => row.map(esc).join(",")).join("\r\n")}\r\n`;
+  const actor = await requireActor(c, "reports.profit");
+  await db.transaction(async (tx) =>
+    audit(tx, {
+      actorId: actor.id,
+      action: "reports.profit.export",
+      entity: "ProfitReport",
+      detail: { from: report.from, to: report.to },
+    }),
+  );
+  return c.body(csv, 200, {
+    "content-type": "text/csv; charset=utf-8",
+    "content-disposition": `attachment; filename="ganancias-${report.from}-${report.to}.csv"`,
+  });
 });
 
 app.get("/api/sales", async (c) => {

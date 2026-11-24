@@ -17,6 +17,7 @@ export const PERMISSIONS = {
   "catalog.manage": ["ADMIN"],
   "ledger.read": ["ADMIN", "CONTADOR"],
   "ledger.post": ["ADMIN", "CONTADOR"],
+  "reports.profit": ["ADMIN", "CONTADOR"],
   "users.manage": ["ADMIN"],
   "audit.read": ["ADMIN", "CONTADOR"],
 } as const;

@@ -2,6 +2,7 @@ import { db } from "../prisma/db.ts";
 import { AppError } from "./errors.ts";
 import type { Tx } from "./ledger.ts";
 import { audit } from "./ops.ts";
+import { WASTE_REASONS } from "./waste.ts";
 
 export const RESET_WORD = "BORRAR";
 
@@ -196,7 +197,7 @@ const PAY_WITH = ["CAJA", "BANCO", "CREDITO"] as const;
 const SHIFT_STATUS = ["OPEN", "CLOSED"] as const;
 const SALE_STATUS = ["PAID", "VOID"] as const;
 const PAY_METHOD = ["CASH", "CARD", "TRANSFER"] as const;
-const WASTE_REASON = ["SPOILAGE", "OVERCOOK", "PREP_LOSS", "THEFT", "OTHER"] as const;
+const WASTE_REASON = WASTE_REASONS;
 const SOURCE_TYPE = ["OPENING", "PURCHASE", "PRODUCTION", "SALE", "WASTE", "MANUAL", "SHIFT", "PAYMENT", "FINANCE"] as const;
 const ACCOUNT_KIND = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"] as const;
 

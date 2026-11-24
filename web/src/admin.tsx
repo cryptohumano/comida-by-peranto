@@ -1010,6 +1010,7 @@ const PERM: Record<string, string> = {
   "catalog.manage": "Editar catálogo",
   "ledger.read": "Ver libros",
   "ledger.post": "Hacer asientos",
+  "reports.profit": "Ver ganancias",
   "users.manage": "Administrar personas",
   "audit.read": "Ver auditoría",
 };

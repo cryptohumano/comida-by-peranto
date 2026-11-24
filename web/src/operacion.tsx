@@ -67,6 +67,7 @@ const WASTE_REASONS = [
   { id: "OVERCOOK" as const, label: "Sobrehorneado" },
   { id: "PREP_LOSS" as const, label: "Prep." },
   { id: "THEFT" as const, label: "Faltante" },
+  { id: "SALE_NOT_MADE" as const, label: "Venta no realizada" },
   { id: "OTHER" as const, label: "Otro" },
 ];
 
@@ -75,6 +76,7 @@ const WASTE_NAME: Record<string, string> = {
   OVERCOOK: "Sobrehorneado",
   PREP_LOSS: "Pérdida de preparación",
   THEFT: "Faltante",
+  SALE_NOT_MADE: "Venta no realizada",
   OTHER: "Otro",
 };
 
@@ -83,6 +85,7 @@ const WASTE_TONE: Record<string, "bad" | "warn" | "mute" | "pine"> = {
   OVERCOOK: "warn",
   PREP_LOSS: "mute",
   THEFT: "bad",
+  SALE_NOT_MADE: "warn",
   OTHER: "mute",
 };
 
@@ -154,6 +157,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
 
   const [wasteId, setWasteId] = useState("");
   const [wasteReason, setWasteReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("SPOILAGE");
+  const [wasteNote, setWasteNote] = useState("");
   const [wasteQty, setWasteQty] = useState("1");
 
   const [stockFilter, setStockFilter] = useState<"TODOS" | "BAJO">("TODOS");
@@ -357,9 +361,10 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
       const qtyMilli = wasteIsPiece ? pieces(wasteQty) : unitsToMilli(wasteQty);
       await api("/api/waste", {
         method: "POST",
-        body: JSON.stringify({ itemId: wasteId, qtyMilli, reason: wasteReason }),
+        body: JSON.stringify({ itemId: wasteId, qtyMilli, reason: wasteReason, note: wasteNote.trim() || undefined }),
       });
       setWasteQty(wasteIsPiece ? "1" : "");
+      setWasteNote("");
       toast.ok(`Merma de ${wasteItem?.name ?? "artículo"} registrada`);
       await load();
     } catch (err) {
@@ -624,6 +629,19 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               onChange={setWasteReason}
               options={WASTE_REASONS.map((r) => ({ id: r.id, label: r.label }))}
             />
+
+            {wasteReason === "SALE_NOT_MADE" ? (
+              <label className="block text-sm">
+                ¿Qué pasó con la venta? (opcional)
+                <input
+                  className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2"
+                  placeholder="Ej. el cliente no llegó"
+                  value={wasteNote}
+                  onChange={(event) => setWasteNote(event.target.value)}
+                  maxLength={120}
+                />
+              </label>
+            ) : null}
 
             <section>
               <h3 className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Últimas mermas</h3>

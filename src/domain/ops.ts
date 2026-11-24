@@ -1,5 +1,6 @@
 import { AppError } from "./errors.ts";
 import { accountBalance, nextNumber, postJournal, type SystemKey, type Tx } from "./ledger.ts";
+import { WASTE_LABELS, type WasteReason } from "./waste.ts";
 import { commitLoyalty, planLoyalty, releaseLoyalty } from "./loyalty.ts";
 import { blendCost, lineValue } from "./money.ts";
 import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts";
@@ -225,7 +226,7 @@ export async function recordWaste(
   input: {
     itemId: string;
     qtyMilli: number;
-    reason: "SPOILAGE" | "OVERCOOK" | "PREP_LOSS" | "THEFT" | "OTHER";
+    reason: WasteReason;
     note?: string;
     actorId: ActorId;
   },
@@ -246,7 +247,7 @@ export async function recordWaste(
   if (taken.value > 0) {
     const credit: SystemKey = item.kind === "PRODUCTO" ? "INV_PT" : "INV_INSUMOS";
     await postJournal(tx, {
-      description: `Merma #${number} ${item.name}`,
+      description: `Merma #${number} (${WASTE_LABELS[input.reason]}) ${item.name}`,
       sourceType: "WASTE",
       sourceId: record.id,
       createdById: input.actorId,

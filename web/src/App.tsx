@@ -4,6 +4,7 @@ import { api } from "./api";
 import { presentCredential, signDid } from "./aura";
 import { ComprasPage } from "./compras";
 import { FinanzasPage } from "./finanzas";
+import { GananciasPage } from "./ganancias";
 import { CigoLogin, GuestShell, MenuPage, PublicMenu } from "./guest";
 import { ContabilidadPage } from "./libros";
 import { PasswordInput, StaffBottomNav } from "./components";
@@ -29,6 +30,7 @@ const NAV = [
   { to: "/inventario", label: "Inventario", permission: "inventory.read" },
   { to: "/compras", label: "Compras", permission: "purchases.manage" },
   { to: "/finanzas", label: "Finanzas", permission: "ledger.read" },
+  { to: "/ganancias", label: "Ganancias", permission: "reports.profit" },
   { to: "/contabilidad", label: "Contabilidad", permission: "ledger.read" },
   { to: "/admin", label: "Administración", permission: "users.manage" },
   { to: "/auditoria", label: "Auditoría", permission: "audit.read" },
@@ -200,6 +202,7 @@ function Shell() {
           <Route path="/inventario" element={<Gate permission="inventory.read"><InventarioPage /></Gate>} />
           <Route path="/compras" element={<Gate permission="purchases.manage"><ComprasPage /></Gate>} />
           <Route path="/finanzas" element={<Gate permission="ledger.read"><FinanzasPage /></Gate>} />
+          <Route path="/ganancias" element={<Gate permission="reports.profit"><GananciasPage /></Gate>} />
           <Route path="/contabilidad" element={<Gate permission="ledger.read"><ContabilidadPage /></Gate>} />
           <Route path="/admin" element={<Gate permission="users.manage"><AdminPage /></Gate>} />
           <Route path="/auditoria" element={<Gate permission="audit.read"><AuditoriaPage /></Gate>} />

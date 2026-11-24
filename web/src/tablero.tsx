@@ -12,6 +12,8 @@ export function TableroPage() {
     wasteCents: number;
     producedUnits: number;
     cajaCents: number;
+    profitCents: number | null;
+    grossProfitCents: number | null;
     booksBalanced: boolean;
     lowStock: { name: string; unit: string; stockMilli: number; minStockMilli: number }[];
   } | null>(null);
@@ -45,6 +47,9 @@ export function TableroPage() {
         <StatCard title="Producción" value={String(data.producedUnits)} note="piezas" />
         <StatCard title="Merma" value={money(data.wasteCents)} />
         <StatCard title="Caja" value={money(data.cajaCents)} />
+        {data.profitCents !== null ? (
+          <StatCard title="Utilidad hoy" value={money(data.profitCents)} note={`Bruta ${money(data.grossProfitCents ?? 0)}`} />
+        ) : null}
       </section>
       <section className="rounded-2xl border border-line bg-card p-4">
         <div className="flex items-center justify-between gap-2">

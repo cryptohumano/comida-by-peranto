@@ -14,6 +14,9 @@ function freeApiPort(port: number) {
 
 freeApiPort(apiPort);
 
+// Asegura que Postgres de desarrollo esté levantado antes de conectar.
+execFileSync("docker", ["compose", "up", "-d", "postgres"], { stdio: "inherit" });
+
 // Mantiene el esquema de desarrollo alineado con el contrato antes de arrancar API y Vite.
 execFileSync(
   "npx",

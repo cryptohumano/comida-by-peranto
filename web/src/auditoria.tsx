@@ -176,7 +176,7 @@ export function AuditoriaPage() {
             onChange={(id) => void loadLog(0, id as Category)}
           />
           <div className="overflow-hidden rounded-2xl border border-line bg-card">
-            <table className="w-full text-left text-sm">
+            <table className="data-table text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-ink/50">
                 <tr>
                   <th className="px-3 py-2">Cuándo</th>

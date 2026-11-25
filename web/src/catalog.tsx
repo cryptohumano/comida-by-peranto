@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import { deciToGrams, gramsToDeci, money, pesosToCents, qty, skuFromName, stockLabel, unitChoice, UNIT_CHOICES, unitsToMilli, unitsToMilliAllowZero } from "./format";
 import { useToast } from "./toast";
+import { Button } from "./components";
 import { StockMeter, isLowStock } from "./components/stock";
 import { Badge, Modal } from "./ui";
 
@@ -412,7 +413,7 @@ export function CatalogBoard({
           ))}
         </div>
         <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="data-table text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-ink/50 uppercase">
             <tr>
               <th className="px-3 py-2"><button type="button" onClick={() => orderBy("name")}>Artículo</button></th>
@@ -520,7 +521,7 @@ export function CatalogBoard({
             <Field label="Avisar si baja de">
               <Measure value={minimum} onChange={setMinimum} unit={unit} />
             </Field>
-            <button className="rounded-xl bg-pine px-3 py-2 text-white">Agregar al catálogo</button>
+            <Button type="submit">Agregar al catálogo</Button>
           </form>
         </Modal>
       ) : null}

@@ -6,7 +6,7 @@ import { money } from "./format";
 import { allowed, useSession } from "./session";
 import { type Shop, useShop } from "./shop";
 import { useToast } from "./toast";
-import { ConfirmAction, PageHeader, Segmented, Sheet } from "./components";
+import { Button, ConfirmAction, PageHeader, Segmented, Sheet } from "./components";
 import { Badge, Banner, CopyId, Modal, shortId } from "./ui";
 
 function AccountActions({
@@ -116,13 +116,13 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
     <section className="space-y-2">
       <p className="text-sm text-ink/70">La credencial, las visitas y las estrellas se abren en el detalle.</p>
       <div className="max-h-[calc(100dvh-13rem)] overflow-auto rounded-2xl border border-line bg-card">
-        <table className="w-full text-left text-sm">
+        <table className="data-table text-left text-sm">
           <thead className="sticky top-0 bg-card text-ink/50">
             <tr>
               <th className="px-3 py-2">Cliente</th>
               <th>Estado</th>
               <th className="hidden sm:table-cell">Estrellas</th>
-              <th className="text-right">Gasto</th>
+              <th className="num">Gasto</th>
             </tr>
           </thead>
           <tbody>
@@ -147,7 +147,7 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
                 </td>
                 <td><Badge tone={person.status === "ACTIVE" ? "ok" : "bad"}>{person.status === "ACTIVE" ? "Activo" : "Suspendido"}</Badge></td>
                 <td className="hidden sm:table-cell">{person.stars}</td>
-                <td className="pr-3 text-right">{money(person.spentCents)}</td>
+                <td className="num pr-3">{money(person.spentCents)}</td>
               </tr>
             ))}
           </tbody>
@@ -895,7 +895,7 @@ function IssuerPanel({ onError }: { onError: (message: string) => void }) {
         <button type="button" className="rounded-xl border border-line px-3 py-2" onClick={() => {
           holderDid("paseo").then(setSubjectDid).catch((err: Error) => onError(err.message));
         }}>Leer DID de Aura</button>
-        <button className="rounded-xl bg-moss px-4 py-2 text-white md:col-span-2">Emitir credencial</button>
+        <Button type="submit" variant="accent" className="md:col-span-2">Emitir credencial</Button>
       </form>
       {issued ? (
         <div className="text-sm">
@@ -1128,7 +1128,7 @@ export function AdminPage() {
             <button className="rounded-xl border border-pine px-3 py-2 sm:col-span-3 lg:col-span-1">Crear persona</button>
           </form>
           <div className="max-h-[calc(100dvh-18rem)] overflow-auto rounded-2xl border border-line bg-card">
-            <table className="w-full text-left text-sm">
+            <table className="data-table text-left text-sm">
               <thead className="sticky top-0 bg-card text-ink/50">
                 <tr>
                   <th className="px-3 py-2">Persona</th>
@@ -1147,7 +1147,7 @@ export function AdminPage() {
                     </td>
                     <td>{roleName[user.role] ?? user.role}</td>
                     <td><Badge tone={user.status === "ACTIVE" ? "ok" : "bad"}>{user.status === "ACTIVE" ? "Activo" : "Suspendido"}</Badge></td>
-                    <td className="pr-3 text-right">
+                    <td className="num pr-3">
                       <button className="text-sm underline" onClick={() => setEditingId(user.id)}>Editar</button>
                     </td>
                   </tr>
@@ -1178,9 +1178,8 @@ export function AdminPage() {
                   ))}
                 </ul>
               ) : null}
-              <button
-                type="button"
-                className="mt-2 w-full rounded-xl bg-pine px-3 py-2 text-sm text-white disabled:opacity-40"
+              <Button
+                className="mt-2 w-full"
                 disabled={editingRole === editing.role}
                 onClick={() => {
                   api(`/api/users/${editing.id}`, { method: "PATCH", body: JSON.stringify({ role: editingRole }) })
@@ -1193,7 +1192,7 @@ export function AdminPage() {
                 }}
               >
                 Guardar puesto
-              </button>
+              </Button>
               <p className="mt-2"><Badge tone={editing.status === "ACTIVE" ? "ok" : "bad"}>{editing.status === "ACTIVE" ? "Activo" : "Suspendido"}</Badge></p>
               <p className="mt-2"><CopyId value={editing.did} empty="Sin DID" /></p>
               <div className="mt-3">
@@ -1229,7 +1228,7 @@ export function AdminPage() {
             Los permisos los define el sistema por puesto; aquí asignas el rol de cada persona. Solo administración puede gestionar personal.
           </p>
           <div className="max-h-48 overflow-auto rounded-2xl border border-line bg-card">
-            <table className="w-full text-left text-sm">
+            <table className="data-table text-left text-sm">
               <thead className="sticky top-0 bg-card text-ink/50">
                 <tr>
                   <th className="px-3 py-2">Permiso</th>

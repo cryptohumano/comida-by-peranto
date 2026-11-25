@@ -4,7 +4,7 @@ import { api } from "./api";
 import { money, pesosToCents } from "./format";
 import { allowed, useSession } from "./session";
 import { useToast } from "./toast";
-import { PageHeader, Segmented, Sheet } from "./components";
+import { Button, PageHeader, Segmented, Sheet } from "./components";
 import { Badge, Banner, mexicoTime, mexicoToday, monthTitle } from "./ui";
 
 type Trial = {
@@ -125,7 +125,7 @@ export function ContabilidadPage() {
             </div>
           </section>
           <section className="max-h-[calc(100dvh-12rem)] overflow-auto rounded-2xl border border-line bg-card">
-            <table className="w-full text-left text-sm">
+            <table className="data-table text-left text-sm">
               <thead className="sticky top-0 bg-card text-ink/50">
                 <tr>
                   <th className="px-3 py-2">Hora</th>
@@ -162,7 +162,7 @@ export function ContabilidadPage() {
       ) : null}
       {tab === "balanza" ? (
         <div className="max-h-[calc(100dvh-11rem)] overflow-auto rounded-2xl border border-line bg-card">
-          <table className="w-full text-left text-sm">
+          <table className="data-table text-left text-sm">
             <thead className="sticky top-0 bg-card text-ink/50">
               <tr>
                 <th className="px-3 py-2">Cuenta</th>
@@ -220,7 +220,7 @@ export function ContabilidadPage() {
                   </select>
                 </label>
                 <input className="rounded-xl border border-line px-3 py-2" placeholder="Pesos" aria-label="Importe en pesos" value={amount} onChange={(event) => setAmount(event.target.value)} />
-                <button className="rounded-xl bg-pine px-3 py-2 text-white">Anotar el ajuste</button>
+                <Button type="submit">Anotar el ajuste</Button>
               </form>
             ) : <p className="mt-3 text-sm">Esta cuenta puede ver el ajuste, no anotarlo.</p>}
           </section>

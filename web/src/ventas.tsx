@@ -114,7 +114,7 @@ export function VentasPage() {
       />
       <Banner error={error} />
       <div className="overflow-hidden rounded-2xl border border-line bg-card">
-        <table className="w-full text-left text-sm">
+        <table className="data-table text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-ink/50">
             <tr>
               <th className="px-3 py-2">#</th>
@@ -123,7 +123,7 @@ export function VentasPage() {
               <th className="px-3 py-2">Detalle</th>
               <th className="hidden px-3 py-2 md:table-cell">Ubicación</th>
               <th className="px-3 py-2">Pago</th>
-              <th className="px-3 py-2 text-right">Total</th>
+              <th className="num px-3 py-2">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -184,7 +184,7 @@ export function VentasPage() {
                         {sale.status === "PAID" ? "Cobrada" : "Anulada"}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2 text-right font-medium">{money(sale.totalCents)}</td>
+                    <td className="num px-3 py-2 font-medium">{money(sale.totalCents)}</td>
                   </tr>
                 );
               })
@@ -272,13 +272,13 @@ function SaleLinesTable({ sale }: { sale: Sale }) {
   }
   return (
     <div className="mt-1 overflow-x-auto rounded-xl border border-line">
-      <table className="w-full min-w-[18rem] text-left text-sm">
+      <table className="data-table min-w-[18rem] text-left text-sm">
         <thead className="bg-paper text-[11px] font-semibold uppercase text-ink/50">
           <tr>
             <th className="px-2 py-1.5">Artículo</th>
-            <th className="px-2 py-1.5 text-right">Cant.</th>
-            <th className="px-2 py-1.5 text-right">P. unit.</th>
-            <th className="px-2 py-1.5 text-right">Importe</th>
+            <th className="num px-2 py-1.5">Cant.</th>
+            <th className="num px-2 py-1.5">P. unit.</th>
+            <th className="num px-2 py-1.5">Importe</th>
           </tr>
         </thead>
         <tbody>
@@ -290,21 +290,21 @@ function SaleLinesTable({ sale }: { sale: Sale }) {
                   <span className="font-medium">{line.name}</span>
                   {line.sku ? <span className="mt-0.5 block font-mono text-[10px] text-ink/45">{line.sku}</span> : null}
                 </td>
-                <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                <td className="num px-2 py-1.5 whitespace-nowrap">
                   {qty(line.qtyMilli)} {u.short}
                 </td>
-                <td className="px-2 py-1.5 text-right whitespace-nowrap">{money(line.unitPriceCents)}</td>
-                <td className="px-2 py-1.5 text-right font-medium">{money(lineSubtotalCents(line))}</td>
+                <td className="num px-2 py-1.5 whitespace-nowrap">{money(line.unitPriceCents)}</td>
+                <td className="num px-2 py-1.5 font-medium">{money(lineSubtotalCents(line))}</td>
               </tr>
             );
           })}
         </tbody>
         <tfoot className="border-t border-line bg-paper font-semibold">
           <tr>
-            <td colSpan={3} className="px-2 py-1.5 text-right text-ink/60">
+            <td colSpan={3} className="num px-2 py-1.5 text-ink/60">
               Total ticket
             </td>
-            <td className="px-2 py-1.5 text-right">{money(sale.totalCents)}</td>
+            <td className="num px-2 py-1.5">{money(sale.totalCents)}</td>
           </tr>
         </tfoot>
       </table>

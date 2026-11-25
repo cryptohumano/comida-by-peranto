@@ -207,9 +207,9 @@ export function GananciasPage() {
 
           <section className="overflow-x-auto rounded-2xl border border-line bg-card p-4">
             <h2 className="text-sm font-semibold text-pine">Por producto</h2>
-            <table className="mt-2 w-full min-w-[36rem] text-left text-sm">
+            <table className="data-table mt-2 min-w-[36rem] text-left text-sm">
               <thead className="text-xs text-ink/60">
-                <tr><th className="pb-1">Producto</th><th className="pb-1 text-right">Ventas</th><th className="pb-1 text-right">COGS</th><th className="pb-1 text-right">Merma</th><th className="pb-1 text-right">Contribución</th></tr>
+                <tr><th className="pb-1">Producto</th><th className="num pb-1 text-right">Ventas</th><th className="num pb-1 text-right">COGS</th><th className="num pb-1 text-right">Merma</th><th className="num pb-1 text-right">Contribución</th></tr>
               </thead>
               <tbody>
                 {report.byProduct.length === 0 ? (
@@ -217,10 +217,10 @@ export function GananciasPage() {
                 ) : report.byProduct.map((row) => (
                   <tr key={row.itemId} className="border-t border-line">
                     <td className="py-2 font-medium">{row.name}</td>
-                    <td className="py-2 text-right">{money(row.revenueCents)}</td>
-                    <td className="py-2 text-right">−{money(row.cogsCents)}</td>
-                    <td className="py-2 text-right">−{money(row.wasteCents)}</td>
-                    <td className="py-2 text-right font-medium">{money(row.contributionCents)}</td>
+                    <td className="num py-2 text-right">{money(row.revenueCents)}</td>
+                    <td className="num py-2 text-right">−{money(row.cogsCents)}</td>
+                    <td className="num py-2 text-right">−{money(row.wasteCents)}</td>
+                    <td className="num py-2 text-right font-medium">{money(row.contributionCents)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -229,22 +229,22 @@ export function GananciasPage() {
 
           <section className="overflow-x-auto rounded-2xl border border-line bg-card p-4">
             <h2 className="text-sm font-semibold text-pine">Por día</h2>
-            <table className="mt-2 w-full min-w-[42rem] text-left text-sm">
+            <table className="data-table mt-2 min-w-[42rem] text-left text-sm">
               <thead className="text-xs text-ink/60">
                 <tr>
-                  <th className="pb-1">Día</th><th className="pb-1 text-right">Ventas</th><th className="pb-1 text-right">Bruta</th>
-                  <th className="pb-1 text-right">Merma</th><th className="pb-1 text-right">Neta</th><th className="pb-1 text-right">Margen</th>
+                  <th className="pb-1">Día</th><th className="num pb-1 text-right">Ventas</th><th className="num pb-1 text-right">Bruta</th>
+                  <th className="num pb-1 text-right">Merma</th><th className="num pb-1 text-right">Neta</th><th className="num pb-1 text-right">Margen</th>
                 </tr>
               </thead>
               <tbody>
                 {report.byDay.map((row) => (
                   <tr key={row.day} className="border-t border-line">
                     <td className="py-2">{row.day}</td>
-                    <td className="py-2 text-right">{money(row.revenueCents)}</td>
-                    <td className="py-2 text-right">{money(row.grossProfitCents)}</td>
-                    <td className="py-2 text-right">−{money(row.wasteCents)}</td>
-                    <td className="py-2 text-right font-medium">{money(row.netProfitCents)}</td>
-                    <td className="py-2 text-right">{row.marginPct}%</td>
+                    <td className="num py-2 text-right">{money(row.revenueCents)}</td>
+                    <td className="num py-2 text-right">{money(row.grossProfitCents)}</td>
+                    <td className="num py-2 text-right">−{money(row.wasteCents)}</td>
+                    <td className="num py-2 text-right font-medium">{money(row.netProfitCents)}</td>
+                    <td className="num py-2 text-right">{row.marginPct}%</td>
                   </tr>
                 ))}
               </tbody>

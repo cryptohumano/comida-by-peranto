@@ -3,7 +3,7 @@ import { api } from "./api";
 import { signDid } from "./aura";
 import { OrderDesk } from "./cigo-desk";
 import { itemPhoto } from "./catalog";
-import { ConfirmAction, PageHeader, Sheet } from "./components";
+import { Button, ConfirmAction, PageHeader, Sheet } from "./components";
 import { money, pesosToCents, qty } from "./format";
 import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
@@ -424,9 +424,9 @@ export function PosPage() {
             {customer ? customer.displayName : "Mostrador"}
             <span className="ml-2 text-xs text-ink/55">Membresía</span>
           </button>
-          <button
-            type="button"
-            className="rounded-xl bg-copper px-4 py-3 font-display text-xl text-white disabled:opacity-40"
+          <Button
+            variant="accent"
+            className="numeric min-w-[8rem] px-4 py-3 font-display text-xl"
             disabled={pieceCount === 0}
             onClick={openCheckout}
           >
@@ -434,7 +434,7 @@ export function PosPage() {
             <span className="block text-xs font-sans font-normal">
               {pieceCount === 0 ? "Orden vacía" : `${pieceCount} pza · Cobrar`}
             </span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -451,9 +451,9 @@ export function PosPage() {
                 />
                 <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)} (no mete dinero).</span>
               </label>
-              <button type="button" className="mt-3 w-full rounded-xl bg-moss px-4 py-2 text-white" onClick={() => void openShift()}>
+              <Button variant="accent" className="mt-3 w-full" onClick={() => void openShift()}>
                 Abrir turno
-              </button>
+              </Button>
             </>
           ) : (
             <>
@@ -469,9 +469,9 @@ export function PosPage() {
                 />
                 <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)}.</span>
               </label>
-              <button type="button" className="mt-3 w-full rounded-xl border border-pine px-4 py-2" onClick={() => void closeShift()}>
+              <Button variant="secondary" className="mt-3 w-full" onClick={() => void closeShift()}>
                 {confirmClose ? "Sí, cerrar con este conteo" : "Cerrar turno"}
-              </button>
+              </Button>
             </>
           )}
         </Sheet>
@@ -612,27 +612,24 @@ export function PosPage() {
             <p className="mt-2 text-sm text-brick">Abre el turno para cobrar.</p>
           )}
           <div className="mt-3 grid gap-2">
-            <button
-              type="button"
-              className="rounded-xl bg-copper px-3 py-2 text-white"
+            <Button
+              variant="accent"
               disabled={!shiftId || total === 0 || locating}
               onClick={() => void charge("CASH")}
             >
               {locating ? "Ubicación…" : "Efectivo"}
-            </button>
+            </Button>
             {shop.acceptCard ? (
-              <button
-                type="button"
-                className="rounded-xl bg-moss px-3 py-2 text-white"
+              <Button
+                variant="accent"
                 disabled={!shiftId || total === 0 || locating}
                 onClick={() => void charge("CARD")}
               >
                 Tarjeta (terminal aparte)
-              </button>
+              </Button>
             ) : null}
-            <button
-              type="button"
-              className="rounded-xl border border-line px-3 py-2"
+            <Button
+              variant="secondary"
               disabled={!shiftId || total === 0 || locating}
               onClick={() => {
                 setClabeCopied(false);
@@ -640,7 +637,7 @@ export function PosPage() {
               }}
             >
               Transferencia
-            </button>
+            </Button>
           </div>
         </Sheet>
       ) : null}
@@ -667,9 +664,8 @@ export function PosPage() {
                 {shop.transferClabeFormatted || shop.transferClabe}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="rounded-xl border border-pine px-3 py-2 text-sm"
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     void navigator.clipboard.writeText(shop.transferClabe).then(() => {
                       setClabeCopied(true);
@@ -678,7 +674,7 @@ export function PosPage() {
                   }}
                 >
                   {clabeCopied ? "CLABE copiada" : "Copiar CLABE"}
-                </button>
+                </Button>
               </div>
               {transferQr ? (
                 <div className="mt-4 flex flex-col items-center gap-2">
@@ -693,9 +689,9 @@ export function PosPage() {
                   ) : null}
                 </div>
               ) : null}
-              <button
-                type="button"
-                className="mt-4 w-full rounded-xl bg-pine px-3 py-2 text-white disabled:opacity-40"
+              <Button
+                variant="primary"
+                className="mt-4 w-full"
                 disabled={locating}
                 onClick={() => {
                   setTransferOpen(false);
@@ -703,7 +699,7 @@ export function PosPage() {
                 }}
               >
                 {locating ? "Ubicación…" : "Ya llegó el pago — registrar venta"}
-              </button>
+              </Button>
             </>
           ) : (
             <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">

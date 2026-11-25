@@ -52,11 +52,12 @@ export function Button({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger";
+  variant?: "primary" | "secondary" | "accent" | "danger";
 }) {
   const tones = {
     primary: "bg-pine text-[#f6f1e6] hover:bg-pine/90",
     secondary: "border border-pine bg-card text-pine hover:bg-paper",
+    accent: "bg-copper text-white hover:bg-copper/90",
     danger: "bg-brick text-white hover:bg-brick/90",
   } as const;
   return (
@@ -272,18 +273,17 @@ export function BottomBar({
   secondary?: ReactNode;
   variant?: "moss" | "brick";
 }) {
-  const bg = variant === "brick" ? "bg-brick" : "bg-moss";
   return (
     <div className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-card/95 px-3 py-3 backdrop-blur md:static md:z-auto md:border-t-0 md:bg-transparent md:p-0">
       {secondary ? <div className="mb-2">{secondary}</div> : null}
-      <button
-        type="button"
-        className={`w-full rounded-xl px-4 py-3 text-white disabled:opacity-40 ${bg}`}
+      <Button
+        variant={variant === "brick" ? "danger" : "accent"}
+        className="w-full py-3"
         disabled={disabled || busy}
         onClick={onClick}
       >
         {busy ? "Guardando…" : label}
-      </button>
+      </Button>
     </div>
   );
 }

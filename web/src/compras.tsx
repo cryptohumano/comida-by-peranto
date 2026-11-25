@@ -775,13 +775,13 @@ export function ComprasPage() {
             <button className="shrink-0 rounded-full bg-card px-3 py-1 text-sm" onClick={() => setPaying(true)}>Abonar</button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-line bg-card">
-            <table className="w-full text-left text-sm">
+            <table className="data-table text-left text-sm">
               <thead className="sticky top-0 bg-card text-ink/50">
                 <tr>
                   <th className="px-3 py-2">Folio</th>
                   <th>Comercio</th>
                   <th>Estado</th>
-                  <th className="text-right">Total</th>
+                  <th className="num">Total</th>
                 </tr>
               </thead>
               <tbody>

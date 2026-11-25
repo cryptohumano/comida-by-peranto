@@ -61,6 +61,54 @@ body {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Tablas de datos: densidad cómoda, cabecera fija y números alineados. */
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.5rem 0.75rem;
+  vertical-align: middle;
+}
+
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(28 25 21 / 0.6);
+}
+
+.data-table tbody tr + tr > * {
+  border-top: 1px solid var(--color-line);
+}
+
+.data-table tbody tr:hover {
+  background: rgb(250 248 245 / 0.8);
+}
+
+.data-table .num,
+.data-table th.num,
+.data-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .data-table th,
+  .data-table td {
+    padding: 0.45rem 0.5rem;
+  }
+}
+
 button,
 input,
 select,

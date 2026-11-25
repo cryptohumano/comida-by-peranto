@@ -1,0 +1,7 @@
+[Unit]
+Description=El Irlandés — respaldo de producción local
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/usuario/el-irlandes
+ExecStart=/home/usuario/el-irlandes/scripts/backup-prod.sh

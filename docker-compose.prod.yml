@@ -1,0 +1,46 @@
+name: el-irlandes-prod
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: el-irlandes-prod-postgres
+    environment:
+      POSTGRES_USER: ${PROD_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${PROD_POSTGRES_DB}
+    ports:
+      - "127.0.0.1:5441:5432"
+    volumes:
+      - el_irlandes_prod_pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PROD_POSTGRES_USER} -d ${PROD_POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: el-irlandes-prod-app
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://${PROD_POSTGRES_USER}:${PROD_POSTGRES_PASSWORD}@postgres:5432/${PROD_POSTGRES_DB}
+    ports:
+      - "127.0.0.1:8788:8788"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["./scripts/prod-start.sh"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8788/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  el_irlandes_prod_pg:

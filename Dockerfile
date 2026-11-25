@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 COPY vendor/peranto-sdk/ vendor/peranto-sdk/
 RUN npm ci --include=dev
 COPY . .
-RUN npm run build:web && chmod +x scripts/railway-start.sh
+RUN npm run build:web && chmod +x scripts/*.sh
 ENV NODE_ENV=production
 EXPOSE 8787
 CMD ["./scripts/start.sh"]

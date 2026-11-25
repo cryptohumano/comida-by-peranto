@@ -1,0 +1,9 @@
+[Unit]
+Description=El Irlandés — healthcheck cada minuto
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+
+[Install]
+WantedBy=timers.target

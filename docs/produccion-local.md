@@ -58,7 +58,7 @@ sh scripts/backup-prod.sh
 systemctl --user list-timers --no-pager | grep el-irlandes
 ```
 
-**Pendiente:** copiar el dump diario a la USB del homelab y, si se decide, una copia cifrada fuera del equipo.
+**Pendiente:** copiar el dump diario a la USB del homelab y, si se decide, una copia cifrada fuera del equipo. También faltan las credenciales de Telegram/Resend para los avisos de corte y de turno abierto.
 
 ## Restauración
 
@@ -72,9 +72,34 @@ Detiene la app, recrea la base, restaura con `pg_restore` de PostgreSQL 18, apli
 
 La app no se expone al WAN. Cloudflare Tunnel termina TLS y apunta a `http://127.0.0.1:8788`.
 
-Plantilla: `deploy/cloudflared-config.yml.example`.
+- Túnel: `el-irlandes-prod` (`<TUNNEL_UUID>`).
+- Configuración: `/home/usuario/.cloudflared/el-irlandes-prod.yml`.
+- Servicio de usuario: `el-irlandes-tunnel.service`.
+- Plantilla: `deploy/cloudflared-config.yml.example`.
 
-El cambio de DNS de `comida.peranto.app` al túnel es manual y se hace en la Fase 5. Hasta entonces el dominio sigue en Railway.
+```bash
+systemctl --user status el-irlandes-tunnel.service --no-pager
+cloudflared tunnel info el-irlandes-prod
+cloudflared tunnel ingress validate --config /home/usuario/.cloudflared/el-irlandes-prod.yml
+```
+
+El cambio de DNS de `comida.peranto.app` al túnel es manual y se hace en la Fase 5. Hasta entonces el dominio sigue en Railway. El procedimiento completo está en `docs/runbook-corte.md`.
+
+`INSTANCE_ID=instancia-local` distingue esta instancia en `/api/health`; sirve para verificar que el DNS ya apunta aquí.
+
+## Corte
+
+```bash
+./scripts/cutover.sh --dry-run --full
+./scripts/cutover.sh --confirm --dump /ruta/prod-final.dump --railway-stopped
+./scripts/cutover.sh --finish
+```
+
+- `--dry-run` no cambia nada.
+- `--confirm` restaura el dump, deja la app en mantenimiento y muestra el DNS que hay que cambiar a mano.
+- `--finish` apaga el mantenimiento solo después de comprobar que el dominio público responde desde esta instancia.
+- Un turno abierto no se cierra automáticamente: el preflight lo muestra y exige `--allow-open-shift` para continuar.
+- `--skip-dns` permite ensayar la restauración sin tocar DNS; deja la app en mantenimiento.
 
 ## Modo contingencia LAN
 

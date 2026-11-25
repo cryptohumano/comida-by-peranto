@@ -54,6 +54,7 @@ if (!Number.isInteger(bodyLimit) || bodyLimit < 1024) throw new Error("BODY_LIMI
 export const env = {
   appEnv,
   isProduction: appEnv === "production",
+  instance: process.env.INSTANCE_ID?.trim() || (appEnv === "production" ? "production" : "development"),
   databaseUrl,
   port,
   host: process.env.HOST?.trim() || (appEnv === "production" ? "127.0.0.1" : "0.0.0.0"),

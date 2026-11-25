@@ -1,0 +1,14 @@
+[Unit]
+Description=El Irlandés — túnel Cloudflare de producción local
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/home/usuario/.local/bin/cloudflared --no-autoupdate tunnel --config /home/usuario/.cloudflared/el-irlandes-prod.yml run el-irlandes-prod
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=30
+
+[Install]
+WantedBy=default.target

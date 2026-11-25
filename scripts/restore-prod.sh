@@ -4,7 +4,8 @@ set -a
 . ./.env.production
 set +a
 
-DUMP="${1:?Uso: scripts/restore-prod.sh archivo.dump}"
+DUMP="${1:?Uso: scripts/restore-prod.sh archivo.dump [--no-start]}"
+NO_START="${2:-}"
 COMPOSE="docker compose --env-file .env.production -f docker-compose.prod.yml"
 
 $COMPOSE stop app
@@ -19,6 +20,12 @@ docker run --rm -i --network host postgres:18-alpine \
   -d "postgresql://$PROD_POSTGRES_USER:$PROD_POSTGRES_PASSWORD@127.0.0.1:5441/$PROD_POSTGRES_DB" < "$DUMP"
 
 $COMPOSE run --rm app ./scripts/prod-start.sh --migrate-only
+
+if [ "$NO_START" = "--no-start" ]; then
+  echo "Base restaurada y migrada. La app queda detenida (--no-start)."
+  exit 0
+fi
+
 $COMPOSE up -d app
 
 echo "Esperando a que la API responda…"

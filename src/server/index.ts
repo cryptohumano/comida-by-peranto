@@ -657,19 +657,31 @@ async function tooManyAttempts(key: string, limit = 8) {
 
 app.use("*", async (c, next) => {
   if (maintenanceMode && c.req.path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-    throw new AppError("El puesto está en mantenimiento. No se pueden registrar operaciones.", 503);
+    // Durante el mantenimiento se permite autenticarse y apagar el propio modo
+    // desde Administración; el resto de escrituras sigue bloqueado.
+    const allowed =
+      c.req.path.startsWith("/api/auth/") ||
+      c.req.path === "/api/settings" ||
+      c.req.path === "/api/settings/test-notification";
+    if (!allowed) throw new AppError("El puesto está en mantenimiento. No se pueden registrar operaciones.", 503);
   }
   await next();
 });
 
 app.get("/api/health", (c) =>
-  c.json({ ok: true, service: "comida-by-peranto", maintenance: maintenanceMode }),
+  c.json({ ok: true, service: "comida-by-peranto", instance: env.instance, maintenance: maintenanceMode }),
 );
 
 app.get("/api/ready", async (c) => {
   try {
     await db.orm.public.Account.first();
-    return c.json({ ok: true, db: true, maintenance: maintenanceMode, timeZone: env.timeZone });
+    return c.json({
+      ok: true,
+      db: true,
+      instance: env.instance,
+      maintenance: maintenanceMode,
+      timeZone: env.timeZone,
+    });
   } catch (error) {
     console.error("ready:", error);
     return c.json({ ok: false, db: false }, 503);
@@ -2502,8 +2514,10 @@ app.patch("/api/settings", async (c) => {
 
 app.post("/api/settings/test-notification", async (c) => {
   const actor = await requireActor(c, "users.manage");
+  const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
   const result = await notify(
     notifyMessage("Prueba de avisos", `Enviado por ${actor.displayName} desde Comida by Peranto.`),
+    settings?.notifyChannel ?? env.notifyChannel,
   );
   return c.json({ ok: true, result });
 });

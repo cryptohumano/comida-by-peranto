@@ -565,9 +565,27 @@ type SettingsResponse = {
     channel: string;
     telegram: boolean;
     resend: boolean;
-    stored: Record<"telegramBotToken" | "telegramChatId" | "resendApiKey" | "resendFrom" | "resendTo", boolean>;
+    stored: Record<SecretField, boolean>;
+  };
+  publicOrigin: string;
+  pey: {
+    configured: boolean;
+    bankAccountId: string;
+    stored: Record<SecretField, boolean>;
   };
 };
+
+type SecretField =
+  | "telegramBotToken"
+  | "telegramChatId"
+  | "resendApiKey"
+  | "resendFrom"
+  | "resendTo"
+  | "peyApiKey"
+  | "peyWebhookSecret"
+  | "peyBankAccountId"
+  | "peySuccessUrl"
+  | "peyBackUrl";
 
 function SettingsPanel({ onError }: { onError: (message: string) => void }) {
   const toast = useToast();
@@ -848,6 +866,155 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
               onArm={() => setArmedMaintenance(true)}
               onConfirm={() => void toggleMaintenance()}
             />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PeyPanel({ onError }: { onError: (message: string) => void }) {
+  const toast = useToast();
+  const [status, setStatus] = useState<SettingsResponse["pey"] | null>(null);
+  const [publicOrigin, setPublicOrigin] = useState("");
+  const [values, setValues] = useState({
+    peyApiKey: "",
+    peyWebhookSecret: "",
+    peyBankAccountId: "",
+    peySuccessUrl: "",
+    peyBackUrl: "",
+  });
+  const [saving, setSaving] = useState(false);
+
+  function load() {
+    return api<SettingsResponse>("/api/settings")
+      .then((data) => {
+        setStatus(data.pey);
+        setPublicOrigin(data.publicOrigin);
+      })
+      .catch((err: Error) => onError(err.message));
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function save() {
+    const payload: Record<string, string> = {};
+    for (const [key, value] of Object.entries(values)) {
+      if (value.trim()) payload[key] = value.trim();
+    }
+    if (!Object.keys(payload).length) {
+      toast.ok("Escribe al menos un valor");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api("/api/settings", { method: "PATCH", body: JSON.stringify(payload) });
+      setValues({ peyApiKey: "", peyWebhookSecret: "", peyBankAccountId: "", peySuccessUrl: "", peyBackUrl: "" });
+      toast.ok("Pey guardado");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function clear() {
+    setSaving(true);
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          peyApiKey: null,
+          peyWebhookSecret: null,
+          peyBankAccountId: null,
+          peySuccessUrl: null,
+          peyBackUrl: null,
+        }),
+      });
+      toast.ok("Pey desactivado");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const fields = [
+    { key: "peyApiKey", label: "API key de Pey", placeholder: "pey_…", secret: true },
+    { key: "peyWebhookSecret", label: "Secreto del webhook", placeholder: "whsec_…", secret: true },
+    { key: "peyBankAccountId", label: "ID de cuenta bancaria (opcional)", placeholder: "ULID de Pey", secret: false },
+    { key: "peySuccessUrl", label: "URL al pagar (opcional)", placeholder: "https://…", secret: false },
+    { key: "peyBackUrl", label: "URL al cancelar (opcional)", placeholder: "https://…", secret: false },
+  ] as const;
+
+  const webhookUrl = publicOrigin ? `${publicOrigin.replace(/\/$/, "")}/api/webhooks/pey` : "";
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-line bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-pine">Pey · CoDi</h2>
+          <p className="mt-1 text-sm text-ink/70">
+            QR CoDi y links de pago en caja. Las claves se guardan cifradas; los campos nunca muestran el valor guardado.
+          </p>
+        </div>
+        <Badge tone={status?.configured ? "ok" : "bad"}>
+          {status?.configured ? "Configurado" : "Sin configurar"}
+        </Badge>
+      </div>
+
+      {!status ? (
+        <p className="text-sm text-ink/60">Cargando Pey…</p>
+      ) : (
+        <>
+          <div className="space-y-2 rounded-xl bg-paper/70 p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={status.stored.peyApiKey ? "ok" : "bad"}>API key</Badge>
+              <Badge tone={status.stored.peyWebhookSecret ? "ok" : "bad"}>Webhook</Badge>
+              <Badge tone={status.bankAccountId ? "ok" : "mute"}>Cuenta bancaria</Badge>
+              <span className="text-ink/70">
+                {status.bankAccountId ? "se enviará como bankAccountId" : "se usa la cuenta ligada a la API key"}
+              </span>
+            </div>
+            {webhookUrl ? (
+              <p className="text-xs text-ink/55">
+                URL del webhook en el portal de Pey: <code className="rounded bg-card px-1">{webhookUrl}</code>
+              </p>
+            ) : null}
+            <p className="text-xs text-ink/55">
+              Sin URLs de retorno se usan <code>{publicOrigin}/?pey=success</code> y <code>{publicOrigin}/?pey=cancelled</code>.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {fields.map((field) => (
+              <label key={field.key} className="block text-sm">
+                <span className="font-medium">{field.label}</span>
+                <input
+                  type={field.secret ? "password" : "text"}
+                  autoComplete="off"
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                  placeholder={status.stored[field.key] ? "Guardado — escribe otro para reemplazar" : field.placeholder}
+                  value={values[field.key]}
+                  onChange={(event) =>
+                    setValues((prev) => ({ ...prev, [field.key]: event.target.value }))
+                  }
+                />
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => void save()} disabled={saving}>
+              {saving ? "Guardando…" : "Guardar Pey"}
+            </Button>
+            <Button variant="danger" onClick={() => void clear()} disabled={saving}>
+              Desactivar Pey
+            </Button>
           </div>
         </>
       )}
@@ -1563,6 +1730,7 @@ export function AdminPage() {
       {tab === "config" ? (
         <>
           <SettingsPanel onError={setError} />
+          <PeyPanel onError={setError} />
           <LocalPanel onError={setError} />
           <DataPanel onError={setError} />
           <IssuerPanel onError={setError} />

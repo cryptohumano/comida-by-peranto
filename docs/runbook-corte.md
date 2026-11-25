@@ -42,6 +42,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml build app
 ```
 
 - Completar credenciales de Telegram/Resend y probar el aviso desde Administración.
+- Configurar Pey (API key, secreto del webhook y cuenta bancaria) según `docs/pey.md`; probar con $0.01 MXN.
 - Montar la USB y definir la copia externa.
 - Confirmar accesos a Cloudflare, Railway, túnel y respaldos.
 - Avisar al personal y acordar la ventana.
@@ -250,3 +251,7 @@ Después se quitó el ingress temporal. **Pendiente de borrar en Cloudflare**: e
 ## Avisos
 
 Los avisos de inicio, listo, éxito y fallo se envían por Telegram y Resend. Las credenciales se cargan en Administración y el canal se guarda en `ShopSettings`. También puedes dejarlas en `.env.production`; esos valores tienen prioridad.
+
+## Pey / CoDi
+
+QR CoDi, links de pago y webhooks están documentados en `docs/pey.md`. El webhook puede probarse antes del corte en `https://ensayo.example.com/api/webhooks/pey` y, después del corte, debe apuntar a `https://comida.peranto.app/api/webhooks/pey`. Pey no cierra ni registra ventas: solo confirma el cobro y avisa.

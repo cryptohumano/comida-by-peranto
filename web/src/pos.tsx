@@ -3,12 +3,12 @@ import { api } from "./api";
 import { signDid } from "./aura";
 import { OrderDesk } from "./cigo-desk";
 import { itemPhoto } from "./catalog";
-import { Button, ConfirmAction, PageHeader, Sheet } from "./components";
+import { Button, ConfirmAction, PageHeader, Segmented, Sheet } from "./components";
 import { money, pesosToCents, qty } from "./format";
 import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
 import { useToast } from "./toast";
-import { Banner, EmptyState, Modal, mexicoTime } from "./ui";
+import { Badge, Banner, EmptyState, Modal, mexicoTime } from "./ui";
 
 type Ticket = {
   id: string;
@@ -78,6 +78,13 @@ export function PosPage() {
   const [clabeCopied, setClabeCopied] = useState(false);
   const [transferQr, setTransferQr] = useState("");
   const [transferUrl, setTransferUrl] = useState("");
+  const [payMode, setPayMode] = useState<"spei" | "codi">("spei");
+  const [peyReady, setPeyReady] = useState(false);
+  const [peyQr, setPeyQr] = useState("");
+  const [peyQrId, setPeyQrId] = useState("");
+  const [peyLink, setPeyLink] = useState("");
+  const [peyPaid, setPeyPaid] = useState(false);
+  const [peyBusy, setPeyBusy] = useState(false);
 
   async function load() {
     const [stock, shift] = await Promise.all([
@@ -142,6 +149,76 @@ export function PosPage() {
         setTransferUrl("");
       });
   }, [transferOpen, total, shop.transferClabe, shop.transferQr]);
+
+  useEffect(() => {
+    if (!transferOpen) {
+      setPeyQr("");
+      setPeyQrId("");
+      setPeyLink("");
+      setPeyPaid(false);
+      setPeyReady(false);
+      return;
+    }
+    api<{ configured: boolean }>("/api/pey/status")
+      .then((row) => {
+        setPeyReady(row.configured);
+        setPayMode(row.configured ? "codi" : "spei");
+      })
+      .catch(() => setPeyReady(false));
+  }, [transferOpen]);
+
+  useEffect(() => {
+    if (!peyQrId) return;
+    const timer = window.setInterval(() => {
+      api<{ paid: boolean }>(`/api/pey/qr/${peyQrId}`)
+        .then((row) => {
+          if (row.paid) setPeyPaid(true);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [peyQrId]);
+
+  async function makePeyQr() {
+    setPeyBusy(true);
+    setPeyPaid(false);
+    try {
+      const row = await api<{ id: string; qr: string }>("/api/pey/qr", {
+        method: "POST",
+        body: JSON.stringify({ totalCents: total, shiftId }),
+      });
+      setPeyQr(row.qr);
+      setPeyQrId(row.id);
+      setPeyLink("");
+    } catch (err) {
+      window.alert((err as Error).message);
+    } finally {
+      setPeyBusy(false);
+    }
+  }
+
+  async function makePeyLink() {
+    setPeyBusy(true);
+    try {
+      const row = await api<{ url: string }>("/api/pey/payment-link", {
+        method: "POST",
+        body: JSON.stringify({ totalCents: total, shiftId }),
+      });
+      setPeyLink(row.url);
+    } catch (err) {
+      window.alert((err as Error).message);
+    } finally {
+      setPeyBusy(false);
+    }
+  }
+
+  function switchPayMode(next: "spei" | "codi") {
+    setPayMode(next);
+    setPeyQr("");
+    setPeyQrId("");
+    setPeyLink("");
+    setPeyPaid(false);
+  }
 
   function openMemberFlow(step: "present" | "enroll") {
     setOrderOpen(false);
@@ -650,50 +727,49 @@ export function PosPage() {
 
       {transferOpen ? (
         <Modal
-          title="Transferencia SPEI"
+          title={payMode === "codi" && peyReady ? "Transferencia CoDi" : "Transferencia SPEI"}
           onClose={() => setTransferOpen(false)}
         >
-          <p className="text-sm text-ink/70">
-            El cliente escanea el QR: se abre una página para <strong>copiar la CLABE</strong> (la cámara no pega sola en el banco).
-            Cuando veas el SPEI, registra la venta.
-          </p>
           <p className="mt-2 text-right font-display text-2xl text-copper">{money(total)}</p>
-          {shop.transferClabe ? (
+          {peyReady ? (
+            <div className="mt-3">
+              <Segmented
+                options={[
+                  { id: "codi", label: "CoDi (Pey)" },
+                  { id: "spei", label: "SPEI / CLABE" },
+                ]}
+                value={payMode}
+                onChange={(value) => switchPayMode(value as "spei" | "codi")}
+              />
+            </div>
+          ) : null}
+          {payMode === "codi" && peyReady ? (
             <>
-              {shop.transferBeneficiary ? (
-                <p className="mt-3 text-sm">
-                  <span className="text-ink/55">Titular · </span>
-                  {shop.transferBeneficiary}
-                </p>
-              ) : null}
-              <p className="mt-2 font-mono text-lg tracking-wide text-pine">
-                {shop.transferClabeFormatted || shop.transferClabe}
+              <p className="mt-3 text-sm text-ink/70">
+                Genera un QR CoDi o un link de pago por <strong>{money(total)}</strong>. El cobro se confirma aquí por webhook; tú decides cuándo registrar la venta.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(shop.transferClabe).then(() => {
-                      setClabeCopied(true);
-                      window.setTimeout(() => setClabeCopied(false), 1500);
-                    });
-                  }}
-                >
-                  {clabeCopied ? "CLABE copiada" : "Copiar CLABE"}
+                <Button variant="primary" disabled={peyBusy || total <= 0 || locating} onClick={() => void makePeyQr()}>
+                  {peyBusy ? "Generando…" : "Generar QR CoDi"}
+                </Button>
+                <Button variant="secondary" disabled={peyBusy || total <= 0 || locating} onClick={() => void makePeyLink()}>
+                  {peyBusy ? "Creando…" : "Crear link de pago"}
                 </Button>
               </div>
-              {transferQr ? (
+              {peyQr ? (
                 <div className="mt-4 flex flex-col items-center gap-2">
-                  <img src={transferQr} alt="QR para copiar CLABE" className="h-52 w-52 rounded-2xl border border-line bg-white p-2" />
-                  <p className="text-center text-xs text-ink/55">
-                    Incluye el monto {money(total)}. El cliente debe estar en la misma WiFi (en local) o usar el sitio público en producción.
-                  </p>
-                  {transferUrl ? (
-                    <a className="text-xs text-pine underline" href={transferUrl} target="_blank" rel="noreferrer">
-                      Abrir enlace de pago
-                    </a>
-                  ) : null}
+                  <img src={peyQr} alt="QR CoDi" className="h-52 w-52 rounded-2xl border border-line bg-white p-2" />
+                  {peyPaid ? (
+                    <Badge tone="ok">Pago CoDi confirmado</Badge>
+                  ) : (
+                    <p className="text-center text-xs text-ink/55">Esperando el pago… se confirmará solo.</p>
+                  )}
                 </div>
+              ) : null}
+              {peyLink ? (
+                <a className="mt-3 block text-sm text-pine underline" href={peyLink} target="_blank" rel="noreferrer">
+                  Abrir link de pago
+                </a>
               ) : null}
               <Button
                 variant="primary"
@@ -708,9 +784,66 @@ export function PosPage() {
               </Button>
             </>
           ) : (
-            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Aún no hay CLABE configurada. En <strong>Admin → El local</strong> guarda la CLABE interbancaria del negocio.
-            </p>
+            <>
+              <p className="mt-3 text-sm text-ink/70">
+                El cliente escanea el QR: se abre una página para <strong>copiar la CLABE</strong> (la cámara no pega sola en el banco).
+                Cuando veas el SPEI, registra la venta.
+              </p>
+              {shop.transferClabe ? (
+                <>
+                  {shop.transferBeneficiary ? (
+                    <p className="mt-3 text-sm">
+                      <span className="text-ink/55">Titular · </span>
+                      {shop.transferBeneficiary}
+                    </p>
+                  ) : null}
+                  <p className="mt-2 font-mono text-lg tracking-wide text-pine">
+                    {shop.transferClabeFormatted || shop.transferClabe}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(shop.transferClabe).then(() => {
+                          setClabeCopied(true);
+                          window.setTimeout(() => setClabeCopied(false), 1500);
+                        });
+                      }}
+                    >
+                      {clabeCopied ? "CLABE copiada" : "Copiar CLABE"}
+                    </Button>
+                  </div>
+                  {transferQr ? (
+                    <div className="mt-4 flex flex-col items-center gap-2">
+                      <img src={transferQr} alt="QR para copiar CLABE" className="h-52 w-52 rounded-2xl border border-line bg-white p-2" />
+                      <p className="text-center text-xs text-ink/55">
+                        Incluye el monto {money(total)}. El cliente debe estar en la misma WiFi (en local) o usar el sitio público en producción.
+                      </p>
+                      {transferUrl ? (
+                        <a className="text-xs text-pine underline" href={transferUrl} target="_blank" rel="noreferrer">
+                          Abrir enlace de pago
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  Aún no hay CLABE configurada. En <strong>Admin → El local</strong> guarda la CLABE interbancaria del negocio.
+                </p>
+              )}
+              <Button
+                variant="primary"
+                className="mt-4 w-full"
+                disabled={locating}
+                onClick={() => {
+                  setTransferOpen(false);
+                  void charge("TRANSFER");
+                }}
+              >
+                {locating ? "Ubicación…" : "Ya llegó el pago — registrar venta"}
+              </Button>
+            </>
           )}
         </Modal>
       ) : null}

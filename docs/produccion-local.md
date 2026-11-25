@@ -60,7 +60,9 @@ systemctl --user list-timers --no-pager | grep el-irlandes
 
 **Pendiente:** copiar el dump diario a la USB del homelab y, si se decide, una copia cifrada fuera del equipo. Las credenciales de Telegram/Resend para los avisos se cargan en **Administración → Configuración → Ajustes operativos**: campo de claves cifradas, estado, prueba de aviso y mantenimiento. Los valores de `.env.production` siguen funcionando y tienen prioridad.
 
-**Pendiente de limpieza:** borrar en Cloudflare el CNAME temporal `ensayo.example.com` creado para la prueba externa. Ya no apunta a la app (ingress removido), pero el registro DNS sigue existiendo.
+**Pey / CoDi:** QR CoDi y links de pago con webhooks, configurables en Administración. Ver `docs/pey.md`. El ingress del túnel incluye `ensayo.example.com` para probar el webhook antes del corte.
+
+**Pendiente de limpieza:** borrar en Cloudflare el CNAME temporal `ensayo.example.com` creado para la prueba externa, después de terminar las pruebas de Pey.
 
 ## Restauración
 

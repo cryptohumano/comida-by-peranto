@@ -172,12 +172,20 @@ import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
 import { notify, notifyMessage } from "../domain/notifications.ts";
 import {
+  SECRET_KEYS,
   NOTIFICATION_SECRET_KEYS,
-  loadNotificationSecrets,
-  saveNotificationSecrets,
-  type NotificationSecretKey,
-  type NotificationSecretPatch,
+  PEY_SECRET_KEYS,
+  loadSecrets,
+  saveSecrets,
+  type SecretKey,
+  type SecretPatch,
 } from "../domain/notification-secrets.ts";
+import {
+  createCodiQr,
+  createPaymentLink,
+  peyConfig,
+  verifyPeyWebhook,
+} from "../domain/pey.ts";
 import { isWasteReason, WASTE_REASONS } from "../domain/waste.ts";
 import { profitReport, type GroupBy } from "../domain/profit.ts";
 import type { AuthPurpose } from "../domain/peranto.ts";
@@ -669,7 +677,9 @@ app.use("*", async (c, next) => {
     const allowed =
       c.req.path.startsWith("/api/auth/") ||
       c.req.path === "/api/settings" ||
-      c.req.path === "/api/settings/test-notification";
+      c.req.path === "/api/settings/test-notification" ||
+      // Los cobros pueden llegar mientras la app está en mantenimiento.
+      c.req.path === "/api/webhooks/pey";
     if (!allowed) throw new AppError("El puesto está en mantenimiento. No se pueden registrar operaciones.", 503);
   }
   await next();
@@ -2420,6 +2430,161 @@ app.get("/api/shop/spei-qr", async (c) => {
   return c.json(bundle);
 });
 
+function peyAuditDetail(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+async function peyPaymentStatus(action: string, id: string) {
+  const row = await db.orm.public.AuditLog.where({ action, entityId: id }).first();
+  const detail = peyAuditDetail(row?.detail ?? null);
+  return {
+    paid: Boolean(row),
+    paidAt: row?.createdAt?.toISOString() ?? null,
+    amountCents: Number(detail.amountCents ?? 0),
+    transactionId: String(detail.transactionId ?? ""),
+  };
+}
+
+app.get("/api/pey/status", async (c) => {
+  await requireActor(c, "pos.sell");
+  const config = await peyConfig();
+  return c.json({
+    configured: Boolean(config.apiKey && config.webhookSecret),
+    bankAccountId: Boolean(config.bankAccountId),
+  });
+});
+
+app.post("/api/pey/qr", async (c) => {
+  const actor = await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const totalCents = Math.max(0, Math.round(Number(body.totalCents) || 0));
+  if (totalCents <= 0) throw new AppError("Monto inválido");
+  const ticket = String(body.ticket ?? "").slice(0, 100);
+  const shiftId = String(body.shiftId ?? "").slice(0, 100);
+  const qr = await createCodiQr({ totalCents, ticket, shiftId });
+  const qrImage = qr.qrImage ? `data:image/png;base64,${qr.qrImage}` : await codeImage(qr.qrString);
+  await db.transaction(async (tx) => {
+    await audit(tx, {
+      actorId: actor.id,
+      action: "pey.qr.created",
+      entity: "PeyQr",
+      entityId: qr.id,
+      detail: { amountCents: totalCents, ticket, shiftId },
+    });
+  });
+  return c.json({ id: qr.id, qrString: qr.qrString, qr: qrImage, expiresIn: 900 });
+});
+
+app.post("/api/pey/payment-link", async (c) => {
+  const actor = await requireActor(c, "pos.sell");
+  const body = await readJson(c);
+  const totalCents = Math.max(0, Math.round(Number(body.totalCents) || 0));
+  if (totalCents <= 0) throw new AppError("Monto inválido");
+  const ticket = String(body.ticket ?? "").slice(0, 100);
+  const shiftId = String(body.shiftId ?? "").slice(0, 100);
+  const link = await createPaymentLink({ totalCents, ticket, shiftId, clientReferenceId: ticket });
+  await db.transaction(async (tx) => {
+    await audit(tx, {
+      actorId: actor.id,
+      action: "pey.link.created",
+      entity: "PeyLink",
+      entityId: link.id,
+      detail: { amountCents: totalCents, ticket, shiftId },
+    });
+  });
+  return c.json(link);
+});
+
+app.get("/api/pey/qr/:id", async (c) => {
+  await requireActor(c, "sales.read");
+  return c.json(await peyPaymentStatus("pey.qr.paid", c.req.param("id")));
+});
+
+app.get("/api/pey/link/:id", async (c) => {
+  await requireActor(c, "sales.read");
+  return c.json(await peyPaymentStatus("pey.link.paid", c.req.param("id")));
+});
+
+app.post("/api/webhooks/pey", async (c) => {
+  const raw = await c.req.text();
+  const verified = await verifyPeyWebhook(raw, {
+    id: c.req.header("webhook-id") ?? undefined,
+    timestamp: c.req.header("webhook-timestamp") ?? undefined,
+    signature: c.req.header("webhook-signature") ?? undefined,
+  });
+  const event = JSON.parse(raw) as Record<string, unknown>;
+  const type = String(event.type ?? "");
+  const transactionId = String(event.transactionId ?? "");
+  const seen = await db.orm.public.AuditLog.where({
+    action: "pey.webhook",
+    entityId: verified.id,
+  }).first();
+  if (seen) return c.json({ ok: true, duplicate: true });
+
+  await db.transaction(async (tx) => {
+    await tx.orm.public.AuditLog.create({
+      actorId: null,
+      action: "pey.webhook",
+      entity: "PeyEvent",
+      entityId: verified.id,
+      detail: JSON.stringify({ type, transactionId }),
+    });
+    if (type === "codi.qr.payment_received") {
+      const amountCents = Math.round(Number(event.amount ?? 0) * 100);
+      await tx.orm.public.AuditLog.create({
+        actorId: null,
+        action: "pey.qr.paid",
+        entity: "PeyQr",
+        entityId: String(event.codiQrId ?? ""),
+        detail: JSON.stringify({ amountCents, transactionId, datePaid: Number(event.datePaid ?? 0) }),
+      });
+    }
+    if (type === "payment_link.status_updated" && event.status === "PAID") {
+      const transactions = Array.isArray(event.transactions) ? event.transactions : [];
+      const amountCents = transactions.reduce(
+        (sum, item) => sum + Math.round(Number((item as Record<string, unknown>).amount ?? 0) * 100),
+        0,
+      );
+      await tx.orm.public.AuditLog.create({
+        actorId: null,
+        action: "pey.link.paid",
+        entity: "PeyLink",
+        entityId: String(event.paymentLinkId ?? ""),
+        detail: JSON.stringify({
+          amountCents,
+          clientReferenceId: String(event.clientReferenceId ?? ""),
+          transactionIds: transactions.map((item) =>
+            String((item as Record<string, unknown>).transactionId ?? ""),
+          ),
+        }),
+      });
+    }
+  });
+
+  try {
+    const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
+    const amount = Number(event.amount ?? 0);
+    await notify(
+      notifyMessage(
+        "Pago CoDi recibido",
+        `Tipo: ${type}\nMonto: $${amount.toFixed(2)} MXN\nTransacción: ${transactionId || "—"}`,
+      ),
+      settings?.notifyChannel ?? env.notifyChannel,
+    );
+  } catch {
+    // El aviso es secundario: Pey ya recibió el acuse y el pago quedó registrado.
+  }
+  return c.json({ ok: true });
+});
+
 app.get("/api/shop", async (c) => {
   const profile = await shopProfile();
   if (profile.transferClabe) {
@@ -2481,11 +2646,11 @@ app.put("/api/shop", async (c) => {
 app.get("/api/settings", async (c) => {
   await requireActor(c, "users.manage");
   const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
-  const secrets = await loadNotificationSecrets();
+  const secrets = await loadSecrets();
   const channel = settings?.notifyChannel ?? env.notifyChannel;
   const stored = Object.fromEntries(
-    NOTIFICATION_SECRET_KEYS.map((key) => [key, Boolean(secrets[key])]),
-  ) as Record<NotificationSecretKey, boolean>;
+    SECRET_KEYS.map((key) => [key, Boolean(secrets[key])]),
+  ) as Record<SecretKey, boolean>;
   const safeSettings = settings
     ? {
         id: settings.id,
@@ -2501,6 +2666,7 @@ app.get("/api/settings", async (c) => {
   return c.json({
     settings: safeSettings,
     instance: env.instance,
+    publicOrigin: env.publicOrigin,
     notifications: {
       channel,
       telegram: Boolean(
@@ -2513,6 +2679,13 @@ app.get("/api/settings", async (c) => {
           (env.resendTo || secrets.resendTo),
       ),
       stored,
+    },
+    pey: {
+      configured: Boolean(
+        (env.peyApiKey || secrets.peyApiKey) && (env.peyWebhookSecret || secrets.peyWebhookSecret),
+      ),
+      bankAccountId: env.peyBankAccountId || secrets.peyBankAccountId || "",
+      stored: Object.fromEntries(PEY_SECRET_KEYS.map((key) => [key, Boolean(secrets[key])])),
     },
   });
 });
@@ -2534,8 +2707,8 @@ app.patch("/api/settings", async (c) => {
     patch.notifyChannel = value;
   }
   if (body.maintenanceMode !== undefined) patch.maintenanceMode = Boolean(body.maintenanceMode);
-  const secretPatch: NotificationSecretPatch = {};
-  for (const key of NOTIFICATION_SECRET_KEYS) {
+  const secretPatch: SecretPatch = {};
+  for (const key of SECRET_KEYS) {
     if (body[key] === undefined) continue;
     const value = body[key];
     if (value !== null && typeof value !== "string") throw new AppError("Credencial inválida");
@@ -2557,7 +2730,7 @@ app.patch("/api/settings", async (c) => {
     });
     return updated ?? row;
   });
-  if (Object.keys(secretPatch).length) await saveNotificationSecrets(secretPatch);
+  if (Object.keys(secretPatch).length) await saveSecrets(secretPatch);
   if (typeof patch.maintenanceMode === "boolean") maintenanceMode = patch.maintenanceMode;
   return c.json({ settings });
 });

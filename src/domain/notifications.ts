@@ -1,5 +1,5 @@
 import { env } from "../config/env.ts";
-import { loadNotificationSecrets } from "./notification-secrets.ts";
+import { loadSecrets } from "./notification-secrets.ts";
 
 export type NotifyResult = {
   telegram: "ok" | "skipped" | "error";
@@ -71,7 +71,7 @@ export async function notify(message: string, channel = env.notifyChannel): Prom
   const wantsTelegram = channel === "telegram" || channel === "both";
   const wantsResend = channel === "resend" || channel === "both";
   const skipped: "skipped" = "skipped";
-  const secrets = await loadNotificationSecrets();
+  const secrets = await loadSecrets();
   const botToken = env.telegramBotToken || secrets.telegramBotToken || "";
   const chatId = env.telegramChatId || secrets.telegramChatId || "";
   const apiKey = env.resendApiKey || secrets.resendApiKey || "";

@@ -73,6 +73,11 @@ export const env = {
   resendApiKey: process.env.RESEND_API_KEY?.trim() ?? "",
   resendFrom: process.env.RESEND_FROM?.trim() ?? "",
   resendTo: process.env.RESEND_TO?.trim() ?? "",
+  peyApiKey: process.env.PEY_API_KEY?.trim() ?? "",
+  peyWebhookSecret: process.env.PEY_WEBHOOK_SECRET?.trim() ?? "",
+  peyBankAccountId: process.env.PEY_BANK_ACCOUNT_ID?.trim() ?? "",
+  peySuccessUrl: process.env.PEY_SUCCESS_URL?.trim() ?? "",
+  peyBackUrl: process.env.PEY_BACK_URL?.trim() ?? "",
   closeTime: process.env.CLOSE_TIME?.trim() || "21:00",
   backupDir: process.env.BACKUP_DIR?.trim() || "/home/usuario/backups/el-irlandes",
 };

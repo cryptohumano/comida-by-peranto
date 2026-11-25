@@ -2,17 +2,25 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { env } from "../config/env.ts";
 import { db } from "../prisma/db.ts";
 
-export const NOTIFICATION_SECRET_KEYS = [
+export const SECRET_KEYS = [
   "telegramBotToken",
   "telegramChatId",
   "resendApiKey",
   "resendFrom",
   "resendTo",
+  "peyApiKey",
+  "peyWebhookSecret",
+  "peyBankAccountId",
+  "peySuccessUrl",
+  "peyBackUrl",
 ] as const;
 
-export type NotificationSecretKey = (typeof NOTIFICATION_SECRET_KEYS)[number];
-export type NotificationSecrets = Partial<Record<NotificationSecretKey, string>>;
-export type NotificationSecretPatch = Partial<Record<NotificationSecretKey, string | null>>;
+export const NOTIFICATION_SECRET_KEYS = SECRET_KEYS.slice(0, 5);
+export const PEY_SECRET_KEYS = SECRET_KEYS.slice(5);
+
+export type SecretKey = (typeof SECRET_KEYS)[number];
+export type Secrets = Partial<Record<SecretKey, string>>;
+export type SecretPatch = Partial<Record<SecretKey, string | null>>;
 
 type Envelope = { v: 1; iv: string; tag: string; data: string };
 
@@ -22,7 +30,7 @@ function masterKey(): Buffer {
   return createHash("sha256").update(material).digest();
 }
 
-export function encodeNotificationSecrets(secrets: NotificationSecrets): string {
+export function encodeSecrets(secrets: Secrets): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", masterKey(), iv);
   const data = Buffer.concat([
@@ -38,7 +46,7 @@ export function encodeNotificationSecrets(secrets: NotificationSecrets): string 
   return JSON.stringify(envelope);
 }
 
-export function decodeNotificationSecrets(raw: string | null | undefined): NotificationSecrets {
+export function decodeSecrets(raw: string | null | undefined): Secrets {
   if (!raw?.trim()) return {};
   try {
     const envelope = JSON.parse(raw) as Envelope;
@@ -52,8 +60,8 @@ export function decodeNotificationSecrets(raw: string | null | undefined): Notif
       ]).toString("utf8"),
     );
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const result: NotificationSecrets = {};
-    for (const key of NOTIFICATION_SECRET_KEYS) {
+    const result: Secrets = {};
+    for (const key of SECRET_KEYS) {
       const value = (parsed as Record<string, unknown>)[key];
       if (typeof value === "string" && value.trim()) result[key] = value.trim();
     }
@@ -63,21 +71,21 @@ export function decodeNotificationSecrets(raw: string | null | undefined): Notif
   }
 }
 
-export async function loadNotificationSecrets(): Promise<NotificationSecrets> {
+export async function loadSecrets(): Promise<Secrets> {
   const row = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
-  return decodeNotificationSecrets(row?.notifyTarget);
+  return decodeSecrets(row?.notifyTarget);
 }
 
-export async function saveNotificationSecrets(patch: NotificationSecretPatch): Promise<NotificationSecrets> {
-  const current = await loadNotificationSecrets();
-  const next: NotificationSecrets = { ...current };
-  for (const key of NOTIFICATION_SECRET_KEYS) {
+export async function saveSecrets(patch: SecretPatch): Promise<Secrets> {
+  const current = await loadSecrets();
+  const next: Secrets = { ...current };
+  for (const key of SECRET_KEYS) {
     const value = patch[key];
     if (value === undefined) continue;
     if (value === null || !value.trim()) delete next[key];
     else next[key] = value.trim();
   }
-  const encoded = Object.keys(next).length ? encodeNotificationSecrets(next) : "";
+  const encoded = Object.keys(next).length ? encodeSecrets(next) : "";
   const row = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
   if (row) await db.orm.public.ShopSettings.where({ id: "shop" }).update({ notifyTarget: encoded });
   else await db.orm.public.ShopSettings.create({ id: "shop", notifyTarget: encoded });

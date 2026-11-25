@@ -1,4 +1,5 @@
 import { db } from "../prisma/db.ts";
+import { trialBalance } from "./ledger.ts";
 import { lineValue } from "./money.ts";
 import { mexicoDay } from "./stats.ts";
 import { WASTE_LABELS, WASTE_REASONS, type WasteReason } from "./waste.ts";
@@ -69,7 +70,7 @@ export async function profitReport(options: ProfitOptions) {
   const groupBy = options.groupBy ?? "day";
   if (!["day", "month", "product"].includes(groupBy)) throw new Error("Agrupación inválida");
 
-  const [sales, wastes, entries] = await Promise.all([
+  const [sales, wastes, entries, books] = await Promise.all([
     db.orm.public.Sale.where((sale) => sale.createdAt.gte(start))
       .where((sale) => sale.createdAt.lt(end))
       .include("lines", (line) => line.include("item", (item) => item.select("name", "sku")))
@@ -82,6 +83,7 @@ export async function profitReport(options: ProfitOptions) {
       .where((entry) => entry.postedAt.lt(end))
       .include("lines", (line) => line.include("account", (account) => account.select("systemKey", "kind")))
       .all(),
+    trialBalance(),
   ]);
 
   const paid = sales.filter((sale) => sale.status === "PAID");
@@ -91,11 +93,18 @@ export async function profitReport(options: ProfitOptions) {
 
   const ledger = emptyLedger();
   const ledgerByDay = new Map<string, LedgerTotals>();
+  const inventory = { purchasesCents: 0, consumedCents: 0, producedCents: 0 };
   for (const entry of entries) {
     const day = mexicoDay(entry.postedAt);
     if (!ledgerByDay.has(day)) ledgerByDay.set(day, emptyLedger());
     for (const line of entry.lines) {
-      const key = line.account?.systemKey as keyof LedgerTotals | undefined;
+      const systemKey = line.account?.systemKey;
+      if (systemKey === "INV_INSUMOS") {
+        if (line.debit > 0) inventory.purchasesCents += line.debit;
+        if (line.credit > 0) inventory.consumedCents += line.credit;
+      }
+      if (systemKey === "INV_PT" && line.debit > 0) inventory.producedCents += line.debit;
+      const key = systemKey as keyof LedgerTotals | undefined;
       if (!key || !LEDGER_KEYS.includes(key)) continue;
       const amount = line.debit > 0 ? line.debit : line.credit;
       const isIncome = line.account?.kind === "INCOME";
@@ -203,6 +212,8 @@ export async function profitReport(options: ProfitOptions) {
     cents: wasteByReason.get(reason) ?? 0,
   })).filter((row) => row.cents > 0 || row.qtyMilli > 0);
 
+  const balanceOf = (key: string) => books.rows.find((row) => row.systemKey === key)?.balance ?? 0;
+
   return {
     from: options.from,
     to: options.to,
@@ -219,6 +230,11 @@ export async function profitReport(options: ProfitOptions) {
     waste: { totalCents: wasteTotal, byReason: wasteBreakdown },
     expensesCents: operationsExpenses,
     otherIncomeCents: otherIncome,
+    inventory: {
+      ...inventory,
+      insumosBalanceCents: balanceOf("INV_INSUMOS"),
+      productoBalanceCents: balanceOf("INV_PT"),
+    },
     netProfitCents: netProfit,
     netMarginPct: percent(netProfit, revenueNet),
     byDay,

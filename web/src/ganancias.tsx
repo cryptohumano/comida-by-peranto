@@ -43,6 +43,13 @@ type Report = {
   waste: { totalCents: number; byReason: WasteReason[] };
   expensesCents: number;
   otherIncomeCents: number;
+  inventory: {
+    purchasesCents: number;
+    consumedCents: number;
+    producedCents: number;
+    insumosBalanceCents: number;
+    productoBalanceCents: number;
+  };
   netProfitCents: number;
   netMarginPct: number;
   byDay: DayRow[];
@@ -249,6 +256,20 @@ export function GananciasPage() {
                 ))}
               </tbody>
             </table>
+          </section>
+
+          <section className="rounded-2xl border border-line bg-card p-4 text-sm">
+            <h2 className="font-semibold text-pine">Insumos y efectivo</h2>
+            <p className="mt-1 text-xs text-ink/60">
+              Las compras se guardan como inventario: solo se cuentan como costo cuando se consumen y se venden. Por eso el dinero gastado en insumos puede ser mayor al COGS de este periodo.
+            </p>
+            <ul className="mt-2 space-y-1">
+              <li className="flex justify-between"><span>Compras de insumos en el periodo</span><span className="font-medium tabular-nums">{money(report.inventory.purchasesCents)}</span></li>
+              <li className="flex justify-between"><span>Consumido en horno y mermas</span><span className="font-medium tabular-nums">{money(report.inventory.consumedCents)}</span></li>
+              <li className="flex justify-between"><span>Producción de producto terminado</span><span className="font-medium tabular-nums">{money(report.inventory.producedCents)}</span></li>
+              <li className="flex justify-between"><span>Existencia de insumos al cierre</span><span className="font-medium tabular-nums">{money(report.inventory.insumosBalanceCents)}</span></li>
+              <li className="flex justify-between"><span>Existencia de producto terminado</span><span className="font-medium tabular-nums">{money(report.inventory.productoBalanceCents)}</span></li>
+            </ul>
           </section>
 
           <section className="rounded-2xl border border-line bg-card p-4 text-sm">

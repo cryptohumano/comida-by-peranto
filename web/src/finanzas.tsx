@@ -388,16 +388,16 @@ export function FinanzasPage() {
       </section>
 
       {canPost ? (
-        <section className="grid grid-cols-4 gap-2 px-0.5">
+        <section className="grid grid-cols-2 gap-2 px-0.5 sm:grid-cols-4">
           {(["fund", "withdraw", "expense", "income"] as const).map((key) => (
             <button
               key={key}
               type="button"
-              className="group flex flex-col items-center text-center"
+              className="group flex min-w-0 flex-col items-center text-center"
               onClick={() => quickAction(key)}
             >
               <span
-                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full shadow-sm transition active:scale-95 ${
+                className={`flex h-12 w-12 items-center justify-center rounded-full shadow-sm transition active:scale-95 sm:h-[52px] sm:w-[52px] ${
                   key === "fund"
                     ? "bg-pine text-white"
                     : key === "income"
@@ -407,7 +407,7 @@ export function FinanzasPage() {
               >
                 <Icon name={ACTIONS[key].dockIcon} className="text-2xl" />
               </span>
-              <span className="mt-1.5 text-[11px] font-medium leading-tight text-ink">{ACTIONS[key].short}</span>
+              <span className="mt-1.5 w-full truncate text-[11px] font-medium leading-tight text-ink">{ACTIONS[key].short}</span>
             </button>
           ))}
         </section>
@@ -423,7 +423,7 @@ export function FinanzasPage() {
         <article className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#00362a] via-pine to-[#005035] p-5 text-[#f6f1e6] shadow-md">
           <div className="pointer-events-none absolute -right-6 -bottom-8 h-36 w-36 rounded-full bg-moss/20 blur-2xl" />
           <Icon
-            name="account_balance"
+            name="account_balance_wallet"
             className="pointer-events-none absolute top-3 right-3 text-7xl text-white/10"
           />
           <div className="relative flex min-h-[8.5rem] flex-col justify-between">

@@ -116,6 +116,11 @@ textarea {
   font: inherit;
 }
 
+/* Cuando el menú móvil está abierto, ninguna barra fija debe asomar sobre él. */
+body.menu-open [data-fixed-bar] {
+  visibility: hidden;
+}
+
 button {
   cursor: pointer;
 }

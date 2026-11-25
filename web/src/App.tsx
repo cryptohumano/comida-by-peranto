@@ -113,6 +113,10 @@ function Shell() {
   useEffect(() => {
     setNavOpen(false);
   }, [location.pathname]);
+  useEffect(() => {
+    document.body.classList.toggle("menu-open", navOpen);
+    return () => document.body.classList.remove("menu-open");
+  }, [navOpen]);
   if (loading) return <p className="p-8">Cargando…</p>;
   if (!actor) {
     if (location.pathname === "/" || location.pathname === "/menu") return <PublicMenu />;
@@ -159,9 +163,9 @@ function Shell() {
           Puesto en mantenimiento: no se pueden registrar operaciones hasta que se desactive.
         </div>
       ) : null}
-      {/* El menú va por encima de barras fijas (z-30) y modales (z-40). */}
+      {/* El menú va por encima de barras fijas y modales; las barras se ocultan con body.menu-open. */}
       {navOpen ? (
-        <div className="fixed inset-0 z-50 bg-ink/40" onClick={() => setNavOpen(false)}>
+        <div className="fixed inset-0 z-[60] bg-ink/70 backdrop-blur-sm" onClick={() => setNavOpen(false)}>
           <aside className="flex h-full w-64 max-w-[80vw] flex-col bg-pine text-[#f6f1e6]" onClick={(event) => event.stopPropagation()}>
             <div className="px-5 py-5">
               <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-3xl italic leading-none" markClass="h-10 w-10 rounded-xl object-cover" />

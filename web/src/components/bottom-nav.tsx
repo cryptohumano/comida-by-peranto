@@ -16,6 +16,7 @@ export function StaffBottomNav({ actor }: { actor: Actor }) {
 
   return (
     <nav
+      data-fixed-bar
       className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-card/95 backdrop-blur md:hidden"
       aria-label="Accesos rápidos"
     >

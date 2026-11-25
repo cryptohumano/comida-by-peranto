@@ -117,14 +117,14 @@ export function Segmented({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex gap-1 overflow-x-auto pb-1" role="tablist">
+    <div className="flex max-w-full flex-wrap gap-1 pb-1" role="tablist">
       {options.map((opt) => (
         <button
           key={opt.id}
           type="button"
           role="tab"
           aria-selected={value === opt.id}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-sm ${
+          className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm ${
             value === opt.id ? "bg-pine text-[#f6f1e6]" : "bg-card text-ink/70"
           }`}
           onClick={() => onChange(opt.id)}
@@ -274,7 +274,7 @@ export function BottomBar({
   variant?: "moss" | "brick";
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-card/95 px-3 py-3 backdrop-blur md:static md:z-auto md:border-t-0 md:bg-transparent md:p-0">
+    <div data-fixed-bar className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-card/95 px-3 py-3 backdrop-blur md:static md:z-auto md:border-t-0 md:bg-transparent md:p-0">
       {secondary ? <div className="mb-2">{secondary}</div> : null}
       <Button
         variant={variant === "brick" ? "danger" : "accent"}

@@ -6,7 +6,9 @@ import { money, qty } from "./format";
 import type { Actor } from "./session";
 import { useSession } from "./session";
 import { itemPhoto } from "./catalog";
+import { Button } from "./components";
 import { ShopLockup, useShop } from "./shop";
+import { Loading } from "./ui";
 
 type LivePromotion = {
   id: string;
@@ -171,7 +173,7 @@ function PromoLine({
     promo.unitPriceCents < promo.basePriceCents ? (
       <>
         {money(promo.unitPriceCents)}{" "}
-        <span className={variant === "pine" ? "text-[#f6f1e6]/55 line-through" : "text-ink/45 line-through"}>
+        <span className={variant === "pine" ? "text-[#f6f1e6]/75 line-through" : "text-ink/45 line-through"}>
           {money(promo.basePriceCents)}
         </span>
       </>
@@ -210,8 +212,8 @@ function ClientAccountBanner({
     <>
       {live.length > 0 ? (
         <div className={card ? "mb-4 border-b border-white/20 pb-4" : undefined}>
-          <p className="text-xs tracking-[0.18em] text-[#e7c7a4] uppercase">Promos del menú</p>
-          <p className="mt-0.5 text-[11px] text-[#f6f1e6]/65">Precio y vigencia por producto</p>
+          <p className="text-xs tracking-[0.14em] text-[#e7c7a4] uppercase">Promos del menú</p>
+          <p className="mt-0.5 text-[11px] text-[#f6f1e6]/80">Precio y vigencia por producto</p>
           <ul className="mt-2 space-y-1.5 text-sm leading-snug">
             {live.map((promo) => (
               <li key={promo.id}>
@@ -221,19 +223,19 @@ function ClientAccountBanner({
           </ul>
         </div>
       ) : card ? (
-        <p className="mb-3 text-[11px] text-[#f6f1e6]/55">Sin promos de menú ahora.</p>
+        <p className="mb-3 text-[11px] text-[#f6f1e6]/75">Sin promos de menú ahora.</p>
       ) : null}
       {card ? (
         <>
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs tracking-[0.18em] text-[#e7c7a4] uppercase">
+              <p className="text-xs tracking-[0.14em] text-[#e7c7a4] uppercase">
                 Tarjeta de estrellas · {monthLabel(card.monthKey)}
               </p>
               <p className="mt-1 text-xs text-[#f6f1e6]/80">
                 {loyaltyEarnLabel(card)} · Meta del mes: {card.goal} estrellas
               </p>
-              <p className="mt-2 font-display text-5xl italic leading-none">
+              <p className="numeric mt-2 font-display text-4xl leading-none">
                 {card.stars}
                 <span className="text-2xl text-[#e7c7a4]"> / {card.goal}</span>
               </p>
@@ -361,10 +363,10 @@ export function MenuPage() {
 
   return (
     <div className="space-y-8">
-      <header className="max-w-xl">
-        <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-2xl text-pine italic" markClass="h-12 w-12 rounded-2xl object-cover" />
-        <p className="mt-4 text-xs tracking-[0.22em] text-copper uppercase">Hoy en el horno</p>
-        <h1 className="mt-2 font-display text-5xl leading-[0.92] text-pine italic sm:text-6xl">
+      <header className="max-w-2xl">
+        <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-xl text-pine italic" markClass="h-11 w-11 rounded-2xl object-cover" />
+        <p className="mt-5 text-xs tracking-[0.12em] text-copper uppercase">Hoy en el horno</p>
+        <h1 className="type-display mt-2 text-pine">
           {guest ? "Papas para llevarse en la mirada." : "Menú"}
         </h1>
         <p className="mt-4 text-lg text-ink/75">
@@ -373,7 +375,7 @@ export function MenuPage() {
             : "Se puede ver sin CiGo. Si traes la credencial, la visita queda en tu cuenta."}
         </p>
       </header>
-      {error ? <p className="text-sm text-brick">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
       <ClientAccountBanner card={card} promotions={livePromotions} linkToProfile />
       <div className="grid gap-6 md:grid-cols-2">
         {items.map((item) => {
@@ -394,17 +396,17 @@ export function MenuPage() {
                 ) : (
                   <PotatoArt sku={item.sku} />
                 )}
-                <p className="pointer-events-none absolute right-4 bottom-4 z-10 rounded-full bg-white/90 px-3 py-1 font-display text-lg text-pine">
+                <p className="numeric pointer-events-none absolute right-4 bottom-4 z-10 rounded-full bg-white/90 px-3 py-1 font-display text-lg text-pine">
                   {menuPrice(item)}
                 </p>
               </div>
               <div className="px-5 py-5">
-                <h2 className="font-display text-3xl text-pine italic">{item.name}</h2>
-                <p className="mt-2 text-ink/75">{item.description || story.line}</p>
+                <h2 className="type-h2 text-pine">{item.name}</h2>
+                <p className="mt-2 leading-relaxed text-ink/75">{item.description || story.line}</p>
                 {item.promotion?.live ? (
                   <p className="mt-2 text-xs font-semibold text-copper">{item.promotion.name}</p>
                 ) : null}
-                <button type="button" className="mt-3 text-sm font-semibold text-pine" onClick={() => setPhoto(item)}>Ver ficha</button>
+                <Button variant="secondary" className="mt-3" onClick={() => setPhoto(item)}>Ver ficha</Button>
               </div>
             </article>
           );
@@ -434,27 +436,27 @@ export function MenuPage() {
             </div>
             <div className="rounded-2xl bg-card p-5 text-ink">
               <p className="text-xs font-semibold tracking-[0.16em] text-copper uppercase">Ficha</p>
-              <h2 className="mt-1 font-display text-3xl text-pine italic">{photo.name}</h2>
-              <p className="mt-1 text-xl font-semibold">{menuPrice(photo)}</p>
+              <h2 className="type-h2 mt-1 text-pine">{photo.name}</h2>
+              <p className="numeric mt-2 text-xl font-semibold">{menuPrice(photo)}</p>
               {photo.promotion?.live ? (
                 <p className="text-sm text-copper">{photo.promotion.name}</p>
               ) : null}
               <p className="mt-3 text-ink/80">{photo.description || storyFor(photo.sku).line}</p>
               {nutritionRows(photo).length ? (
-                <table className="mt-4 w-full text-sm">
+                <table className="data-table mt-4 text-sm">
                   <caption className="mb-2 text-left text-xs font-semibold tracking-wide text-ink/50 uppercase">Información nutrimental</caption>
                   <tbody>
                     {nutritionRows(photo).map(([label, value]) => (
                       <tr key={label} className="border-t border-line">
                         <th className="py-1.5 pr-3 text-left font-medium">{label}</th>
-                        <td className="py-1.5 text-right">{value}</td>
+                        <td className="num py-1.5">{value}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               ) : null}
               {photo.allergens ? <p className="mt-3 text-sm">Alérgenos: {photo.allergens}</p> : null}
-              <button type="button" className="mt-4 text-sm font-semibold text-pine underline" onClick={() => setPhoto(null)}>Cerrar</button>
+              <Button variant="secondary" className="mt-4" onClick={() => setPhoto(null)}>Cerrar</Button>
             </div>
           </div>
         </div>
@@ -497,14 +499,14 @@ export function ProfilePage() {
   return (
     <div className="space-y-8">
       <header>
-        <p className="text-xs tracking-[0.22em] text-copper uppercase">Tu mesa</p>
-        <h1 className="mt-2 font-display text-5xl text-pine italic">{actor?.displayName ?? "Cliente"}</h1>
+        <p className="text-xs tracking-[0.12em] text-copper uppercase">Tu mesa</p>
+        <h1 className="type-display mt-2 text-pine">{actor?.displayName ?? "Cliente"}</h1>
         <p className="mt-3 text-ink/70">
           {profile ? `Cliente desde ${profile.memberSince}` : "Cargando tus visitas…"}
           {profile?.phone ? ` · ${profile.phone}` : ""}
         </p>
       </header>
-      {error ? <p className="text-sm text-brick">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
       {profile ? (
         <>
           <ClientAccountBanner card={profile.loyalty} promotions={profile.promotions ?? []} />
@@ -517,7 +519,7 @@ export function ProfilePage() {
             <p className="text-sm text-moss">Llevas {money(profile.totals.discountCents)} de premio aplicado.</p>
           ) : null}
           <section className="space-y-3">
-            <h2 className="font-display text-3xl text-pine italic">Lo que has pedido</h2>
+            <h2 className="type-h2 text-pine">Lo que has pedido</h2>
             {profile.visits.length === 0 ? (
               <p className="rounded-[2rem] border border-line bg-card px-5 py-6 text-ink/75">
                 Todavía no hay una papa a tu nombre. Pídela en caja y enseña la credencial de CiGo: la visita queda en este perfil.
@@ -526,13 +528,13 @@ export function ProfilePage() {
               <article key={visit.id} className="rounded-[2rem] border border-line bg-card px-5 py-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="text-sm text-ink/60">{visit.when}</p>
-                  <p className="font-medium">{money(visit.totalCents)}</p>
+                  <p className="numeric font-medium">{money(visit.totalCents)}</p>
                 </div>
                 <ul className="mt-3 space-y-1 text-sm">
                   {visit.lines.map((line, index) => (
                     <li key={`${visit.id}-${index}`} className="flex justify-between gap-3">
                       <span>{qty(line.qtyMilli)} {line.name}</span>
-                      <span className="text-ink/60">{money(line.lineCents)}</span>
+                      <span className="numeric text-ink/60">{money(line.lineCents)}</span>
                     </li>
                   ))}
                 </ul>
@@ -545,6 +547,7 @@ export function ProfilePage() {
           </section>
         </>
       ) : null}
+      {!profile && !error ? <Loading label="Cargando tus visitas…" /> : null}
     </div>
   );
 }
@@ -552,8 +555,8 @@ export function ProfilePage() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[1.5rem] border border-line bg-card px-3 py-4">
-      <p className="text-xs tracking-[0.14em] text-ink/50 uppercase">{label}</p>
-      <p className="mt-1 font-display text-2xl text-pine italic">{value}</p>
+      <p className="text-xs tracking-[0.1em] text-ink/50 uppercase">{label}</p>
+      <p className="numeric mt-1 font-display text-2xl text-pine">{value}</p>
     </div>
   );
 }
@@ -620,8 +623,8 @@ export function CigoLogin({ onEnter }: { onEnter: (actor: Actor) => void }) {
 
   return (
     <section className="rounded-3xl border border-line bg-card p-6 shadow-sm">
-      <p className="text-xs tracking-[0.18em] text-copper uppercase">Cliente</p>
-      <h2 className="mt-1 font-display text-3xl text-pine italic">Entrar con CiGo</h2>
+      <p className="text-xs tracking-[0.14em] text-copper uppercase">Cliente</p>
+      <h2 className="type-h2 mt-1 text-pine">Entrar con CiGo</h2>
       <p className="mt-2 text-sm text-ink/75">
         Abre la credencial de miembro. CiGo la firma y esta página te deja en el menú, con tus puntos.
       </p>
@@ -631,36 +634,37 @@ export function CigoLogin({ onEnter }: { onEnter: (actor: Actor) => void }) {
           {challenge.qr ? (
             <img src={challenge.qr} alt="Código para CiGo" className="mx-auto w-52 rounded-2xl bg-white p-2" />
           ) : null}
-          <button type="button" className="w-full rounded-xl bg-pine px-4 py-2 text-white" onClick={() => openInCigo(challenge.link)}>
+          <Button className="w-full" onClick={() => openInCigo(challenge.link)}>
             Abrir CiGo
-          </button>
+          </Button>
           <p className="text-center text-xs text-ink/60">
             En el teléfono abre la app. En la computadora, CiGo lee el código con su cámara.
           </p>
-          <button type="button" className="w-full rounded-xl border border-line px-4 py-2" onClick={() => setCamera((open) => !open)}>
+          <Button variant="secondary" className="w-full" onClick={() => setCamera((open) => !open)}>
             {camera ? "Cerrar cámara" : "Leer el código de respuesta"}
-          </button>
+          </Button>
           {camera ? <QrCamera onCode={(value) => void submit(challenge.challengeId, value)} /> : null}
           <textarea
             className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-xs"
             rows={3}
+            aria-label="Código de respuesta de CiGo"
             placeholder="O pega el código que muestra CiGo"
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-          <button
-            type="button"
-            className="w-full rounded-xl bg-copper px-4 py-2 text-white"
+          <Button
+            variant="accent"
+            className="w-full"
             disabled={busy || code.trim().length < 10}
             onClick={() => void submit(challenge.challengeId, code)}
           >
             Entrar con este código
-          </button>
+          </Button>
         </div>
       ) : (
-        <button type="button" className="mt-4 w-full rounded-xl bg-pine px-4 py-2 text-white" disabled={busy} onClick={() => void openChallenge()}>
+        <Button className="mt-4 w-full" disabled={busy} onClick={() => void openChallenge()}>
           Preparar entrada
-        </button>
+        </Button>
       )}
     </section>
   );
@@ -672,7 +676,7 @@ export function PublicMenu() {
     <div className="min-h-screen bg-paper">
       <header className="sticky top-0 z-10 flex h-11 items-center justify-between border-b border-line/80 bg-paper px-3">
         <span className="min-w-0 text-pine">
-          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-xl italic" markClass="h-7 w-7 rounded-lg object-cover" />
+          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-lg italic" markClass="h-7 w-7 rounded-lg object-cover" />
         </span>
         <NavLink to="/login" className="text-sm text-pine">Entrar</NavLink>
       </header>
@@ -690,9 +694,12 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
     <div className="min-h-screen bg-paper">
       <header className="sticky top-0 z-10 flex h-11 items-center justify-between border-b border-line/80 bg-paper px-3">
         <NavLink to="/menu" className="min-w-0 text-pine">
-          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-xl italic" markClass="h-7 w-7 rounded-lg object-cover" />
+          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-lg italic" markClass="h-7 w-7 rounded-lg object-cover" />
         </NavLink>
-        <button className="text-sm text-ink/60" onClick={onLogout}>Salir</button>
+        <div className="flex items-center gap-3">
+          <span className="max-w-[8rem] truncate text-sm text-ink/60">{first}</span>
+          <button className="text-sm text-ink/60" onClick={onLogout}>Salir</button>
+        </div>
       </header>
       <main className="mx-auto max-w-3xl px-3 pt-4 pb-20">
         <Routes>
@@ -708,7 +715,7 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
             Menú
           </NavLink>
           <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            {first}
+            Perfil
           </NavLink>
         </div>
       </nav>

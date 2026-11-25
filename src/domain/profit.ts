@@ -94,10 +94,19 @@ export async function profitReport(options: ProfitOptions) {
   const ledger = emptyLedger();
   const ledgerByDay = new Map<string, LedgerTotals>();
   const inventory = { purchasesCents: 0, consumedCents: 0, producedCents: 0 };
+  const cash = { insumosPaidCents: 0 };
   for (const entry of entries) {
     const day = mexicoDay(entry.postedAt);
     if (!ledgerByDay.has(day)) ledgerByDay.set(day, emptyLedger());
+    const paidFromTill =
+      entry.sourceType === "PURCHASE" &&
+      entry.lines.some((line) =>
+        (line.account?.systemKey === "CAJA" || line.account?.systemKey === "BANCO") && line.credit > 0,
+      );
     for (const line of entry.lines) {
+      if (paidFromTill && line.account?.systemKey === "INV_INSUMOS" && line.debit > 0) {
+        cash.insumosPaidCents += line.debit;
+      }
       const systemKey = line.account?.systemKey;
       if (systemKey === "INV_INSUMOS") {
         if (line.debit > 0) inventory.purchasesCents += line.debit;
@@ -213,6 +222,8 @@ export async function profitReport(options: ProfitOptions) {
   })).filter((row) => row.cents > 0 || row.qtyMilli > 0);
 
   const balanceOf = (key: string) => books.rows.find((row) => row.systemKey === key)?.balance ?? 0;
+  const cashOperatingProfitCents =
+    revenueNet - cash.insumosPaidCents - operationsExpenses + otherIncome;
 
   return {
     from: options.from,
@@ -234,6 +245,13 @@ export async function profitReport(options: ProfitOptions) {
       ...inventory,
       insumosBalanceCents: balanceOf("INV_INSUMOS"),
       productoBalanceCents: balanceOf("INV_PT"),
+    },
+    cashFlow: {
+      insumosPaidCents: cash.insumosPaidCents,
+      otherExpensesCents: operationsExpenses,
+      shortageCents: ledger.FALTANTE,
+      surplusCents: ledger.SOBRANTE,
+      operatingProfitCents: cashOperatingProfitCents,
     },
     netProfitCents: netProfit,
     netMarginPct: percent(netProfit, revenueNet),

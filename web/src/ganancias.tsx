@@ -50,6 +50,13 @@ type Report = {
     insumosBalanceCents: number;
     productoBalanceCents: number;
   };
+  cashFlow: {
+    insumosPaidCents: number;
+    otherExpensesCents: number;
+    shortageCents: number;
+    surplusCents: number;
+    operatingProfitCents: number;
+  };
   netProfitCents: number;
   netMarginPct: number;
   byDay: DayRow[];
@@ -187,7 +194,7 @@ export function GananciasPage() {
               <div className="flex justify-between"><dt>Descuentos</dt><dd>−{money(report.revenue.discountsCents)}</dd></div>
               <div className="flex justify-between"><dt>Costo de ventas</dt><dd>−{money(report.cogsCents)}</dd></div>
               <div className="flex justify-between"><dt>Merma</dt><dd>−{money(report.waste.totalCents)}</dd></div>
-              <div className="flex justify-between"><dt>Gastos del puesto</dt><dd>−{money(report.expensesCents)}</dd></div>
+              <div className="flex justify-between"><dt>Otros gastos</dt><dd>−{money(report.expensesCents)}</dd></div>
               <div className="flex justify-between"><dt>Otros ingresos</dt><dd>+{money(report.otherIncomeCents)}</dd></div>
               <div className="flex justify-between border-t border-line pt-1 font-semibold"><dt>Utilidad neta</dt><dd>{money(report.netProfitCents)}</dd></div>
             </dl>
@@ -269,6 +276,21 @@ export function GananciasPage() {
               <li className="flex justify-between"><span>Producción de producto terminado</span><span className="font-medium tabular-nums">{money(report.inventory.producedCents)}</span></li>
               <li className="flex justify-between"><span>Existencia de insumos al cierre</span><span className="font-medium tabular-nums">{money(report.inventory.insumosBalanceCents)}</span></li>
               <li className="flex justify-between"><span>Existencia de producto terminado</span><span className="font-medium tabular-nums">{money(report.inventory.productoBalanceCents)}</span></li>
+            </ul>
+          </section>
+
+          <section className="rounded-2xl border border-line bg-card p-4 text-sm">
+            <h2 className="font-semibold text-pine">Utilidad de efectivo del puesto</h2>
+            <p className="mt-1 text-xs text-ink/60">
+              Vista gerencial: ventas cobradas menos insumos pagados y otros gastos. La merma no se resta aquí porque no es una salida de dinero.
+            </p>
+            <ul className="mt-2 space-y-1">
+              <li className="flex justify-between"><span>Ventas cobradas</span><span className="font-medium tabular-nums">{money(report.revenue.netCents)}</span></li>
+              <li className="flex justify-between"><span>Costos operativos · insumos pagados</span><span className="font-medium tabular-nums">−{money(report.cashFlow.insumosPaidCents)}</span></li>
+              <li className="flex justify-between"><span>Otros gastos</span><span className="font-medium tabular-nums">−{money(report.cashFlow.otherExpensesCents)}</span></li>
+              <li className="flex justify-between"><span>Faltante de caja</span><span className="font-medium tabular-nums">−{money(report.cashFlow.shortageCents)}</span></li>
+              <li className="flex justify-between"><span>Sobrante de caja</span><span className="font-medium tabular-nums">+{money(report.cashFlow.surplusCents)}</span></li>
+              <li className="flex justify-between border-t border-line pt-1 font-semibold"><span>Utilidad de efectivo</span><span className="tabular-nums">{money(report.cashFlow.operatingProfitCents)}</span></li>
             </ul>
           </section>
 

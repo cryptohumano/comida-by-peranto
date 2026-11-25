@@ -12,13 +12,14 @@ const extra = (process.env.LINK_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
+// El origen público va primero: algunos clientes solo revisan la primera credencial.
 const origins = [...new Set([
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "https://comida.peranto.app",
-  "https://web-production-cc986.up.railway.app",
   ...(publicOrigin ? [publicOrigin] : []),
   ...extra,
+  "https://comida.peranto.app",
+  "https://web-production-cc986.up.railway.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
 ])];
 const made = await Promise.all(
   origins.map((origin) =>

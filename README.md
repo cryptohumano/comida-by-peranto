@@ -49,6 +49,21 @@ npm run did:config
 
 Eso usa el SDK de `dids-vc-ecotesting` y escribe la llave de servicio solo en `.env`.
 
+El archivo incluye siempre `https://comida.peranto.app`, el dominio de Railway y `localhost:5173`. Para probar en otro origen (por ejemplo el túnel de ensayo o la API local), agrégalo antes de generar:
+
+```bash
+LINK_ORIGINS="https://ensayo.example.com,http://localhost:8788" npm run did:config
+```
+
+Después de regenerar, reconstruye la imagen de producción para que el contenedor sirva el archivo nuevo:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml build app
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d app
+```
+
+Si Aura dice `credentialSubject.origin does not match page origin`, verifica que el origen que aparece en la barra del navegador esté en la lista y que el sitio sirva la versión nueva del archivo.
+
 ## Libros
 
 Cada compra recibida, lote, venta, cancelación, merma, pago a proveedores y diferencia de caja publica un asiento. Cargo y abono tienen que coincidir; la base también lo exige en cada línea. `npm run smoke` recorre un lote, una venta y una merma y comprueba que la balanza cierre.

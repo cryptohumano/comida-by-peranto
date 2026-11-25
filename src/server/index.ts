@@ -2474,7 +2474,16 @@ app.put("/api/shop", async (c) => {
 app.get("/api/settings", async (c) => {
   await requireActor(c, "users.manage");
   const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
-  return c.json({ settings: settings ?? { id: "shop" } });
+  const channel = settings?.notifyChannel ?? env.notifyChannel;
+  return c.json({
+    settings: settings ?? { id: "shop" },
+    instance: env.instance,
+    notifications: {
+      channel,
+      telegram: Boolean(env.telegramBotToken && env.telegramChatId),
+      resend: Boolean(env.resendApiKey && env.resendFrom && env.resendTo),
+    },
+  });
 });
 
 app.patch("/api/settings", async (c) => {

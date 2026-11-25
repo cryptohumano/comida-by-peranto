@@ -549,6 +549,218 @@ function LocalPanel({ onError }: { onError: (message: string) => void }) {
   );
 }
 
+type ShopSettingsRow = {
+  id: string;
+  closeTime: string;
+  timeZone: string;
+  notifyOpenShift: boolean;
+  notifyChannel: string;
+  maintenanceMode: boolean;
+};
+
+type SettingsResponse = {
+  settings: ShopSettingsRow;
+  instance: string;
+  notifications: {
+    channel: string;
+    telegram: boolean;
+    resend: boolean;
+  };
+};
+
+function SettingsPanel({ onError }: { onError: (message: string) => void }) {
+  const toast = useToast();
+  const [settings, setSettings] = useState<ShopSettingsRow | null>(null);
+  const [status, setStatus] = useState<SettingsResponse["notifications"] | null>(null);
+  const [instance, setInstance] = useState("");
+  const [closeTime, setCloseTime] = useState("21:00");
+  const [timeZone, setTimeZone] = useState("America/Mexico_City");
+  const [channel, setChannel] = useState("both");
+  const [notifyOpenShift, setNotifyOpenShift] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState("");
+  const [armedMaintenance, setArmedMaintenance] = useState(false);
+
+  function apply(data: SettingsResponse) {
+    setSettings(data.settings);
+    setStatus(data.notifications);
+    setInstance(data.instance);
+    setCloseTime(data.settings.closeTime);
+    setTimeZone(data.settings.timeZone);
+    setChannel(data.settings.notifyChannel);
+    setNotifyOpenShift(data.settings.notifyOpenShift);
+    setArmedMaintenance(false);
+  }
+
+  function load() {
+    return api<SettingsResponse>("/api/settings").then(apply).catch((err: Error) => onError(err.message));
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function saveSettings() {
+    setSaving(true);
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ closeTime, timeZone, notifyOpenShift, notifyChannel: channel }),
+      });
+      toast.ok("Ajustes guardados");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleMaintenance() {
+    const next = !settings?.maintenanceMode;
+    setArmedMaintenance(false);
+    try {
+      await api("/api/settings", { method: "PATCH", body: JSON.stringify({ maintenanceMode: next }) });
+      toast.ok(next ? "Mantenimiento activado" : "Mantenimiento apagado");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    }
+  }
+
+  async function testNotice() {
+    setTesting(true);
+    setTestResult("");
+    try {
+      const data = await api<{ result: { telegram: string; resend: string } }>("/api/settings/test-notification", {
+        method: "POST",
+      });
+      const label = (value: string) =>
+        value === "ok" ? "enviado" : value === "skipped" ? "omitido" : "error";
+      setTestResult(`Telegram: ${label(data.result.telegram)} · Resend: ${label(data.result.resend)}`);
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  const maintenance = Boolean(settings?.maintenanceMode);
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-line bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-pine">Ajustes operativos</h2>
+          <p className="mt-1 text-sm text-ink/70">
+            Cierre del día, avisos y mantenimiento. Los tokens de Telegram y Resend viven en{" "}
+            <code className="rounded bg-paper px-1 py-0.5 text-xs">.env.production</code>; aquí solo se muestra si están cargados.
+          </p>
+        </div>
+        <Badge tone={maintenance ? "bad" : "ok"}>{maintenance ? "En mantenimiento" : "Operando"}</Badge>
+      </div>
+
+      {!settings || !status ? (
+        <p className="text-sm text-ink/60">Cargando ajustes…</p>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="font-medium">Hora de cierre</span>
+              <input
+                type="time"
+                className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                value={closeTime}
+                onChange={(event) => setCloseTime(event.target.value)}
+              />
+              <span className="mt-1 block text-xs text-ink/55">Después de esta hora el vigilante avisa si hay un turno abierto.</span>
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium">Zona horaria</span>
+              <input
+                className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                value={timeZone}
+                onChange={(event) => setTimeZone(event.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium">Canal de avisos</span>
+              <select
+                className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                value={channel}
+                onChange={(event) => setChannel(event.target.value)}
+              >
+                <option value="none">Sin avisos</option>
+                <option value="telegram">Telegram</option>
+                <option value="resend">Correo (Resend)</option>
+                <option value="both">Telegram y correo</option>
+              </select>
+            </label>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={notifyOpenShift}
+                onChange={(event) => setNotifyOpenShift(event.target.checked)}
+              />
+              <span>
+                Avisar turnos abiertos después del cierre
+                <span className="mt-0.5 block text-xs text-ink/55">No cierra el turno: solo avisa cada hora mientras siga abierto.</span>
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-2 rounded-xl bg-paper/70 p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={status.telegram ? "ok" : "bad"}>Telegram</Badge>
+              <span className="text-ink/70">
+                {status.telegram ? "credenciales cargadas" : "faltan TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={status.resend ? "ok" : "bad"}>Resend</Badge>
+              <span className="text-ink/70">
+                {status.resend ? "credenciales cargadas" : "faltan RESEND_API_KEY, RESEND_FROM y RESEND_TO"}
+              </span>
+            </div>
+            <p className="text-xs text-ink/55">
+              Canal guardado: {status.channel}. Guarda el canal antes de probar el aviso. Instancia: {instance || "desconocida"}.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => void saveSettings()} disabled={saving}>
+              {saving ? "Guardando…" : "Guardar ajustes"}
+            </Button>
+            <Button variant="secondary" onClick={() => void testNotice()} disabled={testing}>
+              {testing ? "Probando…" : "Probar aviso"}
+            </Button>
+            {testResult ? <p className="text-sm text-ink/70">{testResult}</p> : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+            <div>
+              <p className="text-sm font-medium">{maintenance ? "Mantenimiento activo" : "Mantenimiento"}</p>
+              <p className="mt-0.5 text-xs text-ink/55">
+                Bloquea ventas, compras, producción, merma y cambios de catálogo. Permite login y apagar este modo.
+              </p>
+            </div>
+            <ConfirmAction
+              idleLabel={maintenance ? "Apagar mantenimiento" : "Activar mantenimiento"}
+              confirmLabel={maintenance ? "Sí, apagar" : "Sí, activar"}
+              armed={armedMaintenance}
+              tone={maintenance ? "pine" : "brick"}
+              onArm={() => setArmedMaintenance(true)}
+              onConfirm={() => void toggleMaintenance()}
+            />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function isoToLocalInput(iso: string) {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -1256,6 +1468,7 @@ export function AdminPage() {
       {tab === "clientes" ? <CrmPanel onError={setError} /> : null}
       {tab === "config" ? (
         <>
+          <SettingsPanel onError={setError} />
           <LocalPanel onError={setError} />
           <DataPanel onError={setError} />
           <IssuerPanel onError={setError} />

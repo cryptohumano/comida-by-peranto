@@ -62,7 +62,46 @@ sh scripts/notify-prod.sh t-24h "Corte a producción local mañana a las 22:00. 
 sh scripts/notify-prod.sh t-1h  "Corte a producción local en una hora. No registren operaciones nuevas."
 ```
 
-El canal y las credenciales se leen de `ShopSettings` y `.env.production`.
+El canal se lee de `ShopSettings` y se cambia en **Administración → Configuración → Ajustes operativos**. Las credenciales se leen de `.env.production` y el panel muestra si están cargadas, sin guardarlas en la base.
+
+### Cómo obtener y cargar las credenciales
+
+**Telegram**
+
+1. En Telegram abre `@BotFather`, envía `/newbot` y sigue las instrucciones. Copia el token (`123456:ABC…`).
+2. Crea un grupo (o canal) de operación y agrega al bot como administrador (en un canal, publique como administrador).
+3. Envía un mensaje cualquiera al bot/grupo y consulta el chat id:
+
+```bash
+curl -fsS https://api.telegram.org/bot<TU_TOKEN>/getUpdates | grep -o '"chat":{"id":[-0-9]*'
+```
+
+4. En `.env.production` completa:
+
+```env
+TELEGRAM_BOT_TOKEN=123456:ABC…
+TELEGRAM_CHAT_ID=-1001234567890
+```
+
+**Resend (correo)**
+
+1. Crea una cuenta en `resend.com` y verifica tu dominio. Para una prueba rápida puedes usar `onboarding@resend.dev` como remitente.
+2. En **API Keys** crea una clave con permiso de envío y cópiala (`re_…`).
+3. En `.env.production` completa:
+
+```env
+RESEND_API_KEY=re_…
+RESEND_FROM=Comida by Peranto <avisos@tudominio.com>
+RESEND_TO=destino1@tudominio.com,destino2@tudominio.com
+```
+
+4. Recarga la app para que tome las variables:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --force-recreate app
+```
+
+5. En **Administración → Configuración**, elige el canal, guarda y pulsa **Probar aviso**. El panel debe mostrar ambas credenciales como cargadas y el resultado `enviado`.
 
 ## Ensayo con el dump más reciente (opcional)
 
@@ -211,6 +250,12 @@ cloudflared tunnel ingress rule --config /home/usuario/.cloudflared/el-irlandes-
 ```
 
 El túnel atiende `comida.peranto.app` desde `http://127.0.0.1:8788`. No cambia el DNS por sí solo.
+
+### Prueba externa con subdominio temporal
+
+Se creó `ensayo.example.com` apuntando al túnel y se agregó al ingress. Verificados desde Cloudflare: `/api/health`, `/api/ready`, portada (200), JS (1.2 MB), CSS (77 KB), `/api/public/menu`, DID y cabeceras de seguridad; todo respondió con `instance: instancia-local`.
+
+Después se quitó el ingress temporal. **Pendiente de borrar en Cloudflare**: el registro CNAME `ensayo` (ahora devuelve 404 del borde, pero el registro existe). En el panel de Cloudflare: DNS → `peranto.app` → registro `ensayo` → Eliminar.
 
 ## Avisos
 

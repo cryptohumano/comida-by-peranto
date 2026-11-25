@@ -576,6 +576,10 @@ confirm_cutover() {
   fi
 
   echo "== 4/6 Reactivar mantenimiento en la base restaurada =="
+  # Tras migrar desde un dump antiguo la tabla puede existir sin fila 'shop'.
+  if ! psql_q "INSERT INTO \"ShopSettings\" (id) VALUES ('shop') ON CONFLICT (id) DO NOTHING;" >/dev/null; then
+    cutover_failed "No se pudo crear la fila de ShopSettings"
+  fi
   if ! set_maintenance true; then
     cutover_failed "No se pudo activar el mantenimiento después de restaurar"
   fi

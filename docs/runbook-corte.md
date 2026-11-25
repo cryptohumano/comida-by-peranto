@@ -8,8 +8,8 @@ El corte **no se programa**. Se ejecuta a mano con confirmación. La fecha se ac
 - Túnel creado: `el-irlandes-prod` (`<TUNNEL_UUID>`).
 - Configuración: `/home/usuario/.cloudflared/el-irlandes-prod.yml`.
 - Servicio: `el-irlandes-tunnel.service` (systemd de usuario, ya habilitado).
-- `comida.peranto.app` **sigue apuntando a Railway**. El DNS no se toca hasta el corte.
-- `COOKIE_SECURE=false` durante el ensayo local; **debe ser `true` para el corte real**.
+- **Corte ejecutado el 25-nov:** `comida.peranto.app` apunta al túnel local; Railway `web` detenido.
+- `COOKIE_SECURE=true` desde el corte real.
 - `INSTANCE_ID=instancia-local` permite comprobar que el dominio ya responde desde este equipo.
 
 ## Reglas

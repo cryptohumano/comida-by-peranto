@@ -2569,18 +2569,23 @@ app.post("/api/webhooks/pey", async (c) => {
     }
   });
 
-  try {
-    const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
-    const amount = Number(event.amount ?? 0);
-    await notify(
-      notifyMessage(
-        "Pago CoDi recibido",
-        `Tipo: ${type}\nMonto: $${amount.toFixed(2)} MXN\nTransacción: ${transactionId || "—"}`,
-      ),
-      settings?.notifyChannel ?? env.notifyChannel,
-    );
-  } catch {
-    // El aviso es secundario: Pey ya recibió el acuse y el pago quedó registrado.
+  const isPayment =
+    type === "codi.qr.payment_received" ||
+    (type === "payment_link.status_updated" && event.status === "PAID");
+  if (isPayment) {
+    try {
+      const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
+      const amount = Number(event.amount ?? 0);
+      await notify(
+        notifyMessage(
+          "Pago CoDi recibido",
+          `Tipo: ${type}\nMonto: $${amount.toFixed(2)} MXN\nTransacción: ${transactionId || "—"}`,
+        ),
+        settings?.notifyChannel ?? env.notifyChannel,
+      );
+    } catch {
+      // El aviso es secundario: Pey ya recibió el acuse y el pago quedó registrado.
+    }
   }
   return c.json({ ok: true });
 });

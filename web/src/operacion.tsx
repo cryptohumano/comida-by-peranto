@@ -15,7 +15,7 @@ import { money, pieces, qty, stockLabel, unitChoice, unitsToMilli } from "./form
 import { allowed, useSession } from "./session";
 import { useToast } from "./toast";
 import { useShop } from "./shop";
-import { Badge, Banner, Pad, mexicoTime } from "./ui";
+import { Badge, Banner, EmptyState, Loading, Pad, mexicoTime } from "./ui";
 
 type Item = {
   id: string;
@@ -149,6 +149,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   const [wastes, setWastes] = useState<WasteRow[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const [productId, setProductId] = useState("");
   const [pieceCount, setPieceCount] = useState(1);
@@ -181,6 +182,8 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   );
 
   async function load() {
+    setLoading(true);
+    try {
     const data = await api<{ items: Item[] }>("/api/items");
     setItems(data.items);
     const productList = data.items.filter((row) => row.kind === "PRODUCTO" && row.active);
@@ -194,6 +197,9 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
       tasks.push(api<{ records: WasteRow[] }>("/api/waste").then((r) => setWastes(r.records)));
     }
     await Promise.all(tasks);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -433,6 +439,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
         </div>
       )}
       <Banner error={error} />
+      {loading ? <Loading label="Cargando operación…" /> : null}
 
       <div
         className={`mt-2 min-h-0 flex-1 overflow-y-auto ${
@@ -446,7 +453,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             {selectedProduct ? (
               <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-4 shadow-sm">
                 <div className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-full bg-pine/10 blur-2xl" />
-                <p className="text-[11px] font-semibold tracking-wider text-ink/50 uppercase">Consola del horno</p>
+                <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Consola del horno</p>
                 <h2 className="type-h2 text-pine">{selectedProduct.name}</h2>
                 <p className="mt-1 text-sm text-ink/70">
                   En almacén: <strong>{stockLabel(selectedProduct.stockMilli, selectedProduct.unit)}</strong>
@@ -480,7 +487,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             ) : null}
 
             {products.length === 0 ? (
-              <p className="text-sm text-ink/70">No hay productos activos. Crea uno en catálogo con receta.</p>
+              <EmptyState>No hay productos activos. Crea uno en catálogo con receta.</EmptyState>
             ) : (
               <ProductPicker products={products} productId={productId} onSelect={setProductId} />
             )}
@@ -524,7 +531,8 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                     <button
                       key={n}
                       type="button"
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      aria-pressed={pieceCount === n}
+                      className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold ${
                         pieceCount === n ? "bg-pine text-white" : "bg-paper text-ink/60"
                       }`}
                       onClick={() => setPieceCount(n)}
@@ -550,7 +558,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             <section>
               <h3 className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Últimos lotes</h3>
               {batches.length === 0 ? (
-                <p className="mt-1 text-sm text-ink/60">Todavía no hay producción registrada.</p>
+                <EmptyState>Todavía no hay producción registrada.</EmptyState>
               ) : (
                 <ul className="mt-2 space-y-2">
                   {batches.slice(0, 8).map((batch) => (
@@ -589,7 +597,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             {wasteItem ? (
               <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-4 shadow-sm">
                 <div className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-full bg-brick/10 blur-2xl" />
-                <p className="text-[11px] font-semibold tracking-wider text-ink/50 uppercase">Registro de merma</p>
+                <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Registro de merma</p>
                 <h2 className="type-h2 text-brick">{wasteItem.name}</h2>
                 <p className="mt-1 text-sm text-ink/70">
                   En almacén: <strong>{stockLabel(wasteItem.stockMilli, wasteItem.unit)}</strong>
@@ -599,13 +607,14 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
 
             <input
               className="w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+              aria-label="Buscar artículo o SKU"
               placeholder="Buscar artículo o SKU…"
               value={wasteSearch}
               onChange={(e) => setWasteSearch(e.target.value)}
             />
 
             {wastePickerItems.length === 0 ? (
-              <p className="text-sm text-ink/60">Ningún artículo coincide.</p>
+              <EmptyState>Ningún artículo coincide.</EmptyState>
             ) : (
               <ItemGrid
                 items={wastePickerItems}
@@ -646,7 +655,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             <section>
               <h3 className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Últimas mermas</h3>
               {wastes.length === 0 ? (
-                <p className="mt-1 text-sm text-ink/60">Sin mermas recientes.</p>
+                <EmptyState>Sin mermas recientes.</EmptyState>
               ) : (
                 <ul className="mt-2 space-y-2">
                   {wastes.slice(0, 8).map((row) => {
@@ -691,7 +700,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
           <div ref={feedRef} className="space-y-3">
             <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-4 shadow-sm">
               <div className="pointer-events-none absolute -bottom-6 -left-6 h-24 w-24 rounded-full bg-moss/10 blur-2xl" />
-              <p className="text-[11px] font-semibold tracking-wider text-ink/50 uppercase">Existencias</p>
+              <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Existencias</p>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-paper/80 px-2 py-2">
                   <p className="text-[10px] text-ink/50 uppercase">Artículos</p>
@@ -711,6 +720,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               <div className="mt-3 space-y-2 border-t border-line/60 pt-3">
                 <input
                   className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+                  aria-label="Buscar por nombre o SKU"
                   placeholder="Buscar por nombre o SKU…"
                   value={stockSearch}
                   onChange={(e) => setStockSearch(e.target.value)}
@@ -780,7 +790,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               ))}
             </ul>
             {stockRows.length === 0 ? (
-              <p className="text-sm text-ink/60">Nada que mostrar con este filtro.</p>
+              <EmptyState>Nada que mostrar con este filtro.</EmptyState>
             ) : null}
           </div>
         ) : null}
@@ -958,7 +968,7 @@ function WasteQtySection({
       <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
-          className="rounded-full border border-brick/35 bg-brick/5 px-3 py-1 text-xs font-semibold text-brick disabled:opacity-40"
+          className="min-h-8 rounded-full border border-brick/35 bg-brick/5 px-3 py-1 text-xs font-semibold text-brick disabled:opacity-40"
           disabled={item.stockMilli <= 0}
           onClick={setAll}
         >
@@ -970,7 +980,8 @@ function WasteQtySection({
               <button
                 key={n}
                 type="button"
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                aria-pressed={Number(value) === n}
+                className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold ${
                   Number(value) === n ? "bg-brick text-white" : "bg-paper text-ink/60"
                 }`}
                 onClick={() => onChange(String(n))}
@@ -981,7 +992,8 @@ function WasteQtySection({
             {showMaxChip ? (
               <button
                 type="button"
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                aria-pressed={Number(value) === pieceMax}
+                className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold ${
                   Number(value) === pieceMax ? "bg-brick text-white" : "bg-paper text-ink/60"
                 }`}
                 onClick={() => onChange(String(pieceMax))}
@@ -995,7 +1007,8 @@ function WasteQtySection({
             <button
               key={amount}
               type="button"
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+              aria-pressed={value === amount}
+              className={`min-h-8 rounded-full px-3 py-1 text-xs font-semibold ${
                 value === amount ? "bg-brick text-white" : "bg-paper text-ink/60"
               }`}
               onClick={() => onChange(amount)}

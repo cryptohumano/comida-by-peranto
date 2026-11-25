@@ -8,7 +8,7 @@ import { money, pesosToCents, qty } from "./format";
 import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
 import { useToast } from "./toast";
-import { Banner, Modal, mexicoTime } from "./ui";
+import { Banner, EmptyState, Modal, mexicoTime } from "./ui";
 
 type Ticket = {
   id: string;
@@ -341,21 +341,13 @@ export function PosPage() {
         }
         action={
           <div className="flex gap-1">
-            <button
-              type="button"
-              className="rounded-xl border border-line bg-card px-2 py-1 text-xs"
-              onClick={() => setShiftOpen(true)}
-            >
+            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setShiftOpen(true)}>
               Turno
-            </button>
+            </Button>
             {shiftId && allowed(actor, "pos.void") ? (
-              <button
-                type="button"
-                className="rounded-xl border border-line bg-card px-2 py-1 text-xs"
-                onClick={() => setVoidsOpen(true)}
-              >
+              <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setVoidsOpen(true)}>
                 Anular{voidableSales.length ? ` (${voidableSales.length})` : ""}
-              </button>
+              </Button>
             ) : null}
           </div>
         }
@@ -375,9 +367,9 @@ export function PosPage() {
                 onConfirm={() => void undoSale(lastSaleId)}
               />
             ) : null}
-            <button type="button" className="text-xs underline" onClick={dismissTicket}>
+            <Button variant="secondary" className="px-2 py-1 text-xs" onClick={dismissTicket}>
               Cerrar
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -394,7 +386,7 @@ export function PosPage() {
               <ProductPhoto id={item.id} hasImage={item.hasImage} rev={item.imageRev} alt="" className="h-28 w-full object-cover" />
               <span className="block p-3">
                 <span className="block font-medium">{item.name}</span>
-                <span className="mt-1 block text-copper">
+                <span className="numeric mt-1 block text-[#f6d59a]">
                   {sellPriceCents(item) < item.priceCents ? (
                     <>
                       {money(sellPriceCents(item))}{" "}
@@ -409,6 +401,7 @@ export function PosPage() {
             </button>
           ))}
         </div>
+        {items.length === 0 ? <EmptyState>No hay productos activos para cobrar.</EmptyState> : null}
       </div>
 
       <div className="fixed inset-x-0 bottom-14 z-20 border-t border-line bg-card/95 px-3 py-2 backdrop-blur md:bottom-0">
@@ -535,17 +528,17 @@ export function PosPage() {
             <div className="mt-2 flex flex-wrap gap-1">
               <button
                 type="button"
-                className="rounded-full bg-pine px-3 py-1 text-sm text-white"
+                className="min-h-9 rounded-full bg-pine px-4 py-1 text-sm text-white"
                 onClick={() => openMemberFlow("present")}
               >
                 Presentar
               </button>
-              <button type="button" className="rounded-full border border-pine px-3 py-1 text-sm" onClick={() => openMemberFlow("enroll")}>
+              <button type="button" className="min-h-9 rounded-full border border-pine px-4 py-1 text-sm" onClick={() => openMemberFlow("enroll")}>
                 Membresía
               </button>
               <button
                 type="button"
-                className="rounded-full border border-line px-3 py-1 text-sm"
+                className="min-h-9 rounded-full border border-line px-4 py-1 text-sm"
                 onClick={() => {
                   setError("");
                   signDid("customer", "paseo")
@@ -576,7 +569,7 @@ export function PosPage() {
           )}
           <Banner error={error} />
           {lines.length === 0 ? (
-            <p className="mt-3 text-sm text-ink/60">Agrega productos en la rejilla.</p>
+            <EmptyState>Agrega productos en la rejilla.</EmptyState>
           ) : (
             <ul className="mt-3 space-y-2">
               {lines.map((line) => (
@@ -584,7 +577,8 @@ export function PosPage() {
                   <span className="min-w-0 flex-1 truncate">{line.item.name}</span>
                   <button
                     type="button"
-                    className="h-8 w-8 rounded-full border border-line"
+                    aria-label={`Quitar una ${line.item.name}`}
+                    className="h-9 w-9 rounded-full border border-line"
                     onClick={() => setCart((c) => ({ ...c, [line.item.id]: Math.max(0, line.piecesCount - 1) }))}
                   >
                     −
@@ -592,17 +586,18 @@ export function PosPage() {
                   <span>{line.piecesCount}</span>
                   <button
                     type="button"
-                    className="h-8 w-8 rounded-full border border-line"
+                    aria-label={`Agregar una ${line.item.name}`}
+                    className="h-9 w-9 rounded-full border border-line"
                     onClick={() => setCart((c) => ({ ...c, [line.item.id]: line.piecesCount + 1 }))}
                   >
                     +
                   </button>
-                  <span className="text-copper">{money(line.lineCents)}</span>
+                  <span className="numeric text-copper">{money(line.lineCents)}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-3 text-right font-display text-2xl text-copper">{money(total)}</p>
+          <p className="numeric mt-3 text-right font-display text-2xl text-copper">{money(total)}</p>
           {shiftId ? (
             <label className="mt-2 flex items-start gap-2 text-sm">
               <input type="checkbox" checked={withoutGps} onChange={(e) => chooseGps(e.target.checked)} />

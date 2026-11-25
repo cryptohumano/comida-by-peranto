@@ -11,7 +11,8 @@ const ITEMS = [
 ] as const;
 
 export function StaffBottomNav({ actor }: { actor: Actor }) {
-  const links = ITEMS.filter((item) => allowed(actor, item.permission));
+  const links: { to: string; label: string }[] = ITEMS.filter((item) => allowed(actor, item.permission));
+  if (allowed(actor, "reports.profit")) links.push({ to: "/ganancias", label: "Ganancias" });
   if (links.length < 2) return null;
 
   return (

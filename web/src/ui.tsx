@@ -100,7 +100,7 @@ export function Modal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="font-display text-2xl text-pine italic">{title}</h2>
+          <h2 id={titleId} className="type-h2 text-pine">{title}</h2>
           <button type="button" className="min-w-11 rounded-xl px-2 py-1 text-sm text-ink/60 hover:bg-paper" onClick={onClose} autoFocus>
             Cerrar
           </button>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 /** Campo de contraseña con botón para mostrar/ocultar y etiqueta accesible. */
 export function PasswordInput({
@@ -44,32 +44,61 @@ export function PasswordInput({
   );
 }
 
+/** Botón único para toda la app: misma altura, radio y estados. */
+export function Button({
+  variant = "primary",
+  type = "button",
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "danger";
+}) {
+  const tones = {
+    primary: "bg-pine text-[#f6f1e6] hover:bg-pine/90",
+    secondary: "border border-pine bg-card text-pine hover:bg-paper",
+    danger: "bg-brick text-white hover:bg-brick/90",
+  } as const;
+  return (
+    <button
+      type={type}
+      className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${tones[variant]} ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Tarjeta de métrica (tablero, finanzas). */
 export function StatCard({ title, value, note }: { title: string; value: string; note?: string }) {
   return (
     <article className="rounded-2xl border border-line bg-card p-4">
       <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">{title}</p>
-      <p className="mt-1 font-display text-2xl text-pine">{value}</p>
+      <p className="numeric mt-1 font-display text-2xl text-pine">{value}</p>
       {note ? <p className="mt-1 text-xs text-ink/60">{note}</p> : null}
     </article>
   );
 }
 
-/** Encabezado compacto: título utilitario, sin text-4xl en móvil. */
+/** Encabezado compacto: jerarquía clara sin abusar de la itálica. */
 export function PageHeader({
   title,
   subtitle,
   action,
+  eyebrow,
 }: {
   title: string;
   subtitle?: ReactNode;
   action?: ReactNode;
+  eyebrow?: string;
 }) {
   return (
     <header className="flex items-start justify-between gap-2">
       <div className="min-w-0">
-        <h1 className="font-display text-2xl text-pine italic">{title}</h1>
-        {subtitle ? <p className="mt-0.5 text-sm text-ink/70">{subtitle}</p> : null}
+        {eyebrow ? <p className="text-xs font-semibold tracking-wide text-copper uppercase">{eyebrow}</p> : null}
+        <h1 className="type-h1 text-pine">{title}</h1>
+        {subtitle ? <p className="mt-1 text-sm text-ink/70">{subtitle}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </header>
@@ -211,7 +240,7 @@ export function Sheet({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="font-display text-xl text-pine italic">{title}</h2>
+          <h2 id={titleId} className="type-h2 text-pine">{title}</h2>
           <button
             type="button"
             className="min-w-11 rounded-xl px-2 py-1 text-sm text-ink/60 hover:bg-paper"

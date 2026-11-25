@@ -1,4 +1,5 @@
 export {
+  Button,
   PasswordInput,
   PageHeader,
   StatCard,

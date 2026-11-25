@@ -7,7 +7,7 @@ import { FinanzasPage } from "./finanzas";
 import { GananciasPage } from "./ganancias";
 import { CigoLogin, GuestShell, MenuPage, PublicMenu } from "./guest";
 import { ContabilidadPage } from "./libros";
-import { PasswordInput, StaffBottomNav } from "./components";
+import { Button, PasswordInput, StaffBottomNav } from "./components";
 import { InventarioPage } from "./inventario";
 import { OperacionPage } from "./operacion";
 import { PosPage } from "./pos";
@@ -81,7 +81,7 @@ function PosGate({ children }: { children: ReactNode }) {
   if (actor.role === "CAJERO" && !actor.did) {
     return (
       <div className="space-y-3 rounded-2xl border border-line bg-card p-5">
-        <h1 className="font-display text-2xl text-pine italic">Caja</h1>
+        <h1 className="type-h1 text-pine">Caja</h1>
         <p className="text-sm text-ink/80">
           El puesto de caja exige un <strong>did:peranto</strong> vinculado a tu cuenta. Administración debe abrir tu ficha y usar «Firmar y vincular», o tú mismo si tienes acceso allí.
         </p>
@@ -147,7 +147,7 @@ function Shell() {
         >
           {navOpen ? "Cerrar" : "Menú"}
         </button>
-        <p className="font-display text-lg text-pine italic">{section}</p>
+        <p className="type-h2 text-pine">{section}</p>
         <p className="ml-auto truncate text-sm text-ink/60">{actor.displayName}</p>
       </header>
       {shop.maintenance ? (
@@ -302,7 +302,7 @@ function LoginPage() {
       <section>
         <p className="text-sm tracking-[0.18em] text-copper uppercase">Puesto de papas</p>
         <h1 className="mt-3">
-          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-6xl italic leading-[0.9] text-pine" markClass="h-16 w-16 rounded-2xl object-cover" />
+          <ShopLockup name={shop.name} mark={shop.mark} titleClass="type-display italic text-pine" markClass="h-16 w-16 rounded-2xl object-cover" />
         </h1>
         <p className="mt-5 max-w-md text-lg text-ink/80">
           Clientes: DID o Member. Personal del puesto: mismo DID vinculado en Admin; el correo solo si lo dejaron como respaldo.
@@ -312,7 +312,7 @@ function LoginPage() {
       <div className="space-y-4">
       <CigoLogin onEnter={(next) => void enter(next)} />
       <form onSubmit={onPassword} className="rounded-3xl border border-line bg-card p-6 shadow-sm">
-        <h2 className="font-display text-2xl">Entrar</h2>
+        <h2 className="type-h2">Entrar</h2>
         <label className="mt-4 block text-sm">
           Correo
           <input aria-label="Correo" autoComplete="username" className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -322,9 +322,9 @@ function LoginPage() {
         </div>
         {error ? <p role="alert" className="mt-3 text-sm text-brick">{error}</p> : null}
         {auraHint ? <p className="mt-3 text-sm text-pine">{auraHint}</p> : null}
-        <button className="mt-4 w-full rounded-xl bg-moss px-4 py-2 font-medium text-white" disabled={busy}>
+        <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy}>
           Entrar con contraseña
-        </button>
+        </Button>
         <div className="my-4 h-px bg-line" />
         <label className="block text-sm">
           Red del DID
@@ -410,7 +410,7 @@ function ChangePasswordPage() {
     <div className="mx-auto max-w-md px-4 py-10">
       <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-line bg-card p-6">
         <div>
-          <h1 className="font-display text-2xl text-pine italic">Cambia tu contraseña</h1>
+          <h1 className="type-h1 text-pine">Cambia tu contraseña</h1>
           <p className="mt-1 text-sm text-ink/70">
             Por seguridad, define una contraseña nueva antes de seguir operando.
           </p>
@@ -436,13 +436,9 @@ function ChangePasswordPage() {
           hint={confirm && next === confirm ? "Coinciden ✓" : "Deben coincidir"}
         />
         {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
-        <button
-          type="submit"
-          className="w-full rounded-xl bg-pine px-4 py-2 text-white disabled:opacity-50"
-          disabled={busy}
-        >
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
           {busy ? "Guardando…" : "Guardar contraseña"}
-        </button>
+        </Button>
       </form>
     </div>
   );

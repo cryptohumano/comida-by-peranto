@@ -447,7 +447,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-4 shadow-sm">
                 <div className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-full bg-pine/10 blur-2xl" />
                 <p className="text-[11px] font-semibold tracking-wider text-ink/50 uppercase">Consola del horno</p>
-                <h2 className="font-display text-xl text-pine italic">{selectedProduct.name}</h2>
+                <h2 className="type-h2 text-pine">{selectedProduct.name}</h2>
                 <p className="mt-1 text-sm text-ink/70">
                   En almacén: <strong>{stockLabel(selectedProduct.stockMilli, selectedProduct.unit)}</strong>
                   {batchesTodayProduct.length > 0 ? (
@@ -590,7 +590,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               <section className="relative overflow-hidden rounded-2xl border border-line bg-card p-4 shadow-sm">
                 <div className="pointer-events-none absolute -top-8 -right-8 h-28 w-28 rounded-full bg-brick/10 blur-2xl" />
                 <p className="text-[11px] font-semibold tracking-wider text-ink/50 uppercase">Registro de merma</p>
-                <h2 className="font-display text-xl text-brick italic">{wasteItem.name}</h2>
+                <h2 className="type-h2 text-brick">{wasteItem.name}</h2>
                 <p className="mt-1 text-sm text-ink/70">
                   En almacén: <strong>{stockLabel(wasteItem.stockMilli, wasteItem.unit)}</strong>
                 </p>

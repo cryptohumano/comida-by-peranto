@@ -298,7 +298,7 @@ export function FinanzasPage() {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider text-copper uppercase">{shop.name}</p>
-            <h1 className="truncate font-display text-xl text-pine italic">Finanzas</h1>
+            <h1 className="type-h2 truncate text-pine">Finanzas</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <div className="flex items-center gap-1.5 rounded-full bg-[#e7f0e8] px-2.5 py-1">

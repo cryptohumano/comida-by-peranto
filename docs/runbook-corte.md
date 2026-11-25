@@ -35,6 +35,12 @@ sh scripts/backup-prod.sh
 
 - Congelar cambios de código y subirlos a `main`.
 - Pasar `npm run typecheck`, `npm test` y `npm run build:web`.
+- Reconstruir la imagen de producción con el commit congelado:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml build app
+```
+
 - Completar credenciales de Telegram/Resend y probar el aviso desde Administración.
 - Montar la USB y definir la copia externa.
 - Confirmar accesos a Cloudflare, Railway, túnel y respaldos.

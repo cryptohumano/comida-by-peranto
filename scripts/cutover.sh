@@ -445,6 +445,15 @@ finish_checks() {
   echo
   echo "== Verificación de cierre =="
   local pub pub_ready use
+  case "${COOKIE_SECURE:-}" in
+    true|1|yes) ok "COOKIE_SECURE activo" ;;
+    *) fail "COOKIE_SECURE debe ser true antes de --finish" ;;
+  esac
+  if [ "${INSTANCE_ID:-}" = "instancia-local" ]; then
+    ok "INSTANCE_ID=instancia-local"
+  else
+    fail "INSTANCE_ID no identifica a la instancia local"
+  fi
   pub="$(public_health)"
   if [ -z "$pub" ]; then
     fail "El dominio público no responde"
@@ -473,10 +482,10 @@ finish_checks() {
   fi
   local body
   body="$(local_ready)"
-  if [ -n "$body" ] && json_flag "$body" maintenance true; then
+  if [ -n "$body" ] && json_flag "$body" maintenance true && json_text "$body" instance "instancia-local"; then
     ok "La API local sigue en mantenimiento"
   else
-    fail "La API local no está en mantenimiento"
+    fail "La API local no está en mantenimiento o no es la instancia local"
   fi
   local balance
   balance="$(psql_q "SELECT COALESCE(SUM(debit) - SUM(credit), 0) FROM \"JournalLine\";" 2>/dev/null || echo "error")"

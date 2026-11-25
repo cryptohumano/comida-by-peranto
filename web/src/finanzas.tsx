@@ -6,6 +6,7 @@ import { allowed, useSession } from "./session";
 import { useToast } from "./toast";
 import { useShop } from "./shop";
 import { ConfirmAction } from "./components";
+import { Icon } from "./components/icon";
 import { Badge, Banner } from "./ui";
 
 type Purse = "CAJA" | "BANCO";
@@ -33,14 +34,14 @@ const ACTIONS: Record<
     short: "Meter lana",
     hint: "Aportación del negocio. Entra a la cuenta que elijas.",
     needsNote: false,
-    dockIcon: "arrow_downward_alt",
+    dockIcon: "arrow_downward",
   },
   withdraw: {
     label: "Sacar dinero",
     short: "Sacar dinero",
     hint: "Sale de la cuenta. Solo si el saldo alcanza.",
     needsNote: false,
-    dockIcon: "arrow_upward_alt",
+    dockIcon: "arrow_upward",
   },
   expense: {
     label: "Anotar un gasto",
@@ -122,14 +123,6 @@ function netFlow(movements: Movement[], start: number, end: number) {
   }, 0);
 }
 
-function MIcon({ name, className = "" }: { name: string; className?: string }) {
-  return (
-    <span className={`material-symbols-outlined leading-none select-none ${className}`} aria-hidden>
-      {name}
-    </span>
-  );
-}
-
 function movementIcon(row: Movement) {
   if (row.sourceType === "SALE") return "point_of_sale";
   if (row.sourceType === "PURCHASE" || row.sourceType === "PAYMENT") return "shopping_cart";
@@ -158,17 +151,6 @@ export function FinanzasPage() {
   const [hideBalance, setHideBalance] = useState(false);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const action = ACTIONS[kind];
-
-  useEffect(() => {
-    const id = "material-symbols-fin";
-    if (document.getElementById(id)) return;
-    const link = document.createElement("link");
-    link.id = id;
-    link.rel = "stylesheet";
-    link.href =
-      "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap";
-    document.head.appendChild(link);
-  }, []);
 
   async function load() {
     setData(await api<Snapshot>("/api/finance"));
@@ -345,14 +327,14 @@ export function FinanzasPage() {
               toast.ok(hideBalance ? "Saldos visibles" : "Saldos ocultos");
             }}
           >
-            <MIcon name={hideBalance ? "visibility_off" : "visibility"} className="text-base" />
+            <Icon name={hideBalance ? "visibility_off" : "visibility"} className="text-base" />
             <span className="font-mono text-[11px] font-medium">MXN</span>
           </button>
         </div>
 
         <div className="relative py-3 text-center">
           <div className="mb-1 flex items-center justify-center gap-1.5 text-ink/55">
-            <MIcon name="account_balance_wallet" className="text-base text-pine" />
+            <Icon name="account_balance_wallet" className="text-base text-pine" />
             <span className="text-[11px] font-semibold tracking-wider uppercase">Balance operativo</span>
           </div>
           {hideBalance ? (
@@ -366,7 +348,7 @@ export function FinanzasPage() {
                 delta.diff >= 0 ? "bg-[#e7f2ea] text-moss" : "bg-[#f8e4df] text-brick"
               }`}
             >
-              <MIcon name={delta.diff >= 0 ? "trending_up" : "trending_down"} className="text-sm" />
+              <Icon name={delta.diff >= 0 ? "trending_up" : "trending_down"} className="text-sm" />
               {delta.pct === null ? (
                 <span>Flujo hoy {money(delta.todayNet)} · ayer sin movimientos</span>
               ) : (
@@ -423,7 +405,7 @@ export function FinanzasPage() {
                       : "bg-[#edf6ee] text-pine"
                 }`}
               >
-                <MIcon name={ACTIONS[key].dockIcon} className="text-2xl" />
+                <Icon name={ACTIONS[key].dockIcon} className="text-2xl" />
               </span>
               <span className="mt-1.5 text-[11px] font-medium leading-tight text-ink">{ACTIONS[key].short}</span>
             </button>
@@ -440,7 +422,7 @@ export function FinanzasPage() {
 
         <article className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#00362a] via-pine to-[#005035] p-5 text-[#f6f1e6] shadow-md">
           <div className="pointer-events-none absolute -right-6 -bottom-8 h-36 w-36 rounded-full bg-moss/20 blur-2xl" />
-          <MIcon
+          <Icon
             name="account_balance"
             className="pointer-events-none absolute top-3 right-3 text-7xl text-white/10"
           />
@@ -463,7 +445,7 @@ export function FinanzasPage() {
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffdcc3] text-[#663500]">
-                <MIcon name="payments" className="text-[22px]" />
+                <Icon name="payments" className="text-[22px]" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-ink">Caja en mostrador</h3>
@@ -474,7 +456,7 @@ export function FinanzasPage() {
           </div>
           {lowCaja ? (
             <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#ffdad6] px-2.5 py-2 text-[#93000a]">
-              <MIcon name="warning" className="shrink-0 text-lg text-brick" />
+              <Icon name="warning" className="shrink-0 text-lg text-brick" />
               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold">Fondo de cambio bajo</span>
               <span className="shrink-0 font-mono text-[11px]">Mín. {money(MIN_CAUTION_CENTS)}</span>
             </div>
@@ -599,7 +581,7 @@ export function FinanzasPage() {
               disabled={busy}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-pine py-2.5 text-sm font-semibold text-white shadow-sm transition active:scale-[0.98] disabled:opacity-50 sm:col-span-5"
             >
-              <MIcon name="check_circle" className="text-lg" />
+              <Icon name="check_circle" className="text-lg" />
               Confirmar y actualizar saldo
             </button>
           </form>
@@ -659,7 +641,7 @@ export function FinanzasPage() {
                       row.direction === "out" ? "bg-[#ffdad6] text-brick" : "bg-[#e7f2ea] text-moss"
                     }`}
                   >
-                    <MIcon name={movementIcon(row)} className="text-xl" />
+                    <Icon name={movementIcon(row)} className="text-xl" />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-ink">{row.description}</p>

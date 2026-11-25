@@ -25,9 +25,11 @@ export type SecretPatch = Partial<Record<SecretKey, string | null>>;
 type Envelope = { v: 1; iv: string; tag: string; data: string };
 
 // La clave maestra ya existe en el servidor; no se versiona ni se escribe en la base.
+// Debe ser igual dentro del contenedor y en el host (scripts de avisos), por eso se
+// deriva de PERANTO_SERVICE_KEY y no de DATABASE_URL, que cambia según el origen.
 function masterKey(): Buffer {
-  const material = `${process.env.PERANTO_SERVICE_KEY ?? ""}:${env.databaseUrl}`;
-  return createHash("sha256").update(material).digest();
+  const material = process.env.PERANTO_SERVICE_KEY?.trim() || env.databaseUrl;
+  return createHash("sha256").update(`notify-secrets:${material}`).digest();
 }
 
 export function encodeSecrets(secrets: Secrets): string {

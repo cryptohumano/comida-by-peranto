@@ -88,7 +88,7 @@ export function ContabilidadPage() {
   const cells = monthCells(day);
 
   const balanceNote = books?.balanced
-    ? `El día de hoy los libros cuadran en ${money(books.debit)}.`
+    ? `Libros cuadrados · cargo y abono acumulados por ${money(books.debit)}.`
     : "Los libros no cuadran.";
 
   return (

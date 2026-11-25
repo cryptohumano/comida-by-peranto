@@ -58,7 +58,7 @@ sh scripts/backup-prod.sh
 systemctl --user list-timers --no-pager | grep el-irlandes
 ```
 
-**Pendiente:** copiar el dump diario a la USB del homelab y, si se decide, una copia cifrada fuera del equipo. También faltan las credenciales de Telegram/Resend para los avisos de corte y de turno abierto. El panel **Administración → Configuración → Ajustes operativos** permite elegir el canal, ver si las credenciales están cargadas, probar el aviso y activar/desactivar mantenimiento; los tokens siguen en `.env.production` y no se guardan en la base.
+**Pendiente:** copiar el dump diario a la USB del homelab y, si se decide, una copia cifrada fuera del equipo. Las credenciales de Telegram/Resend para los avisos se cargan en **Administración → Configuración → Ajustes operativos**: campo de claves cifradas, estado, prueba de aviso y mantenimiento. Los valores de `.env.production` siguen funcionando y tienen prioridad.
 
 **Pendiente de limpieza:** borrar en Cloudflare el CNAME temporal `ensayo.example.com` creado para la prueba externa. Ya no apunta a la app (ingress removido), pero el registro DNS sigue existiendo.
 

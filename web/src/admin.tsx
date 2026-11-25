@@ -565,6 +565,7 @@ type SettingsResponse = {
     channel: string;
     telegram: boolean;
     resend: boolean;
+    stored: Record<"telegramBotToken" | "telegramChatId" | "resendApiKey" | "resendFrom" | "resendTo", boolean>;
   };
 };
 
@@ -580,6 +581,14 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState("");
+  const [credentials, setCredentials] = useState({
+    telegramBotToken: "",
+    telegramChatId: "",
+    resendApiKey: "",
+    resendFrom: "",
+    resendTo: "",
+  });
+  const [savingCredentials, setSavingCredentials] = useState(false);
   const [armedMaintenance, setArmedMaintenance] = useState(false);
 
   function apply(data: SettingsResponse) {
@@ -646,6 +655,58 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
     }
   }
 
+  async function saveCredentials() {
+    const payload: Record<string, string> = {};
+    for (const [key, value] of Object.entries(credentials)) {
+      if (value.trim()) payload[key] = value.trim();
+    }
+    if (!Object.keys(payload).length) {
+      toast.ok("Escribe al menos una credencial");
+      return;
+    }
+    setSavingCredentials(true);
+    try {
+      await api("/api/settings", { method: "PATCH", body: JSON.stringify(payload) });
+      setCredentials({ telegramBotToken: "", telegramChatId: "", resendApiKey: "", resendFrom: "", resendTo: "" });
+      toast.ok("Credenciales guardadas cifradas");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSavingCredentials(false);
+    }
+  }
+
+  async function clearCredentials() {
+    setSavingCredentials(true);
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          telegramBotToken: null,
+          telegramChatId: null,
+          resendApiKey: null,
+          resendFrom: null,
+          resendTo: null,
+        }),
+      });
+      toast.ok("Credenciales quitadas");
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSavingCredentials(false);
+    }
+  }
+
+  const credentialFields = [
+    { key: "telegramBotToken", label: "Token del bot de Telegram", placeholder: "123456:ABC…" },
+    { key: "telegramChatId", label: "Chat ID de Telegram", placeholder: "-1001234567890" },
+    { key: "resendApiKey", label: "API key de Resend", placeholder: "re_…" },
+    { key: "resendFrom", label: "Remitente de Resend", placeholder: "Comida by Peranto <avisos@tudominio.com>" },
+    { key: "resendTo", label: "Destinatarios de Resend", placeholder: "uno@tudominio.com,dos@tudominio.com" },
+  ] as const;
+
   const maintenance = Boolean(settings?.maintenanceMode);
 
   return (
@@ -654,8 +715,7 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
         <div>
           <h2 className="text-sm font-semibold text-pine">Ajustes operativos</h2>
           <p className="mt-1 text-sm text-ink/70">
-            Cierre del día, avisos y mantenimiento. Los tokens de Telegram y Resend viven en{" "}
-            <code className="rounded bg-paper px-1 py-0.5 text-xs">.env.production</code>; aquí solo se muestra si están cargados.
+            Cierre del día, avisos y mantenimiento. Las claves de Telegram y Resend se escriben aquí y se guardan cifradas en la base; las dejamos vacías para conservar las ya guardadas.
           </p>
         </div>
         <Badge tone={maintenance ? "bad" : "ok"}>{maintenance ? "En mantenimiento" : "Operando"}</Badge>
@@ -715,18 +775,52 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={status.telegram ? "ok" : "bad"}>Telegram</Badge>
               <span className="text-ink/70">
-                {status.telegram ? "credenciales cargadas" : "faltan TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID"}
+                {status.telegram ? "credenciales listas" : "sin token y chat id"}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={status.resend ? "ok" : "bad"}>Resend</Badge>
               <span className="text-ink/70">
-                {status.resend ? "credenciales cargadas" : "faltan RESEND_API_KEY, RESEND_FROM y RESEND_TO"}
+                {status.resend ? "credenciales listas" : "sin api key, remitente y destinatarios"}
               </span>
             </div>
             <p className="text-xs text-ink/55">
               Canal guardado: {status.channel}. Guarda el canal antes de probar el aviso. Instancia: {instance || "desconocida"}.
             </p>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-line p-3">
+            <div>
+              <p className="text-sm font-medium">Claves de los avisos</p>
+              <p className="mt-0.5 text-xs text-ink/55">
+                Se guardan cifradas; el panel nunca muestra el valor guardado. Si ya hay valor, deja el campo vacío para conservarlo.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {credentialFields.map((field) => (
+                <label key={field.key} className="block text-sm">
+                  <span className="font-medium">{field.label}</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                    placeholder={status.stored[field.key] ? "Guardada — escribe otra para reemplazar" : field.placeholder}
+                    value={credentials[field.key]}
+                    onChange={(event) =>
+                      setCredentials((prev) => ({ ...prev, [field.key]: event.target.value }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={() => void saveCredentials()} disabled={savingCredentials}>
+                {savingCredentials ? "Guardando…" : "Guardar claves"}
+              </Button>
+              <Button variant="danger" onClick={() => void clearCredentials()} disabled={savingCredentials}>
+                Quitar claves
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

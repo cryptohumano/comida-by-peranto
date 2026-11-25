@@ -555,6 +555,10 @@ confirm_cutover() {
   fi
   echo "$SAFETY_BACKUP"
 
+  # Las claves de avisos guardadas en Administración viven en ShopSettings.notifyTarget.
+  # El dump de Railway puede traer ese campo vacío; conservamos las locales si es así.
+  NOTIFY_TARGET_LOCAL="$(psql_q "SELECT \"notifyTarget\" FROM \"ShopSettings\" WHERE id = 'shop';" 2>/dev/null || echo "")"
+
   echo "== 2/6 Activar mantenimiento =="
   if ! set_maintenance true; then
     cutover_failed "No se pudo activar el mantenimiento en la base"
@@ -574,6 +578,19 @@ confirm_cutover() {
   echo "== 4/6 Reactivar mantenimiento en la base restaurada =="
   if ! set_maintenance true; then
     cutover_failed "No se pudo activar el mantenimiento después de restaurar"
+  fi
+  if [ -n "$NOTIFY_TARGET_LOCAL" ]; then
+    local notify_target_restored
+    notify_target_restored="$(psql_q "SELECT \"notifyTarget\" FROM \"ShopSettings\" WHERE id = 'shop';" 2>/dev/null || echo "")"
+    if [ -z "$notify_target_restored" ]; then
+      if psql_q "UPDATE \"ShopSettings\" SET \"notifyTarget\" = '$NOTIFY_TARGET_LOCAL' WHERE id = 'shop';" >/dev/null; then
+        ok "Credenciales de avisos preservadas del respaldo local"
+      else
+        warn "No se pudieron preservar las credenciales de avisos; vuelve a escribirlas en Administración"
+      fi
+    else
+      warn "El dump trae credenciales de avisos; se conservan las del dump"
+    fi
   fi
   if ! compose up -d app >/dev/null; then
     cutover_failed "No se pudo arrancar la app local"

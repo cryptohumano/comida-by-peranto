@@ -171,6 +171,13 @@ import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, 
 import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
 import { notify, notifyMessage } from "../domain/notifications.ts";
+import {
+  NOTIFICATION_SECRET_KEYS,
+  loadNotificationSecrets,
+  saveNotificationSecrets,
+  type NotificationSecretKey,
+  type NotificationSecretPatch,
+} from "../domain/notification-secrets.ts";
 import { isWasteReason, WASTE_REASONS } from "../domain/waste.ts";
 import { profitReport, type GroupBy } from "../domain/profit.ts";
 import type { AuthPurpose } from "../domain/peranto.ts";
@@ -2474,14 +2481,38 @@ app.put("/api/shop", async (c) => {
 app.get("/api/settings", async (c) => {
   await requireActor(c, "users.manage");
   const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
+  const secrets = await loadNotificationSecrets();
   const channel = settings?.notifyChannel ?? env.notifyChannel;
+  const stored = Object.fromEntries(
+    NOTIFICATION_SECRET_KEYS.map((key) => [key, Boolean(secrets[key])]),
+  ) as Record<NotificationSecretKey, boolean>;
+  const safeSettings = settings
+    ? {
+        id: settings.id,
+        closeTime: settings.closeTime,
+        timeZone: settings.timeZone,
+        notifyOpenShift: settings.notifyOpenShift,
+        notifyChannel: settings.notifyChannel,
+        maintenanceMode: settings.maintenanceMode,
+        lastOpenShiftNotice: settings.lastOpenShiftNotice,
+        lastBackupNotice: settings.lastBackupNotice,
+      }
+    : { id: "shop" };
   return c.json({
-    settings: settings ?? { id: "shop" },
+    settings: safeSettings,
     instance: env.instance,
     notifications: {
       channel,
-      telegram: Boolean(env.telegramBotToken && env.telegramChatId),
-      resend: Boolean(env.resendApiKey && env.resendFrom && env.resendTo),
+      telegram: Boolean(
+        (env.telegramBotToken || secrets.telegramBotToken) &&
+          (env.telegramChatId || secrets.telegramChatId),
+      ),
+      resend: Boolean(
+        (env.resendApiKey || secrets.resendApiKey) &&
+          (env.resendFrom || secrets.resendFrom) &&
+          (env.resendTo || secrets.resendTo),
+      ),
+      stored,
     },
   });
 });
@@ -2502,8 +2533,17 @@ app.patch("/api/settings", async (c) => {
     if (!["none", "telegram", "resend", "both"].includes(value)) throw new AppError("Canal inválido");
     patch.notifyChannel = value;
   }
-  if (body.notifyTarget !== undefined) patch.notifyTarget = String(body.notifyTarget ?? "").slice(0, 200);
   if (body.maintenanceMode !== undefined) patch.maintenanceMode = Boolean(body.maintenanceMode);
+  const secretPatch: NotificationSecretPatch = {};
+  for (const key of NOTIFICATION_SECRET_KEYS) {
+    if (body[key] === undefined) continue;
+    const value = body[key];
+    if (value !== null && typeof value !== "string") throw new AppError("Credencial inválida");
+    secretPatch[key] = value;
+  }
+  const secretAudit = Object.fromEntries(
+    Object.entries(secretPatch).map(([key, value]) => [key, value ? "set" : "cleared"]),
+  );
   const settings = await db.transaction(async (tx) => {
     let row = await tx.orm.public.ShopSettings.where({ id: "shop" }).first();
     if (!row) row = await tx.orm.public.ShopSettings.create({ id: "shop" });
@@ -2513,10 +2553,11 @@ app.patch("/api/settings", async (c) => {
       action: "settings.update",
       entity: "ShopSettings",
       entityId: "shop",
-      detail: patch,
+      detail: { ...patch, ...secretAudit },
     });
     return updated ?? row;
   });
+  if (Object.keys(secretPatch).length) await saveNotificationSecrets(secretPatch);
   if (typeof patch.maintenanceMode === "boolean") maintenanceMode = patch.maintenanceMode;
   return c.json({ settings });
 });

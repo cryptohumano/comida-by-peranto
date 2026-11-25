@@ -62,46 +62,36 @@ sh scripts/notify-prod.sh t-24h "Corte a producción local mañana a las 22:00. 
 sh scripts/notify-prod.sh t-1h  "Corte a producción local en una hora. No registren operaciones nuevas."
 ```
 
-El canal se lee de `ShopSettings` y se cambia en **Administración → Configuración → Ajustes operativos**. Las credenciales se leen de `.env.production` y el panel muestra si están cargadas, sin guardarlas en la base.
+Todo se configura en **Administración → Configuración → Ajustes operativos**, sin editar archivos ni reiniciar. Las claves se guardan cifradas en `ShopSettings.notifyTarget`; el panel nunca muestra el valor ya guardado. Los valores de `.env.production`, si existen, tienen prioridad y siguen siendo válidos.
 
-### Cómo obtener y cargar las credenciales
+### Cómo obtener las credenciales
 
 **Telegram**
 
 1. En Telegram abre `@BotFather`, envía `/newbot` y sigue las instrucciones. Copia el token (`123456:ABC…`).
-2. Crea un grupo (o canal) de operación y agrega al bot como administrador (en un canal, publique como administrador).
-3. Envía un mensaje cualquiera al bot/grupo y consulta el chat id:
+2. Crea un grupo (o canal) de operación y agrega al bot como administrador.
+3. Envía un mensaje al bot/grupo y consulta el chat id:
 
 ```bash
 curl -fsS https://api.telegram.org/bot<TU_TOKEN>/getUpdates | grep -o '"chat":{"id":[-0-9]*'
 ```
 
-4. En `.env.production` completa:
-
-```env
-TELEGRAM_BOT_TOKEN=123456:ABC…
-TELEGRAM_CHAT_ID=-1001234567890
-```
-
 **Resend (correo)**
 
-1. Crea una cuenta en `resend.com` y verifica tu dominio. Para una prueba rápida puedes usar `onboarding@resend.dev` como remitente.
-2. En **API Keys** crea una clave con permiso de envío y cópiala (`re_…`).
-3. En `.env.production` completa:
+1. Crea cuenta en `resend.com` y verifica tu dominio. Para probar rápido puedes usar `onboarding@resend.dev` como remitente.
+2. En **API Keys** crea una clave con permiso de envío (`re_…`).
 
-```env
-RESEND_API_KEY=re_…
-RESEND_FROM=Comida by Peranto <avisos@tudominio.com>
-RESEND_TO=destino1@tudominio.com,destino2@tudominio.com
-```
+### Cómo cargarlas en el panel
 
-4. Recarga la app para que tome las variables:
+1. Abre **Administración → Configuración → Ajustes operativos**.
+2. Elige el canal (`Telegram`, `Correo` o `Ambos`) y guarda los ajustes.
+3. Escribe las claves en los campos **Claves de los avisos** y pulsa **Guardar claves**:
+   - `Token del bot de Telegram` y `Chat ID de Telegram`;
+   - `API key de Resend`, `Remitente de Resend` y `Destinatarios de Resend` (separados por coma).
+4. Los campos se muestran vacíos porque el valor guardado no se revela; déjalos vacíos para conservarlo o escribe otro para reemplazarlo. **Quitar claves** borra las guardadas.
+5. Pulsa **Probar aviso**: las insignias deben pasar a “credenciales listas” y el resultado debe ser `enviado`.
 
-```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml up -d --force-recreate app
-```
-
-5. En **Administración → Configuración**, elige el canal, guarda y pulsa **Probar aviso**. El panel debe mostrar ambas credenciales como cargadas y el resultado `enviado`.
+No hace falta reiniciar: los avisos leen las claves cifradas de la base en cada envío. El corte preserva esas claves si el dump de Railway trae el campo vacío.
 
 ## Ensayo con el dump más reciente (opcional)
 
@@ -259,4 +249,4 @@ Después se quitó el ingress temporal. **Pendiente de borrar en Cloudflare**: e
 
 ## Avisos
 
-Los avisos de inicio, listo, éxito y fallo se envían por Telegram y Resend. Requieren las credenciales en `.env.production` y el canal configurado en `ShopSettings`.
+Los avisos de inicio, listo, éxito y fallo se envían por Telegram y Resend. Las credenciales se cargan en Administración y el canal se guarda en `ShopSettings`. También puedes dejarlas en `.env.production`; esos valores tienen prioridad.

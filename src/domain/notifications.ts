@@ -1,18 +1,23 @@
 import { env } from "../config/env.ts";
+import { loadNotificationSecrets } from "./notification-secrets.ts";
 
 export type NotifyResult = {
   telegram: "ok" | "skipped" | "error";
   resend: "ok" | "skipped" | "error";
 };
 
-async function sendTelegram(message: string): Promise<"ok" | "skipped" | "error"> {
-  if (!env.telegramBotToken || !env.telegramChatId) return "skipped";
+async function sendTelegram(
+  message: string,
+  botToken: string,
+  chatId: string,
+): Promise<"ok" | "skipped" | "error"> {
+  if (!botToken || !chatId) return "skipped";
   try {
-    const response = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/sendMessage`, {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        chat_id: env.telegramChatId,
+        chat_id: chatId,
         text: message,
         parse_mode: "HTML",
       }),
@@ -28,18 +33,23 @@ async function sendTelegram(message: string): Promise<"ok" | "skipped" | "error"
   }
 }
 
-async function sendResend(message: string): Promise<"ok" | "skipped" | "error"> {
-  if (!env.resendApiKey || !env.resendFrom || !env.resendTo) return "skipped";
+async function sendResend(
+  message: string,
+  apiKey: string,
+  from: string,
+  to: string,
+): Promise<"ok" | "skipped" | "error"> {
+  if (!apiKey || !from || !to) return "skipped";
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        authorization: `Bearer ${env.resendApiKey}`,
+        authorization: `Bearer ${apiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        from: env.resendFrom,
-        to: env.resendTo.split(",").map((item) => item.trim()).filter(Boolean),
+        from,
+        to: to.split(",").map((item) => item.trim()).filter(Boolean),
         subject: "Comida by Peranto — aviso",
         text: message,
       }),
@@ -61,9 +71,15 @@ export async function notify(message: string, channel = env.notifyChannel): Prom
   const wantsTelegram = channel === "telegram" || channel === "both";
   const wantsResend = channel === "resend" || channel === "both";
   const skipped: "skipped" = "skipped";
+  const secrets = await loadNotificationSecrets();
+  const botToken = env.telegramBotToken || secrets.telegramBotToken || "";
+  const chatId = env.telegramChatId || secrets.telegramChatId || "";
+  const apiKey = env.resendApiKey || secrets.resendApiKey || "";
+  const from = env.resendFrom || secrets.resendFrom || "";
+  const to = env.resendTo || secrets.resendTo || "";
   const [telegram, resend] = await Promise.all<"ok" | "skipped" | "error">([
-    wantsTelegram ? sendTelegram(clean) : skipped,
-    wantsResend ? sendResend(clean) : skipped,
+    wantsTelegram ? sendTelegram(clean, botToken, chatId) : skipped,
+    wantsResend ? sendResend(clean, apiKey, from, to) : skipped,
   ]);
   return { telegram, resend };
 }

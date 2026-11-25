@@ -353,6 +353,17 @@ export function PosPage() {
         }
       />
       <Banner error={error} />
+      {!shiftId ? (
+        <div
+          role="status"
+          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          <span>Abre un turno para poder cobrar.</span>
+          <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setShiftOpen(true)}>
+            Abrir turno
+          </Button>
+        </div>
+      ) : null}
 
       {ticket ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e7f2ea] px-3 py-2 text-sm text-pine">
@@ -488,7 +499,7 @@ export function PosPage() {
                       #{sale.number} · {ticketLabel(sale)}
                     </p>
                     <p className="text-xs text-ink/55">
-                      {PAY_NAME[sale.payMethod] ?? sale.payMethod} · {mexicoTime(sale.createdAt)} · {money(sale.totalCents)}
+                      {PAY_NAME[sale.payMethod] ?? sale.payMethod} · {mexicoTime(sale.createdAt)} · <span className="numeric">{money(sale.totalCents)}</span>
                     </p>
                   </div>
                   <ConfirmAction
@@ -502,7 +513,7 @@ export function PosPage() {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-sm text-ink/60">En este turno no hay ventas por quitar.</p>
+            <EmptyState>En este turno no hay ventas por quitar.</EmptyState>
           )}
         </Sheet>
       ) : null}

@@ -393,25 +393,25 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col md:pb-0">
       <header className="sticky top-12 z-10 -mx-3 border-b border-line/80 bg-paper/95 px-3 py-2 backdrop-blur-md md:top-0 md:mx-0 md:rounded-2xl md:border md:bg-card/95">
-        <p className="text-[11px] font-bold tracking-wider text-copper uppercase">{shop.name}</p>
+        <p className="text-xs font-bold tracking-wider text-copper uppercase">{shop.name}</p>
         <div className="flex items-end justify-between gap-2">
           <PageHeader
             title={stockOnly ? "Inventario" : "Operación"}
             subtitle={stockOnly ? "Existencias del puesto" : "Horno, merma y stock"}
           />
           {!stockOnly && mode === "hornear" && canProduce ? (
-            <span className="shrink-0 rounded-full bg-[#e7f2ea] px-2.5 py-1 text-[11px] font-semibold text-moss">
+            <span className="shrink-0 rounded-full bg-[#e7f2ea] px-2.5 py-1 text-xs font-semibold text-moss">
               {batchesToday.length} lote{batchesToday.length === 1 ? "" : "s"} hoy
             </span>
           ) : null}
           {!stockOnly && mode === "merma" && canWaste ? (
-            <span className="shrink-0 rounded-full bg-brick/10 px-2.5 py-1 text-[11px] font-semibold text-brick">
+            <span className="shrink-0 rounded-full bg-brick/10 px-2.5 py-1 text-xs font-semibold text-brick">
               {wastesToday.length} merma{wastesToday.length === 1 ? "" : "s"} hoy
             </span>
           ) : null}
           {mode === "existencias" ? (
             <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
                 stockSummary.low > 0 ? "bg-brick/10 text-brick" : "bg-[#e7f2ea] text-moss"
               }`}
             >
@@ -571,7 +571,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                           #{batch.number} · {batch.product.name}
                         </p>
                         <p className="text-xs text-ink/55">
-                          {batch.qtyMilli / 1000} pza · {mexicoTime(batch.createdAt)}
+                          <span className="numeric">{batch.qtyMilli / 1000} pza</span> · {mexicoTime(batch.createdAt)}
                         </p>
                       </div>
                       <button
@@ -679,7 +679,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                               #{row.number} · {row.item.name}
                             </p>
                             <p className="text-xs text-ink/55">
-                              {stockLabel(row.qtyMilli, row.item.unit)} · {mexicoTime(row.createdAt)}
+                              <span className="numeric">{stockLabel(row.qtyMilli, row.item.unit)}</span> · {mexicoTime(row.createdAt)}
                             </p>
                           </div>
                           <Badge tone={WASTE_TONE[row.reason] ?? "mute"}>
@@ -703,18 +703,18 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
               <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Existencias</p>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-paper/80 px-2 py-2">
-                  <p className="text-[10px] text-ink/50 uppercase">Artículos</p>
-                  <p className="text-lg font-bold text-pine">{stockSummary.total}</p>
+                  <p className="text-xs text-ink/50 uppercase">Artículos</p>
+                  <p className="numeric text-lg font-bold text-pine">{stockSummary.total}</p>
                 </div>
                 <div className="rounded-xl bg-paper/80 px-2 py-2">
-                  <p className="text-[10px] text-ink/50 uppercase">Bajo mín.</p>
+                  <p className="text-xs text-ink/50 uppercase">Bajo mín.</p>
                   <p className={`text-lg font-bold ${stockSummary.low ? "text-brick" : "text-moss"}`}>
-                    {stockSummary.low}
+                    <span className="numeric">{stockSummary.low}</span>
                   </p>
                 </div>
                 <div className="rounded-xl bg-paper/80 px-2 py-2">
-                  <p className="text-[10px] text-ink/50 uppercase">Prod. crítico</p>
-                  <p className="text-lg font-bold text-copper">{stockSummary.productsLow}</p>
+                  <p className="text-xs text-ink/50 uppercase">Prod. crítico</p>
+                  <p className="numeric text-lg font-bold text-copper">{stockSummary.productsLow}</p>
                 </div>
               </div>
               <div className="mt-3 space-y-2 border-t border-line/60 pt-3">
@@ -764,16 +764,16 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-semibold text-ink">{item.name}</p>
-                      <span className="shrink-0 font-mono text-[10px] text-ink/45">{item.sku}</span>
+                      <span className="shrink-0 font-mono text-xs text-ink/60">{item.sku}</span>
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink/55">
                       <span>{item.kind === "PRODUCTO" ? "Producto" : "Insumo"}</span>
                       <span>·</span>
-                      <span>Costo {money(item.costCents)}</span>
+                      <span className="numeric">Costo {money(item.costCents)}</span>
                       {item.kind === "PRODUCTO" ? (
                         <>
                           <span>·</span>
-                          <span>Precio {money(item.priceCents)}</span>
+                          <span className="numeric">Precio {money(item.priceCents)}</span>
                         </>
                       ) : null}
                     </div>

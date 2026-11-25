@@ -120,6 +120,10 @@ export async function postJournal(
     throw new AppError("El asiento no cuadra");
   }
 
+  // Bloquea las cuentas en orden estable: evita interbloqueos y serializa los saldos.
+  const locked = [...new Set(lines.map((line) => line.account.id))].sort();
+  for (const id of locked) await tx.orm.public.Account.where({ id }).forUpdate().first();
+
   const number = await nextNumber(tx, "journal");
   const entry = await tx.orm.public.JournalEntry.create({
     number,
@@ -192,7 +196,8 @@ export async function ensureCounters() {
 }
 
 export async function accountBalance(tx: Tx, systemKey: SystemKey): Promise<number> {
-  const account = await tx.orm.public.Account.where({ systemKey }).first();
+  // Bloquea la fila para que dos operaciones no gasten el mismo saldo a la vez.
+  const account = await tx.orm.public.Account.where({ systemKey }).forUpdate().first();
   if (!account) throw new AppError(`Falta la cuenta ${systemKey}`);
   const sums = await tx.orm.public.JournalLine.where({ accountId: account.id }).aggregate((agg) => ({
     debit: agg.sum("debit"),
@@ -202,29 +207,34 @@ export async function accountBalance(tx: Tx, systemKey: SystemKey): Promise<numb
 }
 
 export async function trialBalance(client: Tx | typeof db = db) {
-  const accounts = await client.orm.public.Account.orderBy((account) => account.code.asc()).all();
-  const rows = [];
+  // Una sola lectura de líneas: evita una consulta agregada por cuenta.
+  const [accounts, lines] = await Promise.all([
+    client.orm.public.Account.orderBy((account) => account.code.asc()).all(),
+    client.orm.public.JournalLine.select("accountId", "debit", "credit").all(),
+  ]);
+  const sums = new Map<string, { debit: number; credit: number }>();
+  for (const line of lines) {
+    const row = sums.get(line.accountId) ?? { debit: 0, credit: 0 };
+    row.debit += line.debit;
+    row.credit += line.credit;
+    sums.set(line.accountId, row);
+  }
   let debit = 0;
   let credit = 0;
-  for (const account of accounts) {
-    const sums = await client.orm.public.JournalLine.where({ accountId: account.id }).aggregate((agg) => ({
-      debit: agg.sum("debit"),
-      credit: agg.sum("credit"),
-    }));
-    const lineDebit = sums.debit ?? 0;
-    const lineCredit = sums.credit ?? 0;
-    debit += lineDebit;
-    credit += lineCredit;
-    rows.push({
+  const rows = accounts.map((account) => {
+    const sum = sums.get(account.id) ?? { debit: 0, credit: 0 };
+    debit += sum.debit;
+    credit += sum.credit;
+    return {
       id: account.id,
       code: account.code,
       name: account.name,
       kind: account.kind,
       systemKey: account.systemKey,
-      debit: lineDebit,
-      credit: lineCredit,
-      balance: normalBalance(account.kind, lineDebit, lineCredit),
-    });
-  }
+      debit: sum.debit,
+      credit: sum.credit,
+      balance: normalBalance(account.kind, sum.debit, sum.credit),
+    };
+  });
   return { rows, debit, credit, balanced: debit === credit };
 }

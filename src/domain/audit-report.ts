@@ -21,15 +21,14 @@ export async function listAuditEvents(
   client: DbClient,
   input: { category: string; limit: number; offset: number },
 ) {
-  const poolSize = Math.min(800, input.limit + input.offset + 200);
-  const pool = await client.orm.public.AuditLog.orderBy((event) => event.createdAt.desc()).limit(poolSize).all();
   const actions = auditCategoryActions(input.category);
-  const filtered = actions.length === 0 ? pool : pool.filter((event) => actions.includes(event.action));
-  const slice = filtered.slice(input.offset, input.offset + input.limit);
-  const actorIds = [...new Set(slice.map((event) => event.actorId).filter(Boolean))] as string[];
-  const actors = (
-    await Promise.all(actorIds.map((id) => client.orm.public.Actor.where({ id }).select("id", "displayName").first()))
-  ).filter((row): row is NonNullable<typeof row> => !!row);
+  const base = actions.length
+    ? client.orm.public.AuditLog.where((event) => event.action.in(actions))
+    : client.orm.public.AuditLog;
+  const totalRow = await base.aggregate((agg) => ({ n: agg.count() }));
+  const total = totalRow.n ?? 0;
+  const slice = await base.orderBy((event) => event.createdAt.desc()).limit(input.limit).offset(input.offset).all();
+  const actors = await client.orm.public.Actor.select("id", "displayName").all();
   const names = new Map(actors.map((row) => [row.id, row.displayName]));
   return {
     events: slice.map((event) => ({
@@ -41,8 +40,8 @@ export async function listAuditEvents(
       createdAt: event.createdAt,
       actorName: event.actorId ? names.get(event.actorId) ?? "—" : "Sistema",
     })),
-    total: filtered.length,
-    hasMore: input.offset + input.limit < filtered.length,
+    total,
+    hasMore: input.offset + input.limit < total,
   };
 }
 
@@ -50,18 +49,16 @@ export async function reconcileItemStock(client: DbClient, itemId: string) {
   const item = await client.orm.public.Item.where({ id: itemId }).first();
   if (!item) return null;
 
-  const purchaseLines = await client.orm.public.PurchaseLine.where({ itemId }).all();
-  const purchases = await Promise.all(
-    [...new Set(purchaseLines.map((line) => line.purchaseId))].map((id) =>
-      client.orm.public.Purchase.where({ id }).first(),
-    ),
-  );
-  const purchaseById = new Map(purchases.filter(Boolean).map((p) => [p!.id, p!]));
+  const purchaseLines = await client.orm.public.PurchaseLine.where({ itemId })
+    .include("purchase", (purchase) => purchase.select("status"))
+    .all();
   const receivedMilli = purchaseLines
-    .filter((line) => purchaseById.get(line.purchaseId)?.status === "RECEIVED")
+    .filter((line) => line.purchase?.status === "RECEIVED")
     .reduce((sum, line) => sum + line.qtyMilli, 0);
 
-  const prodOut = await client.orm.public.ProductionLine.where({ itemId }).all();
+  const prodOut = await client.orm.public.ProductionLine.where({ itemId })
+    .include("batch", (batch) => batch.select("number", "createdAt"))
+    .all();
   const prodOutMilli = prodOut.reduce((sum, line) => sum + line.qtyMilli, 0);
 
   const prodIn = await client.orm.public.ProductionBatch.where({ productId: itemId }).all();
@@ -70,36 +67,27 @@ export async function reconcileItemStock(client: DbClient, itemId: string) {
   const wastes = await client.orm.public.WasteRecord.where({ itemId }).all();
   const wasteMilli = wastes.reduce((sum, row) => sum + row.qtyMilli, 0);
 
-  const saleLines = await client.orm.public.SaleLine.where({ itemId }).all();
-  const sales = await Promise.all(
-    [...new Set(saleLines.map((line) => line.saleId))].map((id) => client.orm.public.Sale.where({ id }).first()),
-  );
-  const saleById = new Map(sales.filter(Boolean).map((s) => [s!.id, s!]));
+  const saleLines = await client.orm.public.SaleLine.where({ itemId })
+    .include("sale", (sale) => sale.select("status"))
+    .all();
   const soldMilli = saleLines
-    .filter((line) => saleById.get(line.saleId)?.status === "PAID")
+    .filter((line) => line.sale?.status === "PAID")
     .reduce((sum, line) => sum + line.qtyMilli, 0);
 
   const voidedMilli = saleLines
-    .filter((line) => saleById.get(line.saleId)?.status === "VOID")
+    .filter((line) => line.sale?.status === "VOID")
     .reduce((sum, line) => sum + line.qtyMilli, 0);
 
   const inflow = receivedMilli + prodInMilli;
   const outflow = prodOutMilli + wasteMilli + soldMilli;
   const gapMilli = inflow - outflow - item.stockMilli;
 
-  const batchIds = [...new Set(prodOut.map((line) => line.batchId))];
-  const batches = await Promise.all(batchIds.map((id) => client.orm.public.ProductionBatch.where({ id }).first()));
-  const batchById = new Map(batches.filter(Boolean).map((b) => [b!.id, b!]));
-
   const consumptionRows = prodOut
-    .map((line) => {
-      const batch = batchById.get(line.batchId);
-      return {
-        batchNumber: batch?.number ?? 0,
-        at: batch?.createdAt ?? null,
-        qtyMilli: line.qtyMilli,
-      };
-    })
+    .map((line) => ({
+      batchNumber: line.batch?.number ?? 0,
+      at: line.batch?.createdAt ?? null,
+      qtyMilli: line.qtyMilli,
+    }))
     .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
     .slice(0, 25);
 

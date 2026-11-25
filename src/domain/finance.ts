@@ -197,7 +197,9 @@ export async function financeView() {
     .orderBy((entry) => entry.postedAt.desc())
     .limit(80)
     .all();
-  const marked = await db.orm.public.JournalEntry.select("reversesId").all();
+  const marked = await db.orm.public.JournalEntry.where((entry) => entry.reversesId.isNotNull())
+    .select("reversesId")
+    .all();
   const undone = new Set(marked.flatMap((row) => (row.reversesId ? [row.reversesId] : [])));
   const movements = entries.flatMap((entry) => entry.lines.flatMap((line) => {
     const purse = line.account?.systemKey;

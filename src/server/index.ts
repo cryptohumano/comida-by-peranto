@@ -3011,15 +3011,19 @@ app.get("/api/stats", async (c) => {
   const key = monthKey();
   const bounds = monthBounds(key);
   const today = mexicoDay();
-  const [actors, credentials, sales, lines] = await Promise.all([
+  const [actors, credentials, sales] = await Promise.all([
     db.orm.public.Actor.all(),
     db.orm.public.IssuedCredential.all(),
-    db.orm.public.Sale.where((sale) => sale.createdAt.gte(bounds.start)).all(),
-    db.orm.public.SaleLine.all(),
+    db.orm.public.Sale.where((sale) => sale.createdAt.gte(bounds.start))
+      .where((sale) => sale.createdAt.lt(bounds.end))
+      .include("lines", (line) => line.select("qtyMilli"))
+      .all(),
   ]);
-  const pieces = new Map<string, number>();
-  for (const line of lines) pieces.set(line.saleId, (pieces.get(line.saleId) ?? 0) + line.qtyMilli);
   const paid = sales.filter((sale) => sale.status === "PAID" && mexicoDay(sale.createdAt).startsWith(key));
+  const pieces = new Map<string, number>();
+  for (const sale of paid) {
+    pieces.set(sale.id, sale.lines.reduce((sum, line) => sum + line.qtyMilli, 0));
+  }
   const todaySales = paid.filter((sale) => mexicoDay(sale.createdAt) === today);
   const sum = (rows: typeof paid, pick: (sale: (typeof paid)[number]) => number) => rows.reduce((total, sale) => total + pick(sale), 0);
   const staff = actors.filter((person) => person.role !== "CLIENTE");

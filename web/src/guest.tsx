@@ -1339,7 +1339,8 @@ export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) =
             </Button>
           ) : (
             <p className="text-center text-xs text-ink/60">
-              Escanea este código con la app CiGo desde tu teléfono. Esta página se actualizará sola al terminar.
+              Abre CiGo y usa su escáner interno (no la cámara del teléfono). Al firmar, esta página se actualizará
+              sola.
             </p>
           )}
           <Button variant="secondary" className="w-full" onClick={() => setCamera((open) => !open)}>

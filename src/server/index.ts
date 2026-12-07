@@ -2701,7 +2701,7 @@ app.delete("/api/me/addresses/:id", async (c) => {
 app.get("/api/me/visits", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("El perfil de consumo es de quien viene a comer", 403);
-  const [loyalty, promotions, cred, sales, catalog, stamps] = await Promise.all([
+  const [loyalty, promotions, cred, sales, catalog, stamps, orders] = await Promise.all([
     db.transaction((tx) => loyaltyCard(tx, actor.id)),
     livePromotionSummaries(db),
     db.orm.public.IssuedCredential.where({ actorId: actor.id, status: "ACTIVE" })
@@ -2713,6 +2713,12 @@ app.get("/api/me/visits", async (c) => {
       .all(),
     db.orm.public.Item.select("id", "name").all(),
     db.orm.public.LoyaltyStamp.where({ actorId: actor.id }).all(),
+    db.orm.public.Order.where({ customerId: actor.id })
+      .include("lines", (line) => line.include("item", (item) => item.select("name", "unit")))
+      .include("payments")
+      .orderBy((order) => order.createdAt.desc())
+      .limit(50)
+      .all(),
   ]);
   const names = new Map(catalog.map((item) => [item.id, item.name]));
   const starsBySale = new Map(stamps.map((stamp) => [stamp.saleId, stamp.stars]));
@@ -2730,10 +2736,44 @@ app.get("/api/me/visits", async (c) => {
       when: visitWhen(sale.createdAt),
       totalCents: sale.totalCents,
       discountCents: sale.discountCents,
+      payMethod: sale.payMethod,
+      feeCents: sale.feeCents,
       pieces: detailed.reduce((sum, line) => sum + Math.round(line.qtyMilli / 1000), 0),
       stars: starsBySale.get(sale.id) ?? 0,
       lines: detailed,
     };
+  }));
+  const orderRows = orders.map((order) => ({
+    id: order.id,
+    number: order.number,
+    status: order.status,
+    fulfillment: order.fulfillment,
+    scheduledFor: order.scheduledFor?.toISOString() ?? null,
+    deliveryAddress: order.deliveryAddress,
+    notes: order.notes,
+    cancelReason: order.cancelReason,
+    totalCents: order.totalCents,
+    paidCents: order.paidCents,
+    pendingCents: Math.max(0, order.totalCents - order.paidCents),
+    createdAt: order.createdAt.toISOString(),
+    lines: order.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.item?.name ?? "Producto",
+      unit: line.item?.unit ?? "PZA",
+      qtyMilli: line.qtyMilli,
+      unitPriceCents: line.unitPriceCents,
+      totalCents: lineValue(line.qtyMilli, line.unitPriceCents),
+    })),
+    payments: order.payments.map((payment) => ({
+      id: payment.id,
+      kind: payment.kind,
+      method: payment.method,
+      status: payment.status,
+      amountCents: payment.amountCents,
+      feeCents: payment.feeCents,
+      paidAt: payment.paidAt?.toISOString() ?? null,
+      createdAt: payment.createdAt.toISOString(),
+    })),
   }));
   const memberSince = new Intl.DateTimeFormat("es-MX", {
     dateStyle: "long",
@@ -2751,6 +2791,7 @@ app.get("/api/me/visits", async (c) => {
       discountCents: visits.reduce((sum, visit) => sum + visit.discountCents, 0),
     },
     visits,
+    orders: orderRows,
   });
 });
 

@@ -1190,7 +1190,7 @@ export function PedirPage() {
         </>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 p-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-14 z-30 border-t border-line bg-paper/95 p-3 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-md items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[10px] text-ink/45 uppercase">Total estimado</p>

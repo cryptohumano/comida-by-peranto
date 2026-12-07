@@ -20,7 +20,7 @@ import { ChangePasswordPage } from "./change-password";
 import { DeliveryZoneCheck } from "./delivery-zone";
 import { PedirPage } from "./pedir";
 import { ShopLockup, useShop } from "./shop";
-import { Loading } from "./ui";
+import { Loading, mexicoDateTime } from "./ui";
 
 type LivePromotion = {
   id: string;
@@ -848,9 +848,37 @@ type Visit = {
   when: string;
   totalCents: number;
   discountCents: number;
+  payMethod: string;
+  feeCents: number;
   pieces: number;
   stars: number;
   lines: VisitLine[];
+};
+type OrderPaymentRow = {
+  id: string;
+  kind: string;
+  method: string;
+  status: string;
+  amountCents: number;
+  feeCents: number;
+  paidAt: string | null;
+  createdAt: string;
+};
+type OrderTicket = {
+  id: string;
+  number: number;
+  status: string;
+  fulfillment: "DELIVERY" | "PICKUP";
+  scheduledFor: string | null;
+  deliveryAddress: string | null;
+  notes: string | null;
+  cancelReason: string | null;
+  totalCents: number;
+  paidCents: number;
+  pendingCents: number;
+  createdAt: string;
+  lines: { itemId: string; name: string; unit: string; qtyMilli: number; unitPriceCents: number; totalCents: number }[];
+  payments: OrderPaymentRow[];
 };
 type Profile = {
   memberSince: string;
@@ -859,6 +887,46 @@ type Profile = {
   promotions: LivePromotion[];
   totals: { visits: number; spentCents: number; pieces: number; discountCents: number };
   visits: Visit[];
+  orders: OrderTicket[];
+};
+
+const ORDER_STATUS_LABEL: Record<string, string> = {
+  REQUESTED: "Solicitud enviada",
+  QUOTED: "Cotización lista",
+  ACCEPTED: "Aceptada",
+  PENDING_DEPOSIT: "Esperando anticipo",
+  CONFIRMED: "Confirmado",
+  IN_KITCHEN: "En cocina",
+  READY: "Listo",
+  OUT_FOR_DELIVERY: "En camino",
+  DELIVERED: "Entregado",
+  PICKED_UP: "Recogido",
+  CLOSED: "Cerrado",
+  CANCELLED: "Cancelado",
+  EXPIRED: "Expirado",
+  NO_SHOW: "No llegó",
+};
+
+const PAYMENT_KIND_LABEL: Record<string, string> = {
+  DEPOSIT: "Anticipo",
+  BALANCE: "Saldo",
+  PENALTY: "Penalización",
+  REFUND: "Reembolso",
+};
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  PEY: "PEY",
+  CASH: "Efectivo",
+  CARD: "Tarjeta",
+  TRANSFER: "Transferencia",
+};
+
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Pendiente",
+  PAID: "Pagado",
+  REFUNDED: "Reembolsado",
+  FAILED: "Falló",
+  CANCELLED: "Cancelado",
 };
 
 export function ProfilePage() {
@@ -900,31 +968,122 @@ export function ProfilePage() {
             <p className="text-sm text-moss">Llevas {money(profile.totals.discountCents)} de premio aplicado.</p>
           ) : null}
           <section className="space-y-3">
-            <h2 className="type-h2 text-pine">Lo que has pedido</h2>
+            <div className="flex items-end justify-between gap-2">
+              <h2 className="type-h2 text-pine">Pedidos en línea</h2>
+              <span className="text-xs text-ink/45">{profile.orders.length} pedidos</span>
+            </div>
+            {profile.orders.length === 0 ? (
+              <p className="rounded-[2rem] border border-line bg-card px-5 py-6 text-ink/75">
+                Todavía no tienes pedidos en línea. Cuando pidas, aquí verás el detalle y los pagos.
+              </p>
+            ) : (
+              profile.orders.map((order) => (
+                <details key={order.id} className="rounded-[2rem] border border-line bg-card px-5 py-4 [&::-webkit-details-marker]:hidden">
+                  <summary className="cursor-pointer list-none">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-ink">
+                          #{order.number} · {ORDER_STATUS_LABEL[order.status] ?? order.status}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink/55">
+                          {mexicoDateTime(order.createdAt)} · {order.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
+                          {order.scheduledFor ? ` · ${mexicoDateTime(order.scheduledFor)}` : ""}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="numeric text-sm font-semibold">{money(order.totalCents)}</p>
+                        <p className="text-[11px] text-ink/55">
+                          Pagado {money(order.paidCents)}
+                          {order.pendingCents > 0 ? ` · falta ${money(order.pendingCents)}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[11px] font-medium text-pine">Ver detalle del pedido y sus pagos</p>
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-line pt-3">
+                    {order.deliveryAddress ? <p className="text-xs text-ink/60">Entrega: {order.deliveryAddress}</p> : null}
+                    {order.notes ? <p className="text-xs text-ink/60">Nota: {order.notes}</p> : null}
+                    {order.cancelReason ? <p className="text-xs text-brick">Motivo: {order.cancelReason}</p> : null}
+                    <ul className="space-y-1 text-sm">
+                      {order.lines.map((line) => (
+                        <li key={`${order.id}-${line.itemId}`} className="flex justify-between gap-3">
+                          <span>{qty(line.qtyMilli)} {line.name}</span>
+                          <span className="numeric text-ink/60">{money(line.totalCents)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div>
+                      <h3 className="text-[11px] font-semibold tracking-[0.14em] text-ink/45 uppercase">Pagos</h3>
+                      {order.payments.length === 0 ? (
+                        <p className="mt-1 text-xs text-ink/55">Sin pagos registrados.</p>
+                      ) : (
+                        <ul className="mt-1 space-y-1">
+                          {order.payments.map((payment) => (
+                            <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-3 py-2 text-xs">
+                              <div className="min-w-0">
+                                <p className="font-medium text-ink/80">
+                                  {PAYMENT_KIND_LABEL[payment.kind] ?? payment.kind} ·{" "}
+                                  {PAYMENT_METHOD_LABEL[payment.method] ?? payment.method}
+                                </p>
+                                <p className="text-[11px] text-ink/50">
+                                  {PAYMENT_STATUS_LABEL[payment.status] ?? payment.status}
+                                  {payment.paidAt
+                                    ? ` · ${mexicoDateTime(payment.paidAt)}`
+                                    : ` · creado ${mexicoDateTime(payment.createdAt)}`}
+                                </p>
+                              </div>
+                              <span className="numeric shrink-0 font-medium">
+                                {money(payment.amountCents)}
+                                {payment.feeCents > 0
+                                  ? ` + comisión ${money(payment.feeCents)}`
+                                  : " · sin comisión"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </details>
+              ))
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-end justify-between gap-2">
+              <h2 className="type-h2 text-pine">Compras en el puesto</h2>
+              <span className="text-xs text-ink/45">{profile.visits.length} tickets</span>
+            </div>
             {profile.visits.length === 0 ? (
               <p className="rounded-[2rem] border border-line bg-card px-5 py-6 text-ink/75">
                 Todavía no hay una papa a tu nombre. Pídela en caja y enseña la credencial de CiGo: la visita queda en este perfil.
               </p>
-            ) : profile.visits.map((visit) => (
-              <article key={visit.id} className="rounded-[2rem] border border-line bg-card px-5 py-4">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-sm text-ink/60">{visit.when}</p>
-                  <p className="numeric font-medium">{money(visit.totalCents)}</p>
-                </div>
-                <ul className="mt-3 space-y-1 text-sm">
-                  {visit.lines.map((line, index) => (
-                    <li key={`${visit.id}-${index}`} className="flex justify-between gap-3">
-                      <span>{qty(line.qtyMilli)} {line.name}</span>
-                      <span className="numeric text-ink/60">{money(line.lineCents)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 text-sm text-copper">
-                  {visit.stars === 1 ? "1 estrella" : `${visit.stars} estrellas`}
-                  {visit.discountCents > 0 ? ` · premio ${money(visit.discountCents)}` : ""}
-                </p>
-              </article>
-            ))}
+            ) : (
+              profile.visits.map((visit) => (
+                <article key={visit.id} className="rounded-[2rem] border border-line bg-card px-5 py-4">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-sm text-ink/60">{visit.when}</p>
+                    <p className="numeric font-medium">{money(visit.totalCents)}</p>
+                  </div>
+                  <ul className="mt-3 space-y-1 text-sm">
+                    {visit.lines.map((line, index) => (
+                      <li key={`${visit.id}-${index}`} className="flex justify-between gap-3">
+                        <span>{qty(line.qtyMilli)} {line.name}</span>
+                        <span className="numeric text-ink/60">{money(line.lineCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-ink/50">
+                    Pago: {PAYMENT_METHOD_LABEL[visit.payMethod] ?? visit.payMethod}
+                    {visit.feeCents > 0 ? ` · comisión ${money(visit.feeCents)}` : " · sin comisión"}
+                  </p>
+                  <p className="mt-2 text-sm text-copper">
+                    {visit.stars === 1 ? "1 estrella" : `${visit.stars} estrellas`}
+                    {visit.discountCents > 0 ? ` · premio ${money(visit.discountCents)}` : ""}
+                  </p>
+                </article>
+              ))
+            )}
           </section>
         </>
       ) : null}
@@ -1072,7 +1231,7 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <button className="text-sm text-ink/60" onClick={onLogout}>Salir</button>
         </div>
       </header>
-      <main className={`mx-auto px-3 pt-4 pb-20 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+      <main className={`mx-auto px-3 pt-4 ${wide ? "max-w-6xl pb-40" : "max-w-3xl pb-24"}`}>
         <Routes>
           <Route path="/" element={<Navigate to="/menu" replace />} />
           <Route path="/menu" element={<MenuPage />} />
@@ -1082,21 +1241,19 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <Route path="*" element={<Navigate to="/menu" replace />} />
         </Routes>
       </main>
-      {wide ? null : (
-        <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 px-4 py-2 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl justify-around text-sm">
-            <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Menú
-            </NavLink>
-            <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Pedir
-            </NavLink>
-            <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Perfil
-            </NavLink>
-          </div>
-        </nav>
-      )}
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex h-14 items-center border-t border-line bg-card/95 px-4 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-3xl justify-around text-sm">
+          <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+            Menú
+          </NavLink>
+          <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+            Pedir
+          </NavLink>
+          <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+            Perfil
+          </NavLink>
+        </div>
+      </nav>
     </div>
   );
 }

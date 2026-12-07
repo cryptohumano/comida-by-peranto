@@ -720,7 +720,7 @@ export function ComprasPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-4.5rem)] flex-col gap-2">
+    <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col gap-2 sm:h-[calc(100dvh-4.5rem)]">
       <PageHeader title="Compras" subtitle="Órdenes a comercios e insumos al almacén." />
       <Segmented
         options={[{ id: "anotar", label: "Anotar" }, { id: "ordenes", label: "Órdenes" }]}
@@ -729,8 +729,8 @@ export function ComprasPage() {
       />
       <Banner error={error} />
       {tab === "anotar" ? (
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_18rem] sm:grid-rows-1">
-          <section className="min-h-0 space-y-2 overflow-auto">
+        <div className="grid gap-2 sm:min-h-0 sm:flex-1 sm:grid-cols-[minmax(0,1fr)_18rem] sm:grid-rows-1">
+          <section className="min-h-0 space-y-2 sm:overflow-auto">
             {editing ? (
               <p className="rounded-2xl bg-pine/10 px-3 py-2 text-sm text-pine">Estás modificando la orden #{editing.number}. Cambia el comercio, el pago o los insumos y guarda. Sigue pedida hasta que la recibas o la canceles.</p>
             ) : (

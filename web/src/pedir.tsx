@@ -190,6 +190,10 @@ export function PedirPage() {
   const [mapsNote, setMapsNote] = useState("");
   const [mapsBusy, setMapsBusy] = useState(false);
   const [linkCoords, setLinkCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [addressChecks, setAddressChecks] = useState<
+    Record<string, { status: "checking" | "ok" | "far" | "error"; message?: string }>
+  >({});
+  const [deletingAddressId, setDeletingAddressId] = useState("");
   const [scheduledFor, setScheduledFor] = useState(() => mexicoDateTimeInput(new Date(Date.now() + 60 * 60_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -543,6 +547,7 @@ export function PedirPage() {
       return saveNewAddress();
     }
     if (!selectedAddress) throw new Error("Elige o agrega una dirección de entrega");
+    void validateSavedAddress(selectedAddress);
     if (selectedAddress.latitude == null || selectedAddress.longitude == null) {
       throw new Error("Esa dirección no tiene ubicación; agrega una con 'Usar mi ubicación'");
     }
@@ -621,6 +626,71 @@ export function PedirPage() {
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     );
+  }
+
+  function validateSavedAddress(row: CustomerAddress) {
+    if (row.latitude == null || row.longitude == null) {
+      setAddressChecks((current) => ({
+        ...current,
+        [row.id]: { status: "error", message: "Esa dirección no tiene ubicación." },
+      }));
+      return;
+    }
+    if (!navigator.geolocation) {
+      setAddressChecks((current) => ({
+        ...current,
+        [row.id]: { status: "error", message: "Este dispositivo no comparte GPS." },
+      }));
+      return;
+    }
+    setAddressChecks((current) => ({ ...current, [row.id]: { status: "checking" } }));
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const device = { lat: position.coords.latitude, lng: position.coords.longitude };
+        const distance = distanceMeters(device, { lat: row.latitude!, lng: row.longitude! });
+        const tolerance = Math.max(300, position.coords.accuracy * 2);
+        setAddressChecks((current) => ({
+          ...current,
+          [row.id]:
+            distance > tolerance
+              ? {
+                  status: "far",
+                  message: `Está a ${formatDistance(distance)} de tu ubicación actual. El equipo confirmará la dirección.`,
+                }
+              : {
+                  status: "ok",
+                  message: `Validada con tu GPS · diferencia ${formatDistance(distance)}.`,
+                },
+        }));
+      },
+      () =>
+        setAddressChecks((current) => ({
+          ...current,
+          [row.id]: { status: "error", message: "No pudimos validar con tu GPS." },
+        })),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  }
+
+  async function deleteAddress(row: CustomerAddress) {
+    if (!window.confirm(`¿Eliminar la dirección "${row.label}"?`)) return;
+    setDeletingAddressId(row.id);
+    try {
+      await api(`/api/me/addresses/${row.id}`, { method: "DELETE" });
+      setAddressChecks((current) => {
+        const next = { ...current };
+        delete next[row.id];
+        return next;
+      });
+      await load();
+      toast.ok("Dirección eliminada");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo eliminar la dirección";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setDeletingAddressId("");
+    }
   }
 
   function validateLinkGps(point: { lat: number; lng: number }) {
@@ -1152,7 +1222,7 @@ export function PedirPage() {
                   <p className="mt-1 text-xs text-ink/55">
                     Priorizamos las direcciones que están dentro de la zona de entrega. La zona se valida con tu
                     ubicación: si la dirección escrita no coincide con el punto compartido, el equipo puede cancelar el
-                    pedido.
+                    pedido. Usa «Validar GPS» para revisar una dirección guardada.
                   </p>
                   {!coverage ? (
                     <p className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-xs text-[#6b4f00]">
@@ -1163,41 +1233,80 @@ export function PedirPage() {
                   <div className="mt-3 space-y-2">
                     {sortedAddresses.map((row) => {
                       const zone = zoneOf(row.latitude, row.longitude);
+                      const check = addressChecks[row.id];
                       return (
-                        <label
+                        <div
                           key={row.id}
-                          className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${
+                          className={`flex gap-2 rounded-xl border p-3 ${
                             selectedAddressId === row.id ? "border-pine bg-[#f3f8f5]" : "border-line bg-paper"
                           }`}
                         >
-                          <input
-                            type="radio"
-                            className="mt-1"
-                            name="delivery-address"
-                            checked={selectedAddressId === row.id}
-                            onChange={() => setSelectedAddressId(row.id)}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-ink">{row.label}</p>
-                              {row.isDefault ? (
-                                <span className="rounded-full bg-card px-2 py-0.5 text-[10px] text-ink/45">
-                                  Predeterminada
-                                </span>
+                          <label className="flex min-w-0 flex-1 cursor-pointer gap-3">
+                            <input
+                              type="radio"
+                              className="mt-1"
+                              name="delivery-address"
+                              checked={selectedAddressId === row.id}
+                              onChange={() => {
+                                setSelectedAddressId(row.id);
+                                void validateSavedAddress(row);
+                              }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-semibold text-ink">{row.label}</p>
+                                {row.isDefault ? (
+                                  <span className="rounded-full bg-card px-2 py-0.5 text-[10px] text-ink/45">
+                                    Predeterminada
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-0.5 text-xs text-ink/55">{row.address}</p>
+                              {zone && coverage ? (
+                                <p className={`mt-1 text-[11px] font-semibold ${zone.inside ? "text-moss" : "text-brick"}`}>
+                                  {zone.inside
+                                    ? `Dentro de la zona · ${formatDistance(zone.distance)}`
+                                    : `Fuera de la zona · ${formatDistance(zone.distance)}`}
+                                </p>
+                              ) : (
+                                <p className="mt-1 text-[11px] text-ink/45">Sin ubicación</p>
+                              )}
+                              {check ? (
+                                <p
+                                  className={`mt-1 text-[11px] ${
+                                    check.status === "ok"
+                                      ? "text-moss"
+                                      : check.status === "far"
+                                        ? "text-copper"
+                                        : check.status === "error"
+                                          ? "text-brick"
+                                          : "text-ink/50"
+                                  }`}
+                                >
+                                  {check.status === "checking" ? "Validando con GPS…" : check.message}
+                                </p>
                               ) : null}
                             </div>
-                            <p className="mt-0.5 text-xs text-ink/55">{row.address}</p>
-                            {zone && coverage ? (
-                              <p className={`mt-1 text-[11px] font-semibold ${zone.inside ? "text-moss" : "text-brick"}`}>
-                                {zone.inside
-                                  ? `Dentro de la zona · ${formatDistance(zone.distance)}`
-                                  : `Fuera de la zona · ${formatDistance(zone.distance)}`}
-                              </p>
-                            ) : (
-                              <p className="mt-1 text-[11px] text-ink/45">Sin ubicación</p>
-                            )}
+                          </label>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <button
+                              type="button"
+                              className="text-[11px] text-pine underline disabled:opacity-40"
+                              disabled={check?.status === "checking"}
+                              onClick={() => validateSavedAddress(row)}
+                            >
+                              Validar GPS
+                            </button>
+                            <button
+                              type="button"
+                              className="text-[11px] text-brick underline disabled:opacity-40"
+                              disabled={deletingAddressId === row.id}
+                              onClick={() => void deleteAddress(row)}
+                            >
+                              {deletingAddressId === row.id ? "Eliminando…" : "Eliminar"}
+                            </button>
                           </div>
-                        </label>
+                        </div>
                       );
                     })}
                     {sortedAddresses.length === 0 && !showNewAddress ? (

@@ -83,13 +83,16 @@ if (!Number.isFinite(deliveryRadiusMeters) || deliveryRadiusMeters <= 0 || deliv
 }
 const uberEatsUrlConfigured = optionalHttpsUrl("UBER_EATS_URL");
 const orderUrlConfigured = optionalHttpsUrl("ORDER_WHATSAPP_URL");
-// En desarrollo se puede ensayar la comprobación con enlaces de ejemplo; producción exige los reales.
+// En desarrollo se puede ensayar la comprobación; los enlaces de ejemplo no se muestran.
 const deliveryPreview = appEnv !== "production" && deliveryLat !== null && (!uberEatsUrlConfigured || !orderUrlConfigured);
 const uberEatsUrl = uberEatsUrlConfigured || (deliveryPreview ? "https://example.com/uber-eats" : "");
 const orderUrl = orderUrlConfigured || (deliveryPreview ? "https://example.com/pedido" : "");
-const deliveryConfigured = deliveryLat !== null && deliveryLng !== null && !!uberEatsUrl && !!orderUrl;
-if (deliveryLat !== null && !deliveryConfigured) {
-  console.warn("[coverage] Falta UBER_EATS_URL u ORDER_WHATSAPP_URL: el bloque de entrega no se mostrará.");
+// La zona solo necesita coordenadas: el pedido en línea y "recoger" funcionan sin los enlaces externos.
+const deliveryConfigured = deliveryLat !== null && deliveryLng !== null;
+if (deliveryConfigured && (!uberEatsUrlConfigured || !orderUrlConfigured)) {
+  console.warn(
+    "[coverage] Faltan UBER_EATS_URL u ORDER_WHATSAPP_URL: se mostrará solo pedido en línea y recoger.",
+  );
 }
 
 export const env = {

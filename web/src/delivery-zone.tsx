@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import L from "leaflet";
 import { distanceMeters, formatDistance, type LatLng } from "../../src/domain/coverage.ts";
 import { api } from "./api";
@@ -107,18 +108,34 @@ export function DeliveryZoneCheck() {
           kind: "error",
           message:
             error.code === error.PERMISSION_DENIED
-              ? "No permitiste la ubicación. Puedes pedir por Uber Eats o escribirnos de todos modos."
-              : "No pudimos ubicarte. Revisa tu señal o pide por Uber Eats.",
+              ? "No permitiste la ubicación. Puedes pedir para recoger o escribirnos."
+              : "No pudimos ubicarte. Revisa tu señal o pide para recoger.",
         });
       },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
     );
   }
 
-  const primary = check.kind === "done" && check.inside ? coverage.orderUrl : coverage.uberEatsUrl;
-  const primaryLabel = check.kind === "done" && check.inside ? "Pedir por WhatsApp" : "Pedir por Uber Eats";
-  const secondary = check.kind === "done" && check.inside ? coverage.uberEatsUrl : coverage.orderUrl;
-  const secondaryLabel = check.kind === "done" && check.inside ? "¿Estás lejos? Usa Uber Eats" : "¿Estás cerca? Escríbenos";
+  function whatsappHref(base: string, message: string) {
+    try {
+      const url = new URL(base);
+      url.searchParams.set("text", message);
+      return url.toString();
+    } catch {
+      return base;
+    }
+  }
+
+  const inside = check.kind === "done" ? check.inside : false;
+  const whatsappMessage =
+    check.kind === "done"
+      ? `Hola, quiero pedir entrega a pie. La página me ubica a ${formatDistance(check.distance)} del puesto (${
+          check.inside ? "dentro" : "fuera"
+        } de la zona). Comparto mi ubicación y dirección exacta: `
+      : "";
+  const whatsappUrl =
+    coverage.orderUrl && !coverage.preview ? whatsappHref(coverage.orderUrl, whatsappMessage) : null;
+  const uberEatsUrl = coverage.uberEatsUrl && !coverage.preview ? coverage.uberEatsUrl : null;
 
   return (
     <section className="rounded-[2rem] border border-line bg-card p-5">
@@ -131,11 +148,8 @@ export function DeliveryZoneCheck() {
       <h2 className="type-h2 mt-1 text-pine">¿Estás en nuestra zona?</h2>
       <p className="mt-2 text-sm leading-relaxed text-ink/75">
         Llevamos personalmente hasta {formatDistance(coverage.radiusMeters)} a la redonda del puesto. Si estás más
-        lejos, pide por Uber Eats.
+        lejos, pide por Uber Eats o para recoger.
       </p>
-      {coverage.preview ? (
-        <p className="mt-2 text-xs text-amber-900">Enlaces de ejemplo: faltan las URLs reales de pedido.</p>
-      ) : null}
 
       {check.kind === "idle" || check.kind === "locating" || check.kind === "error" ? (
         <button
@@ -162,14 +176,51 @@ export function DeliveryZoneCheck() {
           check.distance < coverage.radiusMeters + check.accuracy ? (
             <p className="text-xs text-ink/60">Estás cerca del límite: escríbenos igual y lo vemos.</p>
           ) : null}
-          <a href={primary} target="_blank" rel="noreferrer" className="inline-block rounded-xl bg-pine px-4 py-2 text-sm text-white">
-            {primaryLabel}
-          </a>
-          <p className="text-xs">
-            <a href={secondary} target="_blank" rel="noreferrer" className="text-pine underline">
-              {secondaryLabel}
-            </a>
+          <div className="flex flex-wrap items-center gap-2">
+            {inside ? (
+              <>
+                <Link to="/pedir" className="rounded-xl bg-pine px-4 py-2 text-sm text-white">
+                  Pedir en línea
+                </Link>
+                {whatsappUrl ? (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-xl border border-pine px-4 py-2 text-sm font-semibold text-pine"
+                  >
+                    Pedir por WhatsApp
+                  </a>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {uberEatsUrl ? (
+                  <a
+                    href={uberEatsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-xl bg-pine px-4 py-2 text-sm text-white"
+                  >
+                    Pedir por Uber Eats
+                  </a>
+                ) : null}
+                <Link to="/pedir" className="rounded-xl border border-pine px-4 py-2 text-sm font-semibold text-pine">
+                  Pedir para recoger
+                </Link>
+              </>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-ink/55">
+            La zona se valida otra vez al confirmar el pedido. Si la dirección no coincide con la ubicación compartida,
+            el equipo puede cancelarlo.
           </p>
+          {coverage.preview ? (
+            <p className="text-xs text-amber-900">
+              Modo ensayo: el pedido en línea sí se valida. Los enlaces de WhatsApp y Uber Eats se activan al
+              configurarlos.
+            </p>
+          ) : null}
           <div ref={mapNode} className="h-56 w-full overflow-hidden rounded-2xl border border-line" />
           <button type="button" className="text-xs text-pine underline" onClick={locate}>
             Comprobar de nuevo

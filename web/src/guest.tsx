@@ -713,7 +713,7 @@ export function MenuPage() {
               index="03"
               kicker="Entrega"
               title="Entrega a pie"
-              text="Si estás cerca del puesto, te llevamos. Si no, te decimos cómo pedir por Uber Eats."
+              text="Si estás cerca del puesto, te llevamos. Si no, te decimos cómo pedir por Uber Eats o pasar a recoger."
             />
             <div className="mt-4">
               <DeliveryZoneCheck />

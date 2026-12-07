@@ -3278,9 +3278,15 @@ async function notifyOrderEvent(
           `• ${line.qtyMilli / 1000} × ${telegramEscape(line.name)} — ${moneyText(line.totalCents)}`,
       )
       .join("\n");
+    const mapHref =
+      view.latitude != null && view.longitude != null
+        ? `https://www.google.com/maps/search/?api=1&query=${view.latitude},${view.longitude}`
+        : null;
     const fulfillment =
       view.fulfillment === "DELIVERY"
-        ? `Entrega: ${telegramEscape(view.deliveryAddress || "sin dirección")}`
+        ? `Entrega: ${telegramEscape(view.deliveryAddress || "sin dirección")}${
+            view.distanceMeters != null ? ` · ${view.distanceMeters} m` : ""
+          }${mapHref ? ` · <a href="${telegramEscape(mapHref)}">ver mapa</a>` : ""}`
         : "Recoger en el puesto";
     const contactLines = [
       `<b>Cliente:</b> ${telegramEscape(view.customer.name)}`,

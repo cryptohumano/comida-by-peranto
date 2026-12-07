@@ -508,6 +508,9 @@ export async function createOrderRequest(
   let longitude: number | null = null;
   if (fulfillment === "DELIVERY") {
     if (!env.delivery.configured) throw new AppError("La entrega no está configurada");
+    if (!input.deliveryAddress?.trim()) {
+      throw new AppError("Falta la dirección de entrega");
+    }
     if (
       typeof input.latitude !== "number" ||
       typeof input.longitude !== "number" ||
@@ -1228,6 +1231,8 @@ async function orderSummary(order: {
   scheduledFor: Date | null;
   deliveryAddress: string | null;
   distanceMeters: number | null;
+  latitude: number | null;
+  longitude: number | null;
   subtotalCents: number;
   deliveryFeeCents: number;
   totalCents: number;
@@ -1252,6 +1257,8 @@ async function orderSummary(order: {
     scheduledFor: order.scheduledFor?.toISOString() ?? null,
     deliveryAddress: order.deliveryAddress,
     distanceMeters: order.distanceMeters,
+    latitude: order.latitude,
+    longitude: order.longitude,
     subtotalCents: order.subtotalCents,
     deliveryFeeCents: order.deliveryFeeCents,
     totalCents: order.totalCents,

@@ -942,7 +942,9 @@ export function PedirPage() {
                     ) : null}
                   </div>
                   <p className="mt-1 text-xs text-ink/55">
-                    Priorizamos las direcciones que están dentro de la zona de entrega.
+                    Priorizamos las direcciones que están dentro de la zona de entrega. La zona se valida con tu
+                    ubicación: si la dirección escrita no coincide con el punto compartido, el equipo puede cancelar el
+                    pedido.
                   </p>
                   {!coverage ? (
                     <p className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-xs text-[#6b4f00]">

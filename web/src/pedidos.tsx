@@ -23,6 +23,10 @@ type OrderRow = {
   fulfillment: "DELIVERY" | "PICKUP";
   status: string;
   scheduledFor: string | null;
+  deliveryAddress: string | null;
+  distanceMeters: number | null;
+  latitude: number | null;
+  longitude: number | null;
   totalCents: number;
   deliveryFeeCents: number;
   depositCents: number;
@@ -175,6 +179,16 @@ function chime(ctx: AudioContext) {
     oscillator.start(at);
     oscillator.stop(at + 0.18);
   });
+}
+
+function mapsHref(lat: number | null, lng: number | null) {
+  if (lat == null || lng == null) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+}
+
+function distanceLabel(meters: number | null) {
+  if (meters == null) return null;
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`;
 }
 
 export function PedidosPage() {
@@ -507,6 +521,26 @@ export function PedidosPage() {
                       Pagado {money(order.paidCents)}
                       {pending > 0 ? ` · Faltan ${money(pending)}` : ""}
                     </p>
+                    {order.fulfillment === "DELIVERY" ? (
+                      <p className="mt-1 text-xs text-ink/60">
+                        <span className="font-medium text-ink/75">Entrega:</span>{" "}
+                        {order.deliveryAddress ?? "sin dirección"}
+                        {distanceLabel(order.distanceMeters) ? ` · ${distanceLabel(order.distanceMeters)}` : ""}
+                        {mapsHref(order.latitude, order.longitude) ? (
+                          <>
+                            {" · "}
+                            <a
+                              className="text-pine underline"
+                              href={mapsHref(order.latitude, order.longitude)!}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Ver mapa
+                            </a>
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                     {pending > 0 && order.kitchenRequiredCents > 0 ? (
                       <p className={`mt-1 text-xs ${order.paymentHoldExpired ? "text-brick" : "text-copper"}`}>
                         Para cocina faltan {money(Math.max(0, order.kitchenRequiredCents - order.paidCents))}
@@ -616,6 +650,28 @@ export function PedidosPage() {
             <p className="text-sm text-ink/65">
               {quote.detail.customer.name} · {quote.detail.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
             </p>
+            {quote.detail.fulfillment === "DELIVERY" ? (
+              <p className="rounded-xl bg-paper px-3 py-2 text-xs text-ink/65">
+                <span className="font-medium text-ink/80">Dirección:</span>{" "}
+                {quote.detail.deliveryAddress ?? "sin dirección"}
+                {distanceLabel(quote.detail.distanceMeters)
+                  ? ` · ${distanceLabel(quote.detail.distanceMeters)}`
+                  : ""}
+                {mapsHref(quote.detail.latitude, quote.detail.longitude) ? (
+                  <>
+                    {" · "}
+                    <a
+                      className="text-pine underline"
+                      href={mapsHref(quote.detail.latitude, quote.detail.longitude)!}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Ver mapa
+                    </a>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
             <div className="space-y-2">
               {quote.lines.map((line, index) => (
                 <div key={`${line.itemId}-${index}`} className="flex items-center gap-2">

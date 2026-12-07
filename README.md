@@ -95,7 +95,11 @@ UBER_EATS_URL=https://www.uber.com/eats/restaurants/ejemplo
 ORDER_WHATSAPP_URL=https://wa.me/521234567890?text=Hola
 ```
 
-Las coordenadas definen el círculo en Leaflet y las URLs son los destinos dentro y fuera de la zona. El bloque solo aparece cuando están las cuatro; si faltan las URLs el menú queda igual y el servidor avisa al arrancar. La distancia se calcula en el navegador (Haversine); la ubicación del cliente no se guarda.
+Las coordenadas definen el círculo en Leaflet y son lo único necesario para que aparezca el bloque. Las URLs son opcionales: si faltan, el bloque muestra solo **Pedir en línea** y **Pedir para recoger**. La distancia se calcula en el navegador (Haversine); la ubicación del cliente no se guarda.
+
+Dentro de la zona el botón principal es **Pedir en línea**; WhatsApp queda como opción secundaria y solo se muestra cuando `ORDER_WHATSAPP_URL` es real. Fuera de la zona se ofrece Uber Eats (si está configurado) o recoger en el puesto.
+
+La comprobación del navegador es solo orientativa. El servidor vuelve a validar la zona al crear el pedido: exige dirección y coordenadas, y rechaza cualquier punto fuera del radio. En **Pedidos** el operador ve la dirección declarada, la distancia y un enlace al mapa para confirmar que coinciden antes de aceptar. Si no coinciden, puede cancelar.
 
 Genera el PNG para imprimir:
 
@@ -104,7 +108,7 @@ npm run campaign:qr
 # o: npm run campaign:qr -- https://comida.peranto.app/?cmp=otro _local/marketing/qr-otro.png
 ```
 
-En desarrollo (`APP_ENV=development`), si faltan las URLs se usan enlaces de ejemplo y el bloque se marca «Modo ensayo», así se puede probar la comprobación sin datos reales. Producción no muestra el bloque hasta que las URLs estén definidas.
+En desarrollo (`APP_ENV=development`), si faltan las URLs se mantiene la comprobación de zona y el bloque se marca «Modo ensayo», pero ya no se muestran enlaces de ejemplo: el botón de pedido en línea sigue activo y los enlaces de WhatsApp/Uber Eats se ocultan hasta configurarlos.
 
 El subdominio `ensayo.example.com` apunta al servidor de desarrollo (`127.0.0.1:8787`); `comida.peranto.app` sigue apuntando al contenedor de producción local (`8788`). Después de cambiar variables hay que reiniciar el servidor y reconstruir el front (`npm run build:web`) para que el menú público incluya el bloque nuevo.
 

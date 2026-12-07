@@ -1103,6 +1103,11 @@ export function ProfilePage() {
                         </li>
                       ))}
                     </ul>
+                    {["DELIVERED", "PICKED_UP", "CLOSED"].includes(order.status) ? (
+                      <Link to="/pedir" className="text-xs font-semibold text-pine underline">
+                        Calificar productos en Mis pedidos
+                      </Link>
+                    ) : null}
                     <div>
                       <h3 className="text-[11px] font-semibold tracking-[0.14em] text-ink/45 uppercase">Pagos</h3>
                       {order.payments.length === 0 ? (

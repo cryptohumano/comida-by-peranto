@@ -367,6 +367,23 @@ function text(value: unknown, label: string): string {
   return value.trim();
 }
 
+function htmlEscape(value: string) {
+  return value.replace(/[&<>"']/g, (char) => {
+    switch (char) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case '"':
+        return "&quot;";
+      default:
+        return "&#39;";
+    }
+  });
+}
+
 function phoneField(value: unknown): string {
   const raw = text(value, "WhatsApp");
   const digits = raw.replace(/\D/g, "");
@@ -3710,6 +3727,7 @@ async function notifyOrderEvent(
 ) {
   try {
     const view = await orderView(db, orderId);
+    const profile = await shopProfile();
     const origin = originOverride || env.publicOrigin || "https://comida.peranto.app";
     const title =
       event === "requested"
@@ -3756,10 +3774,10 @@ async function notifyOrderEvent(
     if (view.customer.phone && (event === "requested" || event === "quoted")) {
       const text =
         gpsMismatch != null
-          ? `Hola ${view.customer.name}, tu pedido #${view.number} tiene la dirección "${view.deliveryAddress ?? ""}", pero la ubicación GPS con la que se hizo está a ${gpsMismatch} m de esa dirección. ¿Nos confirmas la dirección correcta?`
+          ? `Hola ${view.customer.name}, tu pedido #${view.number} en ${profile.name} tiene la dirección "${view.deliveryAddress ?? ""}", pero la ubicación GPS con la que se hizo está a ${gpsMismatch} m de esa dirección. ¿Nos confirmas la dirección correcta?`
           : event === "quoted"
             ? `Hola ${view.customer.name}, tu pedido #${view.number} está cotizado por ${moneyText(view.totalCents)}. Entra a ${origin}/pedir para revisarlo y aprobarlo.`
-            : `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en El Irlandés. Te avisamos cuando esté cotizado.`;
+            : `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en ${profile.name}. Te avisamos cuando esté cotizado.`;
       const link = whatsappLink(view.customer.phone, text);
       if (link) action = `\n<a href="${telegramEscape(link)}">Mandar WhatsApp al cliente</a>`;
     }
@@ -5030,10 +5048,24 @@ app.get("/.well-known/did-configuration.json", (c) => {
 
 const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 if (existsSync(dist)) {
+  const shopHtml = async () => {
+    const html = readFileSync(`${dist}/index.html`, "utf8");
+    const profile = await shopProfile();
+    const title = htmlEscape(profile.name);
+    const description = htmlEscape(`${profile.name} · Pedidos en línea, menú y entrega.`);
+    return html
+      .replace(/<title>.*?<\/title>/, `<title>${title}</title>`)
+      .replace(
+        /<meta name="description" content="[^"]*"\s*\/?>/,
+        `<meta name="description" content="${description}" />`,
+      );
+  };
+  app.get("/", async (c) => c.html(await shopHtml()));
+  app.get("/index.html", async (c) => c.html(await shopHtml()));
   app.use("/*", serveStatic({ root: dist }));
-  app.get("*", (c) => {
+  app.get("*", async (c) => {
     if (c.req.path.startsWith("/api") || c.req.path.startsWith("/.well-known")) return c.notFound();
-    return c.html(readFileSync(`${dist}/index.html`, "utf8"));
+    return c.html(await shopHtml());
   });
 }
 

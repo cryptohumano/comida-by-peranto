@@ -376,6 +376,14 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Nombre y metadata
+
+- El título de la página y la meta descripción se toman del nombre configurado
+  en **Administración**. El servidor los inyecta en el HTML inicial y el cliente
+  los actualiza al cargar.
+- Los enlaces de WhatsApp de **Pedidos** abren el chat con un mensaje
+  prellenado, incluyendo el nombre del puesto.
+
 ## GPS y contacto por WhatsApp
 
 - Al crear un pedido de entrega se guarda la ubicación del dispositivo, su

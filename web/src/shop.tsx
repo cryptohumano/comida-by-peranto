@@ -54,6 +54,22 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.title = shop.name;
+    const description = `${shop.name} · Pedidos en línea, menú y entrega.`;
+    function setMeta(name: string, content: string) {
+      let element =
+        document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`) ??
+        document.head.querySelector<HTMLMetaElement>(`meta[property="${name}"]`);
+      if (!element) {
+        element = document.createElement("meta");
+        element.setAttribute(name.startsWith("og:") ? "property" : "name", name);
+        document.head.append(element);
+      }
+      element.setAttribute("content", content);
+    }
+    setMeta("description", description);
+    setMeta("og:title", shop.name);
+    setMeta("og:site_name", shop.name);
+    setMeta("og:description", description);
     const selector = "link[data-shop-icon]";
     const current = document.querySelector<HTMLLinkElement>(selector);
     if (!shop.mark) {

@@ -7,6 +7,7 @@ import { PageHeader } from "./components";
 import { distanceMeters, formatDistance } from "../../src/domain/coverage.ts";
 import { money } from "./format";
 import { useSession } from "./session";
+import { useShop } from "./shop";
 import { useToast } from "./toast";
 import {
   Banner,
@@ -169,6 +170,7 @@ function countdownLabel(seconds: number) {
 
 export function PedirPage() {
   const { actor, refresh } = useSession();
+  const { shop } = useShop();
   const toast = useToast();
   const [items, setItems] = useState<MenuItem[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -328,7 +330,7 @@ export function PedirPage() {
     : null;
   const payShareText =
     activeOrder && payLink
-      ? `Hola, ¿me ayudas a pagar mi pedido #${activeOrder.number} de El Irlandés? Total: ${money(activeOrder.pendingCents)}. Link: ${payLink}`
+      ? `Hola, ¿me ayudas a pagar mi pedido #${activeOrder.number} de ${shop.name}? Total: ${money(activeOrder.pendingCents)}. Link: ${payLink}`
       : "";
   const payShareHref = payShareText ? `https://wa.me/?text=${encodeURIComponent(payShareText)}` : null;
 

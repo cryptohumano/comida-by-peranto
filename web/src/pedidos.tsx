@@ -4,6 +4,7 @@ import { api } from "./api";
 import { PageHeader } from "./components";
 import { money, pesosToCents } from "./format";
 import { allowed, useSession } from "./session";
+import { useShop } from "./shop";
 import { useToast } from "./toast";
 import {
   Banner,
@@ -198,6 +199,7 @@ function distanceLabel(meters: number | null) {
 
 export function PedidosPage() {
   const { actor } = useSession();
+  const { shop } = useShop();
   const toast = useToast();
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [config, setConfig] = useState<OrderConfig | null>(null);
@@ -509,7 +511,12 @@ export function PedidosPage() {
                     {order.customerPhone ? (
                       <a
                         className="text-[11px] font-semibold text-pine underline"
-                        href={whatsappHref(order.customerPhone) ?? undefined}
+                        href={
+                          whatsappHref(
+                            order.customerPhone,
+                            `Hola ${order.customerName}, te contactamos de ${shop.name} por tu pedido #${order.number}.`,
+                          ) ?? undefined
+                        }
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -559,7 +566,7 @@ export function PedidosPage() {
                               href={
                                 whatsappHref(
                                   order.customerPhone,
-                                  `Hola ${order.customerName}, recibimos tu pedido #${order.number} con la dirección "${
+                                  `Hola ${order.customerName}, recibimos tu pedido #${order.number} en ${shop.name} con la dirección "${
                                     order.deliveryAddress ?? ""
                                   }". La ubicación GPS con la que se hizo el pedido está a ${distanceLabel(
                                     order.gpsMismatchMeters,
@@ -726,7 +733,7 @@ export function PedidosPage() {
                     href={
                       whatsappHref(
                         quote.detail.customer.phone,
-                        `Hola ${quote.detail.customer.name}, tu pedido #${quote.detail.number} tiene la dirección "${
+                        `Hola ${quote.detail.customer.name}, tu pedido #${quote.detail.number} en ${shop.name} tiene la dirección "${
                           quote.detail.deliveryAddress ?? ""
                         }", pero tu ubicación GPS está a ${distanceLabel(
                           quote.detail.gpsMismatchMeters,

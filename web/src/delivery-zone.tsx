@@ -129,7 +129,7 @@ export function DeliveryZoneCheck() {
   const inside = check.kind === "done" ? check.inside : false;
   const whatsappMessage =
     check.kind === "done"
-      ? `Hola, necesito apoyo con mi pedido en línea de El Irlandés. La página me ubica a ${formatDistance(
+      ? `Hola, necesito apoyo con mi pedido en línea de ${shop.name}. La página me ubica a ${formatDistance(
           check.distance,
         )} del puesto (${check.inside ? "dentro" : "fuera"} de la zona).`
       : "";

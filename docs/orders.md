@@ -376,6 +376,22 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Cotización y envío
+
+- Al cotizar un pedido de entrega, el operador puede ajustar el **Envío** o
+  pulsar **Quitar envío** para dejarlo en cero.
+- El total que acepta el cliente se recalcula con ese ajuste.
+
+## Dirección con link de Maps
+
+- En el checkout se puede pegar un link de Google Maps o Apple Maps.
+- La app extrae coordenadas y dirección del link.
+- Si el link no trae coordenadas, se usa el GPS del dispositivo y la dirección
+  del link.
+- Luego se compara la ubicación del link con el GPS y se avisa si están lejos.
+- El servidor sigue validando que el punto esté dentro de la zona de entrega.
+- En **Pedidos** el operador ve dirección, distancia y mapa antes de aceptar.
+
 ## Visibilidad de productos
 
 - Cada producto tiene **Visible en menú**. Si se apaga, el producto sigue

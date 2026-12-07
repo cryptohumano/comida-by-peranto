@@ -2970,6 +2970,109 @@ app.post("/api/me/beta-interest", async (c) => {
   });
 });
 
+const MAPS_SHORT_HOSTS = new Set(["maps.app.goo.gl", "goo.gl"]);
+
+function isMapsHost(host: string) {
+  const value = host.toLowerCase();
+  if (value === "maps.apple.com" || value === "maps.app.goo.gl" || value === "goo.gl") return true;
+  return /^(?:www\.|maps\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?$/.test(value);
+}
+
+function mapsCoordinates(text: string) {
+  const patterns = [
+    /@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
+    /!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /[?&](?:q|query|ll|center|destination)=(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const latitude = Number(match[1]);
+    const longitude = Number(match[2]);
+    if (
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180
+    ) {
+      return { latitude, longitude };
+    }
+  }
+  return null;
+}
+
+function mapsAddressName(value: string) {
+  const clean = value.replace(/\+/g, " ").trim();
+  if (!clean) return null;
+  try {
+    const decoded = decodeURIComponent(clean).replace(/\s+/g, " ").trim();
+    return decoded.length >= 3 && decoded.length <= 240 ? decoded : null;
+  } catch {
+    return clean.length >= 3 && clean.length <= 240 ? clean : null;
+  }
+}
+
+function looksLikeCoordinates(value: string) {
+  return /^-?\d{1,3}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(value.trim());
+}
+
+function mapsAddressFromUrl(url: URL) {
+  const place = url.pathname.match(/\/(?:place|search)\/([^/]+)/);
+  if (place?.[1]) {
+    const name = mapsAddressName(place[1]);
+    if (name && !looksLikeCoordinates(name)) return name;
+  }
+  const query = url.searchParams.get("q") ?? url.searchParams.get("query");
+  if (query) {
+    const name = mapsAddressName(query);
+    if (name && !looksLikeCoordinates(name)) return name;
+  }
+  return null;
+}
+
+async function resolveMapsLink(raw: string) {
+  let current = new URL(raw.trim());
+  if (!/^https?:$/.test(current.protocol) || !isMapsHost(current.hostname)) {
+    throw new AppError("Pega un link de Google Maps o Apple Maps");
+  }
+  for (let step = 0; step < 6; step += 1) {
+    const coordinates = mapsCoordinates(current.toString());
+    const address = mapsAddressFromUrl(current);
+    if (coordinates || address) {
+      return { ...(coordinates ?? {}), address, resolvedUrl: current.toString() };
+    }
+    if (!MAPS_SHORT_HOSTS.has(current.hostname)) break;
+    const response = await fetch(current.toString(), {
+      method: "GET",
+      redirect: "manual",
+      headers: { "user-agent": "ElIrlandes/1.0 maps-link" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    const location = response.headers.get("location");
+    if (!location) break;
+    const next = new URL(location, current);
+    if (!isMapsHost(next.hostname)) throw new AppError("Ese link lleva a otro sitio");
+    current = next;
+  }
+  const coordinates = mapsCoordinates(current.toString());
+  const address = mapsAddressFromUrl(current);
+  if (!coordinates && !address) {
+    throw new AppError("No pude leer la dirección de ese link. Abre el mapa y usa Compartir → Copiar link.");
+  }
+  return { ...(coordinates ?? {}), address, resolvedUrl: current.toString() };
+}
+
+app.post("/api/me/addresses/parse-link", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);
+  const body = await readJson(c);
+  const url = text(body.url, "Link de Maps");
+  const parsed = await resolveMapsLink(url);
+  return c.json(parsed);
+});
+
 app.post("/api/me/addresses", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);

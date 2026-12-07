@@ -719,15 +719,31 @@ export function PedidosPage() {
               />
             </label>
             {quote.detail.fulfillment === "DELIVERY" ? (
-              <label className="block text-xs font-medium text-ink/60">
-                Envío
-                <input
-                  inputMode="decimal"
-                  className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
-                  value={quote.deliveryFee}
-                  onChange={(event) => setQuote((current) => (current ? { ...current, deliveryFee: event.target.value } : current))}
-                />
-              </label>
+              <div>
+                <div className="flex items-end gap-2">
+                  <label className="block flex-1 text-xs font-medium text-ink/60">
+                    Envío
+                    <input
+                      inputMode="decimal"
+                      className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                      value={quote.deliveryFee}
+                      onChange={(event) => setQuote((current) => (current ? { ...current, deliveryFee: event.target.value } : current))}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink/70"
+                    onClick={() =>
+                      setQuote((current) => (current ? { ...current, deliveryFee: "0.00" } : current))
+                    }
+                  >
+                    Quitar envío
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-ink/50">
+                  Ajusta el cargo de entrega. Pon 0 para no cobrarlo; el cliente verá el total actualizado.
+                </p>
+              </div>
             ) : null}
             <label className="block text-xs font-medium text-ink/60">
               Nota para el cliente

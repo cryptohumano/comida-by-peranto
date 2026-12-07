@@ -186,6 +186,9 @@ export function PedirPage() {
   const [address, setAddress] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locationState, setLocationState] = useState("");
+  const [mapsLink, setMapsLink] = useState("");
+  const [mapsNote, setMapsNote] = useState("");
+  const [mapsBusy, setMapsBusy] = useState(false);
   const [scheduledFor, setScheduledFor] = useState(() => mexicoDateTimeInput(new Date(Date.now() + 60 * 60_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -489,6 +492,8 @@ export function PedirPage() {
     setAddress("");
     setCoords(null);
     setLocationState("");
+    setMapsLink("");
+    setMapsNote("");
     return result.address;
   }
 
@@ -571,6 +576,77 @@ export function PedirPage() {
       },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
+  }
+
+  function validateLinkGps(point: { lat: number; lng: number }) {
+    if (!navigator.geolocation) {
+      setMapsNote("Link leído. Este dispositivo no comparte GPS; el equipo confirmará la dirección.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const device = { lat: position.coords.latitude, lng: position.coords.longitude };
+        const distance = distanceMeters(device, point);
+        const tolerance = Math.max(300, position.coords.accuracy * 2);
+        setMapsNote(
+          distance > tolerance
+            ? `El link está a ${formatDistance(distance)} de tu ubicación actual. Si es otra dirección, el equipo la confirmará.`
+            : `Link validado con tu GPS · diferencia ${formatDistance(distance)}.`,
+        );
+      },
+      () => setMapsNote("Link leído. No pudimos validar con tu GPS; el equipo confirmará la dirección."),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  }
+
+  function useDeviceForLink() {
+    if (!navigator.geolocation) {
+      setMapsNote("Link leído. Escribe la dirección y usa tu ubicación si puedes.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setCoords(point);
+        setLocationState(
+          `GPS: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)} · precisión ${Math.round(position.coords.accuracy)} m`,
+        );
+        setMapsNote("Usamos tu GPS actual y la dirección del link. Revisa que coincidan.");
+      },
+      () => setMapsNote("No pudimos leer tu GPS. Revisa la dirección manualmente."),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  }
+
+  async function useMapsLink() {
+    const value = mapsLink.trim();
+    if (!value) return;
+    setMapsBusy(true);
+    setMapsNote("");
+    setError("");
+    try {
+      const data = await api<{ latitude?: number; longitude?: number; address: string | null }>(
+        "/api/me/addresses/parse-link",
+        { method: "POST", body: JSON.stringify({ url: value }) },
+      );
+      if (data.address) setAddress(data.address);
+      if (data.latitude != null && data.longitude != null) {
+        const point = { lat: data.latitude, lng: data.longitude };
+        setCoords(point);
+        setLocationState(`Link: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`);
+        setMapsNote("Link leído. Validando con tu GPS…");
+        validateLinkGps(point);
+      } else {
+        setMapsNote("Link leído. Usando tu GPS para validar la zona…");
+        useDeviceForLink();
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No pude leer el link";
+      setError(message);
+      setMapsNote(message);
+    } finally {
+      setMapsBusy(false);
+    }
   }
 
   async function submit() {
@@ -1113,6 +1189,31 @@ export function PedirPage() {
                           />
                         </label>
                       </div>
+                      <div className="mt-2 rounded-xl border border-line bg-paper p-2">
+                        <label className="block text-xs font-medium text-ink/60">
+                          Link de Google Maps o Apple Maps (opcional)
+                          <input
+                            className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                            placeholder="https://maps.app.goo.gl/…"
+                            value={mapsLink}
+                            onChange={(event) => setMapsLink(event.target.value)}
+                          />
+                        </label>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="rounded-xl border border-pine px-3 py-1.5 text-xs font-semibold text-pine disabled:opacity-50"
+                            disabled={mapsBusy || !mapsLink.trim()}
+                            onClick={() => void useMapsLink()}
+                          >
+                            {mapsBusy ? "Leyendo…" : "Usar link"}
+                          </button>
+                          <span className="text-[11px] text-ink/50">
+                            Si el link no trae coordenadas, usamos tu GPS y la dirección del link.
+                          </span>
+                        </div>
+                        {mapsNote ? <p className="mt-1 text-[11px] text-pine">{mapsNote}</p> : null}
+                      </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
@@ -1136,6 +1237,8 @@ export function PedirPage() {
                             setAddress("");
                             setCoords(null);
                             setLocationState("");
+                            setMapsLink("");
+                            setMapsNote("");
                           }}
                         >
                           Cancelar

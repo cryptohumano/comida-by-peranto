@@ -1,0 +1,247 @@
+[
+  {
+    "id": "table.BetaInterest",
+    "label": "Create table \"BetaInterest\"",
+    "summary": "Creates table \"BetaInterest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "BetaInterest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"BetaInterest\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"BetaInterest\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"BetaInterest\"",
+        "sql": "CREATE TABLE \"public\".\"BetaInterest\" (\n  \"actorId\" uuid,\n  \"consentEmail\" bool DEFAULT false NOT NULL,\n  \"consentVersion\" text,\n  \"consentWhatsapp\" bool DEFAULT false NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"displayName\" text,\n  \"email\" text,\n  \"id\" uuid NOT NULL,\n  \"notes\" text,\n  \"phone\" text,\n  \"source\" text DEFAULT 'checkout' NOT NULL,\n  \"status\" text DEFAULT 'INTERESTED' NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"BetaInterest\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"BetaInterest\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.BetaInterest.BetaInterest_actorId_key",
+    "label": "Add unique constraint on \"BetaInterest\" (actorId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "BetaInterest_actorId_key",
+        "table": "BetaInterest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"BetaInterest_actorId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BetaInterest_actorId_key",
+          "public",
+          "\"public\".\"BetaInterest\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"BetaInterest_actorId_key\" on \"BetaInterest\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"BetaInterest_actorId_key\"",
+        "sql": "ALTER TABLE \"public\".\"BetaInterest\" ADD CONSTRAINT \"BetaInterest_actorId_key\" UNIQUE (\"actorId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"BetaInterest_actorId_key\" exists on (actorId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "BetaInterest_actorId_key",
+          "public",
+          "\"public\".\"BetaInterest\"",
+          "u",
+          "[\"actorId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BetaInterest.BetaInterest_createdAt_idx_9575dbd7",
+    "label": "Create index \"BetaInterest_createdAt_idx_9575dbd7\" on \"BetaInterest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BetaInterest_createdAt_idx_9575dbd7",
+        "table": "BetaInterest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BetaInterest_createdAt_idx_9575dbd7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest_createdAt_idx_9575dbd7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"BetaInterest_createdAt_idx_9575dbd7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BetaInterest_createdAt_idx_9575dbd7\"",
+        "sql": "CREATE INDEX \"BetaInterest_createdAt_idx_9575dbd7\" ON \"public\".\"BetaInterest\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BetaInterest_createdAt_idx_9575dbd7\" exists on \"BetaInterest\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest_createdAt_idx_9575dbd7\"",
+          "i",
+          "I",
+          "\"public\".\"BetaInterest\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BetaInterest.BetaInterest_status_idx_e98638ab",
+    "label": "Create index \"BetaInterest_status_idx_e98638ab\" on \"BetaInterest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BetaInterest_status_idx_e98638ab",
+        "table": "BetaInterest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BetaInterest_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest_status_idx_e98638ab\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"BetaInterest_status_idx_e98638ab\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BetaInterest_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"BetaInterest_status_idx_e98638ab\" ON \"public\".\"BetaInterest\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BetaInterest_status_idx_e98638ab\" exists on \"BetaInterest\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"BetaInterest_status_idx_e98638ab\"",
+          "i",
+          "I",
+          "\"public\".\"BetaInterest\"",
+          "btree",
+          "[\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BetaInterest.BetaInterest_actorId_fkey",
+    "label": "Add foreign key \"BetaInterest_actorId_fkey\" on \"BetaInterest\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BetaInterest_actorId_fkey",
+        "table": "BetaInterest"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BetaInterest_actorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BetaInterest_actorId_fkey",
+          "public",
+          "\"public\".\"BetaInterest\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"BetaInterest_actorId_fkey\" on \"BetaInterest\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BetaInterest_actorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BetaInterest\"\nADD CONSTRAINT \"BetaInterest_actorId_fkey\"\nFOREIGN KEY (\"actorId\")\nREFERENCES \"public\".\"Actor\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BetaInterest_actorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "BetaInterest_actorId_fkey",
+          "public",
+          "\"public\".\"BetaInterest\"",
+          "f",
+          "[\"actorId\"]",
+          "\"public\".\"Actor\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]

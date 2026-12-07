@@ -1,12 +1,25 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { existsSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const repo = fileURLToPath(new URL("..", import.meta.url));
+
+const pkg = JSON.parse(readFileSync(path.resolve(repo, "package.json"), "utf8")) as { version: string };
+let commit = (process.env.APP_COMMIT ?? "").trim();
+if (!commit) {
+  try {
+    commit = execSync("git rev-parse --short HEAD", { cwd: repo }).toString().trim();
+  } catch {
+    commit = "";
+  }
+}
+const appVersion = `v${pkg.version}${commit ? ` · ${commit}` : ""}`;
+const builtAt = new Date().toISOString();
 // Vite debe resolver el entry TypeScript (ESM). dist/browser.js es CJS y rompe exports como SCHEMA_KEYS.
 const sdkCandidates = [
   path.resolve(repo, "node_modules/@peranto/sdk/src/browser.ts"),
@@ -19,6 +32,10 @@ const sdkRoot = sdkBrowser.replace(/[/\\]src[/\\]browser\.ts$/, "");
 export default defineConfig({
   root,
   plugins: [react(), tailwindcss()],
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_BUILT_AT__: JSON.stringify(builtAt),
+  },
   resolve: {
     alias: {
       "@peranto/sdk": sdkBrowser,

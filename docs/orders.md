@@ -363,6 +363,24 @@ Cuentas nuevas:
 | Comisión PEY | Link: la que cobre PEY (aprox. $2.50); QR: $0 |
 | Sonido | Solo app |
 
+## Beta CiGo y testers
+
+- El checkout muestra la credencial CiGo/Aura junto al resumen de cobro, no en
+  los datos de contacto.
+- Quien aún no tiene credencial puede unirse a la beta desde el checkout.
+- La lista de interés guarda nombre, correo, WhatsApp y consentimiento
+  explícito por canal (`BetaInterest`).
+- El consentimiento cubre avisos de la beta, además de los avisos del pedido;
+  se versiona con `consentVersion`.
+- Administración → Clientes muestra la lista y permite copiarla como CSV.
+- A futuro, la credencial verificable de CiGo preservará el precio de ruta en
+  pedidos en línea.
+
+## Versión visible
+
+- La barra lateral de administración y el menú público muestran versión y
+  commit corto del build (`v0.1.0 · <commit>`), inyectados por Vite.
+
 ## Fases
 
 ### Fase 1

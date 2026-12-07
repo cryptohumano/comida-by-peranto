@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'e1357afd8274d4ea31c64147b7e691fd6df9c7e99daf09b2a504d441afbf8edd'>;
+  StorageHashBase<'beb79ebf12ddf415cb16c5cbe4e234daea45624b4107eeb1e5a7ef743a85ee94'>;
 export type ExecutionHash =
-  ExecutionHashBase<'6c4c3afaaf17b642e7d1608f8c04407cdc02e00b055ede8f7598a2df7dd6964d'>;
+  ExecutionHashBase<'7261f3cc837857e0bd6766929062cbc001604efa6fa96343c873a5a46f7dd9d2'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -717,6 +717,7 @@ export namespace Models {
     addresses: public_CustomerAddress[];
     assets: public_Asset[];
     batches: public_ProductionBatch[];
+    betaInterests: public_BetaInterest[];
     credentials: public_IssuedCredential[];
     customerSales: public_Sale[];
     inventoryAdjustments: public_InventoryAdjustment[];
@@ -733,6 +734,7 @@ export namespace Models {
       | 'addresses'
       | 'assets'
       | 'batches'
+      | 'betaInterests'
       | 'credentials'
       | 'customerSales'
       | 'inventoryAdjustments'
@@ -775,6 +777,23 @@ export namespace Models {
     entityId: FieldOutputTypes['public']['AuditLog']['entityId'];
     id: FieldOutputTypes['public']['AuditLog']['id'];
     readonly [RelationKeys]?: never;
+  };
+  export type public_BetaInterest = {
+    actorId: FieldOutputTypes['public']['BetaInterest']['actorId'];
+    consentEmail: FieldOutputTypes['public']['BetaInterest']['consentEmail'];
+    consentVersion: FieldOutputTypes['public']['BetaInterest']['consentVersion'];
+    consentWhatsapp: FieldOutputTypes['public']['BetaInterest']['consentWhatsapp'];
+    createdAt: FieldOutputTypes['public']['BetaInterest']['createdAt'];
+    displayName: FieldOutputTypes['public']['BetaInterest']['displayName'];
+    email: FieldOutputTypes['public']['BetaInterest']['email'];
+    id: FieldOutputTypes['public']['BetaInterest']['id'];
+    notes: FieldOutputTypes['public']['BetaInterest']['notes'];
+    phone: FieldOutputTypes['public']['BetaInterest']['phone'];
+    source: FieldOutputTypes['public']['BetaInterest']['source'];
+    status: FieldOutputTypes['public']['BetaInterest']['status'];
+    updatedAt: FieldOutputTypes['public']['BetaInterest']['updatedAt'];
+    actor: public_Actor | null;
+    readonly [RelationKeys]?: 'actor';
   };
   export type public_CancellationRule = {
     active: FieldOutputTypes['public']['CancellationRule']['active'];
@@ -1319,6 +1338,7 @@ export declare const models: {
     Actor: Models.public_Actor;
     Asset: Models.public_Asset;
     AuditLog: Models.public_AuditLog;
+    BetaInterest: Models.public_BetaInterest;
     CancellationRule: Models.public_CancellationRule;
     CashShift: Models.public_CashShift;
     Counter: Models.public_Counter;
@@ -1750,6 +1770,138 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [];
+            };
+            readonly BetaInterest: {
+              columns: {
+                readonly actorId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly consentEmail: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly consentVersion: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly consentWhatsapp: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly displayName: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly email: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly notes: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly phone: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly source: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'checkout'>;
+                  };
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'INTERESTED'>;
+                  };
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['actorId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'BetaInterest_createdAt_idx_9575dbd7';
+                  readonly prefix: 'BetaInterest_createdAt_idx';
+                  readonly columns: readonly ['createdAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'BetaInterest_status_idx_e98638ab';
+                  readonly prefix: 'BetaInterest_status_idx';
+                  readonly columns: readonly ['status'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'BetaInterest';
+                    readonly columns: readonly ['actorId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Actor';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly CancellationRule: {
               columns: {
@@ -5674,6 +5826,10 @@ type ContractBase = Omit<
     readonly Actor: { readonly namespace: 'public' & NamespaceId; readonly model: 'Actor' };
     readonly Asset: { readonly namespace: 'public' & NamespaceId; readonly model: 'Asset' };
     readonly AuditLog: { readonly namespace: 'public' & NamespaceId; readonly model: 'AuditLog' };
+    readonly BetaInterest: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'BetaInterest';
+    };
     readonly CancellationRule: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CancellationRule';
@@ -5928,6 +6084,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['createdById'];
+                };
+              };
+              readonly betaInterests: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'BetaInterest';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['actorId'];
                 };
               };
               readonly credentials: {
@@ -6240,6 +6407,103 @@ type ContractBase = Omit<
                 readonly entity: { readonly column: 'entity' };
                 readonly entityId: { readonly column: 'entityId' };
                 readonly id: { readonly column: 'id' };
+              };
+            };
+          };
+          readonly BetaInterest: {
+            readonly fields: {
+              readonly actorId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly consentEmail: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly consentVersion: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly consentWhatsapp: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly displayName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly email: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly notes: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly phone: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly source: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly actor: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Actor';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['actorId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'BetaInterest';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly actorId: { readonly column: 'actorId' };
+                readonly consentEmail: { readonly column: 'consentEmail' };
+                readonly consentVersion: { readonly column: 'consentVersion' };
+                readonly consentWhatsapp: { readonly column: 'consentWhatsapp' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly displayName: { readonly column: 'displayName' };
+                readonly email: { readonly column: 'email' };
+                readonly id: { readonly column: 'id' };
+                readonly notes: { readonly column: 'notes' };
+                readonly phone: { readonly column: 'phone' };
+                readonly source: { readonly column: 'source' };
+                readonly status: { readonly column: 'status' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };
@@ -9813,6 +10077,38 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'AuditLog';
             readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'BetaInterest';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'BetaInterest';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'BetaInterest';
+            readonly field: 'updatedAt';
             readonly namespace: 'public';
           };
         },

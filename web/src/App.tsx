@@ -25,6 +25,7 @@ import { AuditoriaPage } from "./auditoria";
 import { allowed, platformDid, SessionProvider, useSession, type Actor } from "./session";
 import { ShopLockup, ShopProvider, useShop } from "./shop";
 import { ToastProvider, useToast } from "./toast";
+import { appVersion } from "./version";
 
 const NAV = [
   { to: "/menu", label: "Menú", permission: "menu.read" },
@@ -204,6 +205,7 @@ function Shell() {
               <button className="mt-2 text-left text-[#f6f1e6]/80 underline" onClick={() => void logout()}>
                 Cerrar sesión
               </button>
+              <p className="mt-4 text-[10px] tracking-[0.12em] text-[#f6f1e6]/45 uppercase">{appVersion}</p>
             </div>
           </aside>
         </div>

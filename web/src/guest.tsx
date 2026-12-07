@@ -21,6 +21,7 @@ import { DeliveryZoneCheck } from "./delivery-zone";
 import { PedirPage } from "./pedir";
 import { ShopLockup, useShop } from "./shop";
 import { Loading, mexicoDateTime } from "./ui";
+import { appVersion } from "./version";
 
 type LivePromotion = {
   id: string;
@@ -480,6 +481,7 @@ export function MenuPage() {
                   Entrar
                 </Link>
               )}
+              <p className="pt-3 text-[10px] tracking-[0.12em] text-ink/35 uppercase">{appVersion}</p>
             </div>
           </div>
         </aside>

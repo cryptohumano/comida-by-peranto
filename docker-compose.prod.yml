@@ -20,7 +20,10 @@ services:
     restart: unless-stopped
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        APP_COMMIT: ${APP_COMMIT:-}
     container_name: el-irlandes-prod-app
     env_file: .env.production
     environment:

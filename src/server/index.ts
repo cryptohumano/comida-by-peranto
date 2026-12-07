@@ -269,7 +269,7 @@ app.use(
       scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com/gsi/style"],
       fontSrc: ["'self'", "data:"],
-      imgSrc: ["'self'", "data:", "blob:"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*.tile.openstreetmap.org", "https://tile.openstreetmap.org"],
       connectSrc: ["'self'", "https://accounts.google.com/gsi/"],
       frameSrc: ["https://accounts.google.com/gsi/"],
     },
@@ -388,6 +388,8 @@ function addressField(value: unknown): string {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const BETA_CONSENT_VERSION = "beta-cigo-v1-2026-12";
 
 function entityId(value: unknown, label: string): string {
   const id = text(value, label);
@@ -2461,6 +2463,28 @@ app.get("/api/audit/reconcile", async (c) => {
   return c.json(report);
 });
 
+app.get("/api/admin/beta-interest", async (c) => {
+  await requireActor(c, "users.manage");
+  const rows = await db.orm.public.BetaInterest.orderBy((row) => row.createdAt.desc()).all();
+  return c.json({
+    total: rows.length,
+    leads: rows.map((row) => ({
+      id: row.id,
+      actorId: row.actorId,
+      displayName: row.displayName,
+      email: row.email,
+      phone: row.phone,
+      consentEmail: row.consentEmail,
+      consentWhatsapp: row.consentWhatsapp,
+      status: row.status,
+      source: row.source,
+      consentVersion: row.consentVersion,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })),
+  });
+});
+
 app.get("/api/permissions", async (c) => {
   await requireActor(c, "users.manage");
   return c.json({ matrix: permissionMatrix() });
@@ -2545,9 +2569,12 @@ function visitWhen(date: Date) {
 app.get("/api/me/checkout", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("El checkout es de clientes", 403);
-  const addresses = await db.orm.public.CustomerAddress.where({ actorId: actor.id })
-    .orderBy((row) => row.createdAt.asc())
-    .all();
+  const [addresses, beta] = await Promise.all([
+    db.orm.public.CustomerAddress.where({ actorId: actor.id })
+      .orderBy((row) => row.createdAt.asc())
+      .all(),
+    db.orm.public.BetaInterest.where({ actorId: actor.id }).first(),
+  ]);
   const delivery = env.delivery;
   return c.json({
     customer: {
@@ -2558,6 +2585,14 @@ app.get("/api/me/checkout", async (c) => {
       did: actor.did,
     },
     addresses,
+    beta: beta
+      ? {
+          consentEmail: beta.consentEmail,
+          consentWhatsapp: beta.consentWhatsapp,
+          status: beta.status,
+          updatedAt: beta.updatedAt.toISOString(),
+        }
+      : null,
     coverage:
       delivery.configured && delivery.lat != null && delivery.lng != null
         ? {
@@ -2591,6 +2626,75 @@ app.put("/api/me/checkout", async (c) => {
     return tx.orm.public.Actor.where({ id: actor.id }).first();
   });
   return c.json({ actor: presentActor(updated!) });
+});
+
+app.post("/api/me/beta-interest", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("La beta de CiGo es para clientes", 403);
+  const body = await readJson(c);
+  const consentEmail = body.consentEmail === true;
+  const consentWhatsapp = body.consentWhatsapp === true;
+  const existingBeta = await db.orm.public.BetaInterest.where({ actorId: actor.id }).first();
+  if (!consentEmail && !consentWhatsapp && !existingBeta) {
+    throw new AppError("Elige al menos un canal para recibir novedades de la beta.");
+  }
+  let email: string | undefined;
+  if (optionalText(body.email)) email = emailField(body.email);
+  else if (consentEmail && actor.email) email = emailField(actor.email);
+  let phone: string | undefined;
+  if (optionalText(body.phone)) phone = phoneField(body.phone);
+  else if (consentWhatsapp && actor.phone) phone = phoneField(actor.phone);
+  if (consentEmail && !email) throw new AppError("Necesitamos tu correo para avisarte de la beta.");
+  if (consentWhatsapp && !phone) throw new AppError("Necesitamos tu WhatsApp para avisarte de la beta.");
+  if (email && email !== actor.email) {
+    const taken = await db.orm.public.Actor.where({ email }).first();
+    if (taken && taken.id !== actor.id) throw new AppError("Ese correo ya está en otra cuenta");
+  }
+  const beta = await db.transaction(async (tx) => {
+    if (email || phone) {
+      await tx.orm.public.Actor.where({ id: actor.id }).update({
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
+      });
+    }
+    const data = {
+      displayName: actor.displayName,
+      consentEmail,
+      consentWhatsapp,
+      consentVersion: BETA_CONSENT_VERSION,
+      status: consentEmail || consentWhatsapp ? "INTERESTED" : "OPTED_OUT",
+    };
+    const row = existingBeta
+      ? await tx.orm.public.BetaInterest.where({ id: existingBeta.id }).update({
+          ...data,
+          email: email ?? existingBeta.email ?? null,
+          phone: phone ?? existingBeta.phone ?? null,
+        })
+      : await tx.orm.public.BetaInterest.create({
+          actorId: actor.id,
+          source: "checkout",
+          ...data,
+          email: email ?? null,
+          phone: phone ?? null,
+        });
+    if (!row) throw new AppError("No se pudo guardar tu interés en la beta", 500);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "beta.interest",
+      entity: "BetaInterest",
+      entityId: row.id,
+      detail: { consentEmail, consentWhatsapp, consentVersion: BETA_CONSENT_VERSION, status: row.status },
+    });
+    return row;
+  });
+  return c.json({
+    beta: {
+      consentEmail: beta.consentEmail,
+      consentWhatsapp: beta.consentWhatsapp,
+      status: beta.status,
+      updatedAt: beta.updatedAt.toISOString(),
+    },
+  });
 });
 
 app.post("/api/me/addresses", async (c) => {

@@ -54,7 +54,15 @@ export function DeliveryZoneCheck() {
       fillColor: "#134e3f",
       fillOpacity: 0.08,
     }).addTo(map);
-    L.marker([coverage.center.lat, coverage.center.lng]).addTo(map).bindPopup(shop.name);
+    // Leaflet resuelve los iconos por defecto con rutas relativas al CSS y el
+    // bundler no las copia: se ve una imagen rota. Usamos un marcador propio.
+    const shopIcon = L.divIcon({
+      className: "",
+      html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#134e3f;border:3px solid #f6f1e6;box-shadow:0 1px 4px rgba(0,0,0,.35)"></span>',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9],
+    });
+    L.marker([coverage.center.lat, coverage.center.lng], { icon: shopIcon }).addTo(map).bindPopup(shop.name);
     const point = L.latLng(check.point.lat, check.point.lng);
     const markerColor = check.inside ? "#059669" : "#be3a3a";
     L.circleMarker(point, {
@@ -66,7 +74,9 @@ export function DeliveryZoneCheck() {
       .addTo(map)
       .bindPopup("Tu ubicación");
     map.fitBounds(zone.getBounds().extend(point), { padding: [24, 24] });
+    const sizeTimer = window.setTimeout(() => map.invalidateSize(), 0);
     return () => {
+      window.clearTimeout(sizeTimer);
       map.remove();
     };
   }, [coverage, check, shop.name]);

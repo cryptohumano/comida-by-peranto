@@ -8,7 +8,7 @@ import { allowed, useSession } from "./session";
 import { type Shop, useShop } from "./shop";
 import { useToast } from "./toast";
 import { Button, ConfirmAction, PageHeader, Segmented, Sheet } from "./components";
-import { Badge, Banner, CopyId, Modal, shortId } from "./ui";
+import { Badge, Banner, CopyId, Modal, shortId, mexicoDateTime } from "./ui";
 
 function AccountActions({
   id,
@@ -260,6 +260,100 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
           ))}
         </Sheet>
       ) : null}
+    </section>
+  );
+}
+
+function BetaPanel({ onError }: { onError: (message: string) => void }) {
+  const [leads, setLeads] = useState<{
+    id: string;
+    displayName: string | null;
+    email: string | null;
+    phone: string | null;
+    consentEmail: boolean;
+    consentWhatsapp: boolean;
+    status: string;
+    source: string;
+    createdAt: string;
+  }[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    api<{ leads: typeof leads }>("/api/admin/beta-interest")
+      .then((data) => setLeads(data.leads))
+      .catch((err: Error) => onError(err.message));
+  }, []);
+
+  function copyCsv() {
+    const header = "nombre,email,whatsapp,consent_email,consent_whatsapp,estado,origen,fecha";
+    const rows = leads.map((lead) =>
+      [
+        lead.displayName ?? "",
+        lead.email ?? "",
+        lead.phone ?? "",
+        lead.consentEmail ? "si" : "no",
+        lead.consentWhatsapp ? "si" : "no",
+        lead.status,
+        lead.source,
+        lead.createdAt,
+      ]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(","),
+    );
+    void navigator.clipboard?.writeText([header, ...rows].join("\n")).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    });
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-pine">Beta CiGo · lista de interés</h2>
+          <p className="text-xs text-ink/55">
+            {leads.length} {leads.length === 1 ? "persona" : "personas"} con consentimiento para avisos de la beta.
+          </p>
+        </div>
+        <button className="text-xs text-pine underline" onClick={copyCsv}>
+          {copied ? "Copiado" : "Copiar CSV"}
+        </button>
+      </div>
+      <div className="max-h-72 overflow-auto rounded-2xl border border-line bg-card">
+        <table className="data-table text-left text-sm">
+          <thead className="sticky top-0 bg-card text-ink/50">
+            <tr>
+              <th className="px-3 py-2">Persona</th>
+              <th>Contacto</th>
+              <th className="hidden sm:table-cell">Consentimiento</th>
+              <th className="hidden sm:table-cell">Fecha</th>
+            </tr>
+          </thead>
+          <tbody>
+            {leads.map((lead) => (
+              <tr key={lead.id} className="border-t border-line">
+                <td className="px-3 py-2 font-medium">{lead.displayName ?? "Sin nombre"}</td>
+                <td className="px-3 py-2 text-xs text-ink/60">
+                  {lead.phone ? <p>WA {lead.phone}</p> : null}
+                  {lead.email ? <p className="truncate">{lead.email}</p> : null}
+                </td>
+                <td className="hidden px-3 py-2 text-xs sm:table-cell">
+                  {lead.consentEmail ? "Email " : ""}
+                  {lead.consentWhatsapp ? "WhatsApp" : ""}
+                </td>
+                <td className="hidden px-3 py-2 text-xs sm:table-cell">{mexicoDateTime(lead.createdAt)}</td>
+              </tr>
+            ))}
+            {leads.length === 0 ? (
+              <tr>
+                <td className="px-3 py-4 text-ink/50" colSpan={4}>
+                  Todavía no hay interesados.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -1741,7 +1835,12 @@ export function AdminPage() {
           <CatalogBoard onError={setError} />
         </>
       ) : null}
-      {tab === "clientes" ? <CrmPanel onError={setError} /> : null}
+      {tab === "clientes" ? (
+        <div className="space-y-4">
+          <CrmPanel onError={setError} />
+          <BetaPanel onError={setError} />
+        </div>
+      ) : null}
       {tab === "config" ? (
         <>
           <SettingsPanel onError={setError} />

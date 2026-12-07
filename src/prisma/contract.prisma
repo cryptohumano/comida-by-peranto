@@ -228,6 +228,7 @@ model Actor {
   customerSales Sale[]           @relation("SaleCustomer")
   orders        Order[]           @relation("OrderCustomer")
   addresses     CustomerAddress[]
+  betaInterests BetaInterest[]
   stamps       LoyaltyStamp[]
   redemptions  LoyaltyRedemption[]
   credentials  IssuedCredential[]
@@ -250,6 +251,26 @@ model CustomerAddress {
 
   @@index([actorId])
   @@index([actorId, isDefault])
+}
+
+model BetaInterest {
+  id              Uuid     @id @onCreate(uuid(7))
+  actorId         Uuid?    @unique
+  actor           Actor?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  displayName     String?
+  email           String?
+  phone           String?
+  consentEmail    Boolean  @default(false)
+  consentWhatsapp Boolean  @default(false)
+  consentVersion  String?
+  source          String   @default("checkout")
+  status          String   @default("INTERESTED")
+  notes           String?
+  createdAt       DateTime @default(now()) @onCreate(now())
+  updatedAt       DateTime @default(now()) @onUpdate(now())
+
+  @@index([status])
+  @@index([createdAt])
 }
 
 model Session {

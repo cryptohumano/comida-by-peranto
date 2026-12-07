@@ -720,7 +720,7 @@ export function ComprasPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col gap-2 sm:h-[calc(100dvh-4.5rem)]">
+    <div className="flex min-h-[calc(100dvh-4.5rem)] w-full min-w-0 flex-col gap-2 overflow-x-hidden sm:h-[calc(100dvh-4.5rem)]">
       <PageHeader title="Compras" subtitle="Órdenes a comercios e insumos al almacén." />
       <Segmented
         options={[{ id: "anotar", label: "Anotar" }, { id: "ordenes", label: "Órdenes" }]}
@@ -729,8 +729,8 @@ export function ComprasPage() {
       />
       <Banner error={error} />
       {tab === "anotar" ? (
-        <div className="grid gap-2 sm:min-h-0 sm:flex-1 sm:grid-cols-[minmax(0,1fr)_18rem] sm:grid-rows-1">
-          <section className="min-h-0 space-y-2 sm:overflow-auto">
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:min-h-0 sm:flex-1 sm:grid-cols-[minmax(0,1fr)_18rem] sm:grid-rows-1">
+          <section className="min-h-0 w-full min-w-0 space-y-2 sm:overflow-auto">
             {editing ? (
               <p className="rounded-2xl bg-pine/10 px-3 py-2 text-sm text-pine">Estás modificando la orden #{editing.number}. Cambia el comercio, el pago o los insumos y guarda. Sigue pedida hasta que la recibas o la canceles.</p>
             ) : (
@@ -872,12 +872,12 @@ export function ComprasPage() {
             {draft.length ? (
               <ul className="space-y-1 text-sm">
                 {draft.map((line) => (
-                  <li key={line.key} className="flex items-center justify-between rounded-2xl bg-card px-3 py-2">
-                    <span>
-                      <span className="block">{amountLabel(Number(line.qty))} {unitChoice(line.qtyUnit).short} de {line.name}</span>
-                      {line.description ? <span className="block text-xs text-ink/60">{line.description}</span> : null}
+                  <li key={line.key} className="flex items-center justify-between gap-2 rounded-2xl bg-card px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block break-words">{amountLabel(Number(line.qty))} {unitChoice(line.qtyUnit).short} de {line.name}</span>
+                      {line.description ? <span className="block break-words text-xs text-ink/60">{line.description}</span> : null}
                     </span>
-                    <span className="flex items-center gap-3">
+                    <span className="flex shrink-0 items-center gap-3">
                       <span>{money(line.totalCents)}</span>
                       <button className="text-pine" onClick={() => editDraftLine(line)}>Cambiar</button>
                       <button className="text-brick" onClick={() => setDraft((rows) => rows.filter((row) => row.key !== line.key))}>Quitar</button>
@@ -888,7 +888,7 @@ export function ComprasPage() {
               </ul>
             ) : null}
           </section>
-          <section className="rounded-3xl border border-line bg-card p-2 sm:self-start sm:p-3">
+          <section className="w-full min-w-0 rounded-3xl border border-line bg-card p-2 sm:self-start sm:p-3">
             <div className="mb-2 grid gap-1">
               <div className={`rounded-xl px-3 py-2 text-left ${field === "cantidad" ? "bg-pine text-white" : "bg-paper"}`}>
                 <button type="button" className="block w-full text-left" onClick={() => setField("cantidad")}>
@@ -960,7 +960,7 @@ export function ComprasPage() {
           </section>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
           <div className="flex gap-1.5 overflow-x-auto">
             {[["TODAS", "Todas"], ["ORDERED", "Pedidas"], ["RECEIVED", "Recibidas"], ["CANCELLED", "Canceladas"]].map(([id, label]) => (
               <button key={id} className={`shrink-0 rounded-full px-3 py-1 text-sm ${filter === id ? "bg-pine text-[#f6f1e6]" : "bg-card"}`} onClick={() => setFilter(id!)}>
@@ -969,7 +969,7 @@ export function ComprasPage() {
             ))}
             <button className="shrink-0 rounded-full bg-card px-3 py-1 text-sm" onClick={() => { setPayAt(mexicoDateTimeInput()); setPaying(true); }}>Abonar</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-line bg-card">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-2xl border border-line bg-card">
             <table className="data-table text-left text-sm">
               <thead className="sticky top-0 bg-card text-ink/50">
                 <tr>

@@ -2980,6 +2980,7 @@ function isMapsHost(host: string) {
 
 function mapsCoordinates(text: string) {
   const patterns = [
+    /\/(?:search|place|dir)\/(-?\d{1,3}(?:\.\d+)?),\+?(-?\d{1,3}(?:\.\d+)?)/,
     /@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
     /!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
     /[?&](?:q|query|ll|center|destination)=(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
@@ -3032,17 +3033,50 @@ function mapsAddressFromUrl(url: URL) {
   return null;
 }
 
+async function reverseGeocode(latitude: number, longitude: number) {
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/reverse");
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("lat", String(latitude));
+    url.searchParams.set("lon", String(longitude));
+    url.searchParams.set("accept-language", "es");
+    const response = await fetch(url, {
+      headers: { "user-agent": "ElIrlandes/1.0 (https://comida.peranto.app)" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { display_name?: string; address?: Record<string, string> };
+    const row = data.address ?? {};
+    const parts = [
+      row.road,
+      row.house_number,
+      row.neighbourhood ?? row.suburb,
+      row.city ?? row.town ?? row.village,
+    ].filter(Boolean);
+    const label = parts.length ? parts.join(", ") : data.display_name;
+    return label ? label.slice(0, 240) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function mapsResult(url: URL) {
+  const coordinates = mapsCoordinates(url.toString());
+  const address = mapsAddressFromUrl(url);
+  if (!coordinates && !address) return null;
+  const finalAddress =
+    address ?? (coordinates ? await reverseGeocode(coordinates.latitude, coordinates.longitude) : null);
+  return { ...(coordinates ?? {}), address: finalAddress, resolvedUrl: url.toString() };
+}
+
 async function resolveMapsLink(raw: string) {
   let current = new URL(raw.trim());
   if (!/^https?:$/.test(current.protocol) || !isMapsHost(current.hostname)) {
     throw new AppError("Pega un link de Google Maps o Apple Maps");
   }
   for (let step = 0; step < 6; step += 1) {
-    const coordinates = mapsCoordinates(current.toString());
-    const address = mapsAddressFromUrl(current);
-    if (coordinates || address) {
-      return { ...(coordinates ?? {}), address, resolvedUrl: current.toString() };
-    }
+    const result = await mapsResult(current);
+    if (result) return result;
     if (!MAPS_SHORT_HOSTS.has(current.hostname)) break;
     const response = await fetch(current.toString(), {
       method: "GET",
@@ -3056,12 +3090,11 @@ async function resolveMapsLink(raw: string) {
     if (!isMapsHost(next.hostname)) throw new AppError("Ese link lleva a otro sitio");
     current = next;
   }
-  const coordinates = mapsCoordinates(current.toString());
-  const address = mapsAddressFromUrl(current);
-  if (!coordinates && !address) {
+  const result = await mapsResult(current);
+  if (!result) {
     throw new AppError("No pude leer la dirección de ese link. Abre el mapa y usa Compartir → Copiar link.");
   }
-  return { ...(coordinates ?? {}), address, resolvedUrl: current.toString() };
+  return result;
 }
 
 app.post("/api/me/addresses/parse-link", async (c) => {

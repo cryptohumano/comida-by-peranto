@@ -129,9 +129,9 @@ export function DeliveryZoneCheck() {
   const inside = check.kind === "done" ? check.inside : false;
   const whatsappMessage =
     check.kind === "done"
-      ? `Hola, quiero pedir entrega a pie. La página me ubica a ${formatDistance(check.distance)} del puesto (${
-          check.inside ? "dentro" : "fuera"
-        } de la zona). Comparto mi ubicación y dirección exacta: `
+      ? `Hola, necesito apoyo con mi pedido en línea de El Irlandés. La página me ubica a ${formatDistance(
+          check.distance,
+        )} del puesto (${check.inside ? "dentro" : "fuera"} de la zona).`
       : "";
   const whatsappUrl =
     coverage.orderUrl && !coverage.preview ? whatsappHref(coverage.orderUrl, whatsappMessage) : null;
@@ -189,7 +189,7 @@ export function DeliveryZoneCheck() {
                     rel="noreferrer"
                     className="rounded-xl border border-pine px-4 py-2 text-sm font-semibold text-pine"
                   >
-                    Pedir por WhatsApp
+                    ¿Dudas? Escríbenos por WhatsApp
                   </a>
                 ) : null}
               </>

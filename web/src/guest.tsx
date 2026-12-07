@@ -410,7 +410,7 @@ export function MenuPage() {
   const heroItem = items.find((item) => item.hasImage) ?? items[0] ?? null;
   const heroImage = heroItem?.hasImage ? itemPhoto(heroItem.id, heroItem.imageRev) : null;
   const steps = [
-    { n: "01", title: "Elige", text: "Arma tu pedido con lo que hay hoy en el horno." },
+    { n: "01", title: "Elige", text: "Entra con CiGo, Aura, Google o tu correo y arma tu pedido con lo que hay hoy en el horno." },
     { n: "02", title: "Confirma", text: "Revisamos disponibilidad y te mandamos la cotización." },
     { n: "03", title: "Recoge o recibe", text: "Paga y pasa por tus papas, o te las llevamos si estás cerca." },
   ];

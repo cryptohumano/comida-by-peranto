@@ -95,9 +95,11 @@ UBER_EATS_URL=https://www.uber.com/eats/restaurants/ejemplo
 ORDER_WHATSAPP_URL=https://wa.me/521234567890?text=Hola
 ```
 
+Tienda actual de Uber Eats: `https://www.ubereats.com/store/el-irlandes-mx/_VDo1FBVT7Gn8aJC9JMzPg`.
+
 Las coordenadas definen el círculo en Leaflet y son lo único necesario para que aparezca el bloque. Las URLs son opcionales: si faltan, el bloque muestra solo **Pedir en línea** y **Pedir para recoger**. La distancia se calcula en el navegador (Haversine); la ubicación del cliente no se guarda.
 
-Dentro de la zona el botón principal es **Pedir en línea**; WhatsApp queda como opción secundaria y solo se muestra cuando `ORDER_WHATSAPP_URL` es real. Fuera de la zona se ofrece Uber Eats (si está configurado) o recoger en el puesto.
+Dentro de la zona el botón principal es **Pedir en línea**; WhatsApp queda como apoyo al cliente (dudas, problemas para entrar o seguimiento) y solo se muestra cuando `ORDER_WHATSAPP_URL` es real. Los pedidos no se toman por WhatsApp para no saltarse la validación de zona, el pago ni el seguimiento. Fuera de la zona se ofrece Uber Eats (si está configurado) o recoger en el puesto.
 
 La comprobación del navegador es solo orientativa. El servidor vuelve a validar la zona al crear el pedido: exige dirección y coordenadas, y rechaza cualquier punto fuera del radio. En **Pedidos** el operador ve la dirección declarada, la distancia y un enlace al mapa para confirmar que coinciden antes de aceptar. Si no coinciden, puede cancelar.
 

@@ -376,6 +376,18 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## WhatsApp de apoyo
+
+- El pedido en línea se hace en `https://comida.peranto.app/pedir` y requiere
+  cuenta (CiGo, Aura, Google o correo).
+- WhatsApp no es el canal principal de pedidos: sirve para dudas, problemas
+  para entrar, direcciones, estado del pedido o pedidos especiales.
+- No conviene tomar pedidos por WhatsApp porque se saltan la validación de
+  zona, el pago y el seguimiento.
+- Respuesta sugerida: “¡Hola! Para pedir entra a
+  https://comida.peranto.app/pedir, crea tu cuenta o usa Google/CiGo/Aura. Ahí
+  eliges, ves el total y pagas. Si tienes problema, dime y te ayudo.”
+
 ## Versión visible
 
 - La barra lateral de administración y el menú público muestran versión y

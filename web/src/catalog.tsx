@@ -28,6 +28,8 @@ type Item = {
   stockMilli: number;
   minStockMilli: number;
   active: boolean;
+  seasonal: boolean;
+  sortOrder: number;
   hasImage: boolean;
   imageRev: number;
   recipeCostCents: number | null;
@@ -223,6 +225,8 @@ export function CatalogBoard({
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
   const [scan, setScan] = useState("");
+  const [ordering, setOrdering] = useState(false);
+  const [orderRows, setOrderRows] = useState<Item[]>([]);
 
   async function load() {
     const data = await api<{ items: Item[] }>("/api/items");
@@ -276,6 +280,31 @@ export function CatalogBoard({
     }
   }
 
+  function startOrdering() {
+    setOrderRows(items.filter((item) => item.kind === "PRODUCTO"));
+    setOrdering(true);
+  }
+
+  function moveOrder(index: number, delta: number) {
+    setOrderRows((rows) => {
+      const target = index + delta;
+      if (target < 0 || target >= rows.length) return rows;
+      const next = [...rows];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  async function saveOrder() {
+    await api("/api/items/reorder", {
+      method: "POST",
+      body: JSON.stringify({ ids: orderRows.map((item) => item.id) }),
+    });
+    setOrdering(false);
+    await load();
+    toast.ok("Orden del menú guardado");
+  }
+
   function startCreate(nextKind: "INSUMO" | "PRODUCTO") {
     setSkuTouched(false);
     setSku("");
@@ -290,8 +319,8 @@ export function CatalogBoard({
   }
 
   function exportCatalog() {
-    const header = ["clave", "nombre", "tipo", "unidad", "existencias", "minimo", "costo", "precio"];
-    const body = shown.map((item) => [item.sku, item.name, item.kind, item.unit, String(item.stockMilli / 1000), String(item.minStockMilli / 1000), (item.costCents / 100).toFixed(2), (item.priceCents / 100).toFixed(2)]);
+    const header = ["clave", "nombre", "tipo", "unidad", "existencias", "minimo", "costo", "precio", "temporada", "orden"];
+    const body = shown.map((item) => [item.sku, item.name, item.kind, item.unit, String(item.stockMilli / 1000), String(item.minStockMilli / 1000), (item.costCents / 100).toFixed(2), (item.priceCents / 100).toFixed(2), item.seasonal ? "si" : "no", String(item.sortOrder)]);
     const csv = [header, ...body].map((row) => row.map((cell) => `"${cell.replaceAll("\"", "\"\"")}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -352,6 +381,8 @@ export function CatalogBoard({
         active: form.get("active") === "on",
         ...(item.kind === "PRODUCTO"
           ? {
+              seasonal: form.get("seasonal") === "on",
+              sortOrder: whole(String(form.get("sortOrder") ?? item.sortOrder), "El orden"),
               description: String(form.get("description") ?? ""),
               portion: String(form.get("portion") ?? ""),
               allergens: String(form.get("allergens") ?? ""),
@@ -421,6 +452,15 @@ export function CatalogBoard({
               {label}
             </button>
           ))}
+          {items.some((item) => item.kind === "PRODUCTO") ? (
+            <button
+              type="button"
+              className="rounded-full border border-pine px-3 py-1 text-sm font-medium text-pine"
+              onClick={startOrdering}
+            >
+              Ordenar menú
+            </button>
+          ) : null}
         </div>
         <div className="overflow-x-auto">
         <table className="data-table text-left text-sm">
@@ -437,7 +477,10 @@ export function CatalogBoard({
             {pageRows.map((item) => (
               <tr key={item.id} className="border-t border-line hover:bg-slate-50">
                 <td className="px-3 py-2">
-                  <p className="font-semibold">{item.name}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                    {item.name}
+                    {item.seasonal ? <Badge tone="warn">De temporada</Badge> : null}
+                  </p>
                   <p className="font-mono text-xs text-ink/50">{item.sku}</p>
                 </td>
                 <td className="hidden px-3 py-2 sm:table-cell">
@@ -640,6 +683,24 @@ export function CatalogBoard({
                 <Measure name="min" defaultValue={String(editing.minStockMilli / 1000)} unit={editUnit} />
               </Field>
             </div>
+            {editing.kind === "PRODUCTO" ? (
+              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-2">
+                <Field label="Orden en el menú">
+                  <input
+                    name="sortOrder"
+                    inputMode="numeric"
+                    className="w-full rounded-xl border border-line px-3 py-2"
+                    defaultValue={editing.sortOrder}
+                  />
+                  <p className="mt-1 text-xs text-ink/50">
+                    Menor número aparece primero. También puedes usar «Ordenar menú».
+                  </p>
+                </Field>
+                <div className="flex items-end pb-1">
+                  <Switch name="seasonal" defaultChecked={editing.seasonal} label="De temporada" />
+                </div>
+              </div>
+            ) : null}
             <Switch name="active" defaultChecked={editing.active} label="Activo en el puesto" />
             <button className="rounded-xl bg-moss px-3 py-2 font-semibold text-white">Guardar</button>
           </form>
@@ -719,6 +780,59 @@ export function CatalogBoard({
         </aside>
       ) : null}
       </div>
+      {ordering ? (
+        <Modal title="Orden del menú" onClose={() => setOrdering(false)}>
+          <p className="text-sm text-ink/65">
+            Los productos de arriba aparecen primero en el menú público. Los inactivos no se muestran, pero conservan
+            su lugar.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {orderRows.map((item, index) => (
+              <li key={item.id} className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+                <span className="w-6 text-xs text-ink/40">{index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{item.name}</p>
+                  <p className="text-[11px] text-ink/50">
+                    {item.sku}
+                    {item.active ? "" : " · inactivo"}
+                    {item.seasonal ? " · de temporada" : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="rounded-lg border border-line px-2 py-1 text-sm disabled:opacity-30"
+                  disabled={index === 0}
+                  onClick={() => moveOrder(index, -1)}
+                  aria-label={`Subir ${item.name}`}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-line px-2 py-1 text-sm disabled:opacity-30"
+                  disabled={index === orderRows.length - 1}
+                  onClick={() => moveOrder(index, 1)}
+                  aria-label={`Bajar ${item.name}`}
+                >
+                  ↓
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              className="rounded-xl bg-pine px-4 py-2 text-sm font-semibold text-white"
+              onClick={() => void saveOrder().catch((err: Error) => onError(err.message))}
+            >
+              Guardar orden
+            </button>
+            <button type="button" className="rounded-xl border border-line px-4 py-2 text-sm" onClick={() => setOrdering(false)}>
+              Cancelar
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       <form className="sticky bottom-0 z-20 -mx-3 flex gap-2 border-t border-line bg-paper/95 px-3 py-3 backdrop-blur md:-mx-6 md:px-6" onSubmit={findScanned}>
         <input className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm" placeholder="Escanear clave o código de barras" value={scan} onChange={(event) => setScan(event.target.value)} autoComplete="off" />
         <button className="rounded-xl bg-pine px-4 py-2 text-sm font-semibold text-white">Abrir</button>

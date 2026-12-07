@@ -376,6 +376,16 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Menú: orden y temporada
+
+- Cada producto tiene un `sortOrder`; el número menor aparece primero.
+- En **Inventario → Catálogo** hay un botón **Ordenar menú** para subir o bajar
+  productos y guardar el orden. También se puede editar el campo
+  **Orden en el menú** en la ficha del producto.
+- El interruptor **De temporada** muestra la etiqueta «De temporada» en el menú
+  público, en la ficha del producto y en `/pedir`.
+- Los productos inactivos conservan su lugar en el orden, pero no se muestran.
+
 ## WhatsApp de apoyo
 
 - El pedido en línea se hace en `https://comida.peranto.app/pedir` y requiere

@@ -51,6 +51,7 @@ type MenuItem = {
   priceCents: number;
   deliveryPriceCents: number;
   uberPriceCents: number;
+  seasonal: boolean;
   listPriceCents?: number | null;
   promotion?: (Partial<LivePromotion> & { name: string; live: boolean }) | null;
   hasImage: boolean;
@@ -612,7 +613,14 @@ export function MenuPage() {
                             <p className="font-mono text-[11px] text-ink/35">
                               {String(index + 1).padStart(2, "0")}
                             </p>
-                            <h3 className="mt-1 text-xl font-semibold text-ink">{item.name}</h3>
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              <h3 className="text-xl font-semibold text-ink">{item.name}</h3>
+                              {item.seasonal ? (
+                                <span className="rounded-full bg-[#f4e3c8] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-copper uppercase">
+                                  De temporada
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
                           <p className="shrink-0 text-lg font-semibold tabular-nums text-pine">
                             {money(item.priceCents)}
@@ -774,6 +782,11 @@ export function MenuPage() {
             <div className="rounded-2xl bg-card p-5 text-ink">
               <p className="text-xs font-semibold tracking-[0.16em] text-copper uppercase">Ficha</p>
               <h2 className="type-h2 mt-1 text-pine">{photo.name}</h2>
+              {photo.seasonal ? (
+                <span className="mt-1 inline-block rounded-full bg-[#f4e3c8] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-copper uppercase">
+                  De temporada
+                </span>
+              ) : null}
               <p className="numeric mt-2 text-xl font-semibold">{menuPrice(photo)}</p>
               {photo.promotion?.live ? <p className="text-sm text-copper">{photo.promotion.name}</p> : null}
               <div className="mt-3 grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center text-[11px]">

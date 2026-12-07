@@ -398,6 +398,8 @@ model Item {
   stockMilli         Int          @default(0)
   minStockMilli Int          @default(0)
   active        Boolean      @default(true)
+  seasonal      Boolean      @default(false)
+  sortOrder     Int          @default(0)
   imageData     String?
   imageRev      Int          @default(0)
   recipeUses    RecipeLine[] @relation("RecipeProduct")
@@ -412,6 +414,7 @@ model Item {
   promotions    Promotion[]
   createdAt     DateTime     @default(now()) @onCreate(now())
 
+  @@index([kind, active, sortOrder])
   @@check(expression: sql`"stockMilli" >= 0`, name: "Item_stock_nonnegative")
   @@check(expression: sql`"costCents" >= 0`, name: "Item_cost_nonnegative")
   @@check(expression: sql`"priceCents" >= 0`, name: "Item_price_nonnegative")

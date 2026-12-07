@@ -23,6 +23,7 @@ type MenuItem = {
   priceCents: number;
   deliveryPriceCents: number | null;
   uberPriceCents: number;
+  seasonal: boolean;
   hasImage: boolean;
   imageRev: number;
 };
@@ -860,7 +861,14 @@ export function PedirPage() {
                           </span>
                         </div>
                         <div className="p-4">
-                          <h3 className="text-lg font-semibold text-ink">{item.name}</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-semibold text-ink">{item.name}</h3>
+                            {item.seasonal ? (
+                              <span className="rounded-full bg-[#f4e3c8] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-copper uppercase">
+                                De temporada
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-ink/60">
                             {item.description || "Hecha al momento."}
                           </p>

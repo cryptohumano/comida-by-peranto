@@ -502,6 +502,13 @@ function withoutImage<T extends { imageData: string | null }>(item: T) {
   return { ...rest, hasImage: Boolean(imageData) };
 }
 
+async function nextMenuSortOrder(tx: Tx) {
+  const last = await tx.orm.public.Item.where({ kind: "PRODUCTO" })
+    .orderBy((item) => item.sortOrder.desc())
+    .first();
+  return (last?.sortOrder ?? 0) + 10;
+}
+
 async function picturedRevs() {
   const rows = await db.orm.public.Item.where((item) => item.imageData.isNotNull()).select("id", "imageRev").all();
   return new Map(rows.map((row) => [row.id, row.imageRev]));
@@ -1177,8 +1184,8 @@ app.get("/api/items", async (c) => {
   await requireActor(c, "inventory.read");
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const [items, pictured, recipes, sales] = await Promise.all([
-    db.orm.public.Item.orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "createdAt")
+    db.orm.public.Item.orderBy((item) => item.sortOrder.asc()).orderBy((item) => item.name.asc())
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "seasonal", "sortOrder", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
@@ -1245,6 +1252,12 @@ app.post("/api/items", async (c) => {
     const sku = requested ? cleanSku(requested) : await uniqueSku(tx, cleanSku(skuFromName(name)));
     if (requested && await tx.orm.public.Item.where({ sku }).first()) throw new AppError("Esa clave ya existe");
     const basePrice = Math.max(0, assertInt(body.priceCents ?? 0, "Precio"));
+    const sortOrder =
+      kind === "PRODUCTO"
+        ? body.sortOrder !== undefined
+          ? Math.max(0, assertInt(body.sortOrder, "Orden del menú"))
+          : await nextMenuSortOrder(tx)
+        : 0;
     const created = await tx.orm.public.Item.create({
       sku,
       name,
@@ -1256,6 +1269,8 @@ app.post("/api/items", async (c) => {
       deliveryPriceCents: Math.max(0, assertInt(body.deliveryPriceCents ?? basePrice, "Precio domicilio")),
       uberPriceCents: Math.max(0, assertInt(body.uberPriceCents ?? basePrice, "Precio Uber Eats")),
       minStockMilli: Math.max(0, assertInt(body.minStockMilli ?? 0, "Mínimo")),
+      seasonal: kind === "PRODUCTO" && body.seasonal === true,
+      sortOrder,
     });
     await audit(tx, { actorId: actor.id, action: "catalog.create", entity: "Item", entityId: created.id });
     return created;
@@ -1277,6 +1292,8 @@ app.patch("/api/items/:id", async (c) => {
     unit?: "KG" | "G" | "L" | "ML" | "PZA";
     minStockMilli?: number;
     active?: boolean;
+    seasonal?: boolean;
+    sortOrder?: number;
     imageData?: string | null;
     imageRev?: number;
     description?: string;
@@ -1311,6 +1328,13 @@ app.patch("/api/items/:id", async (c) => {
     if (typeof body.active !== "boolean") throw new AppError("Activo debe ser sí o no");
     data.active = body.active;
   }
+  if (body.seasonal !== undefined) {
+    if (typeof body.seasonal !== "boolean") throw new AppError("De temporada debe ser sí o no");
+    data.seasonal = body.seasonal;
+  }
+  if (body.sortOrder !== undefined) {
+    data.sortOrder = Math.max(0, assertInt(body.sortOrder, "Orden del menú"));
+  }
   const item = await db.transaction(async (tx) => {
     const current = await tx.orm.public.Item.where({ id }).first();
     if (!current) throw new AppError("Artículo no encontrado", 404);
@@ -1328,6 +1352,32 @@ app.patch("/api/items/:id", async (c) => {
   });
   if (!item) throw new AppError("Artículo no encontrado", 404);
   return c.json({ item: withoutImage(item) });
+});
+
+app.post("/api/items/reorder", async (c) => {
+  const actor = await requireActor(c, "catalog.manage");
+  const body = await readJson(c);
+  if (!Array.isArray(body.ids)) throw new AppError("Falta el orden del menú");
+  const ids = body.ids.map((value) => entityId(value, "Producto"));
+  if (ids.length === 0) throw new AppError("El menú no tiene productos");
+  if (new Set(ids).size !== ids.length) throw new AppError("Hay productos repetidos en el orden");
+  await db.transaction(async (tx) => {
+    const products = await tx.orm.public.Item.where({ kind: "PRODUCTO" }).select("id").all();
+    const valid = new Set(products.map((row) => row.id));
+    if (ids.some((id) => !valid.has(id))) {
+      throw new AppError("Hay un producto que no existe o no es de menú");
+    }
+    for (let index = 0; index < ids.length; index += 1) {
+      await tx.orm.public.Item.where({ id: ids[index] }).update({ sortOrder: (index + 1) * 10 });
+    }
+    await audit(tx, {
+      actorId: actor.id,
+      action: "catalog.reorder",
+      entity: "Item",
+      detail: { count: ids.length },
+    });
+  });
+  return c.json({ ok: true });
 });
 
 app.delete("/api/items/:id", async (c) => {
@@ -2493,8 +2543,9 @@ app.get("/api/permissions", async (c) => {
 async function menuItems() {
   const [items, pictured, promos] = await Promise.all([
     db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
+      .orderBy((item) => item.sortOrder.asc())
       .orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents", "deliveryPriceCents", "uberPriceCents")
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents", "deliveryPriceCents", "uberPriceCents", "seasonal")
       .all(),
     picturedRevs(),
     activePromotionsByItem(db),
@@ -2519,6 +2570,7 @@ async function menuItems() {
       priceCents: unitPriceCents,
       deliveryPriceCents: item.deliveryPriceCents,
       uberPriceCents: item.uberPriceCents,
+      seasonal: item.seasonal,
       listPriceCents: onPromo ? basePriceCents : null,
       promotion: promo ? presentPromotion(promo, basePriceCents) : null,
       hasImage: pictured.has(item.id),

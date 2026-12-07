@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'beb79ebf12ddf415cb16c5cbe4e234daea45624b4107eeb1e5a7ef743a85ee94'>;
+  StorageHashBase<'72e45b002184702d7671b34efc20d347381d62dda75852aa45b7e1055190ecb5'>;
 export type ExecutionHash =
   ExecutionHashBase<'7261f3cc837857e0bd6766929062cbc001604efa6fa96343c873a5a46f7dd9d2'>;
 export type ProfileHash =
@@ -926,8 +926,10 @@ export namespace Models {
     portion: FieldOutputTypes['public']['Item']['portion'];
     priceCents: FieldOutputTypes['public']['Item']['priceCents'];
     proteinDg: FieldOutputTypes['public']['Item']['proteinDg'];
+    seasonal: FieldOutputTypes['public']['Item']['seasonal'];
     sku: FieldOutputTypes['public']['Item']['sku'];
     sodiumMg: FieldOutputTypes['public']['Item']['sodiumMg'];
+    sortOrder: FieldOutputTypes['public']['Item']['sortOrder'];
     stockMilli: FieldOutputTypes['public']['Item']['stockMilli'];
     uberPriceCents: FieldOutputTypes['public']['Item']['uberPriceCents'];
     unit: FieldOutputTypes['public']['Item']['unit'];
@@ -2848,6 +2850,16 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly seasonal: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
                 readonly sku: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -2855,6 +2867,16 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly sodiumMg: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly sortOrder: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: false;
@@ -2893,7 +2915,14 @@ type ContractBase = Omit<
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [{ readonly columns: readonly ['sku'] }];
-              indexes: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'Item_kind_active_sortOrder_idx_a33ce809';
+                  readonly prefix: 'Item_kind_active_sortOrder_idx';
+                  readonly columns: readonly ['kind', 'active', 'sortOrder'];
+                  readonly unique: false;
+                },
+              ];
               foreignKeys: readonly [];
             };
             readonly JournalEntry: {
@@ -7210,11 +7239,19 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly seasonal: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly sku: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly sodiumMg: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sortOrder: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
@@ -7365,8 +7402,10 @@ type ContractBase = Omit<
                 readonly portion: { readonly column: 'portion' };
                 readonly priceCents: { readonly column: 'priceCents' };
                 readonly proteinDg: { readonly column: 'proteinDg' };
+                readonly seasonal: { readonly column: 'seasonal' };
                 readonly sku: { readonly column: 'sku' };
                 readonly sodiumMg: { readonly column: 'sodiumMg' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
                 readonly stockMilli: { readonly column: 'stockMilli' };
                 readonly uberPriceCents: { readonly column: 'uberPriceCents' };
                 readonly unit: { readonly column: 'unit' };

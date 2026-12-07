@@ -3060,9 +3060,43 @@ async function reverseGeocode(latitude: number, longitude: number) {
   }
 }
 
+async function forwardGeocode(address: string) {
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("q", address);
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("accept-language", "es");
+    const response = await fetch(url, {
+      headers: { "user-agent": "ElIrlandes/1.0 (https://comida.peranto.app)" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { lat?: string; lon?: string }[];
+    const first = data[0];
+    if (!first?.lat || !first?.lon) return null;
+    const latitude = Number(first.lat);
+    const longitude = Number(first.lon);
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      return null;
+    }
+    return { latitude, longitude };
+  } catch {
+    return null;
+  }
+}
+
 async function mapsResult(url: URL) {
-  const coordinates = mapsCoordinates(url.toString());
+  let coordinates = mapsCoordinates(url.toString());
   const address = mapsAddressFromUrl(url);
+  if (!coordinates && address) coordinates = await forwardGeocode(address);
   if (!coordinates && !address) return null;
   const finalAddress =
     address ?? (coordinates ? await reverseGeocode(coordinates.latitude, coordinates.longitude) : null);
@@ -3104,6 +3138,16 @@ app.post("/api/me/addresses/parse-link", async (c) => {
   const url = text(body.url, "Link de Maps");
   const parsed = await resolveMapsLink(url);
   return c.json(parsed);
+});
+
+app.post("/api/me/addresses/reverse", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);
+  const body = await readJson(c);
+  const latitude = coordinate(body.latitude, "Latitud", -90, 90);
+  const longitude = coordinate(body.longitude, "Longitud", -180, 180);
+  const address = await reverseGeocode(latitude, longitude);
+  return c.json({ address });
 });
 
 app.post("/api/me/addresses", async (c) => {

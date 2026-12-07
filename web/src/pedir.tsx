@@ -189,6 +189,7 @@ export function PedirPage() {
   const [mapsLink, setMapsLink] = useState("");
   const [mapsNote, setMapsNote] = useState("");
   const [mapsBusy, setMapsBusy] = useState(false);
+  const [linkCoords, setLinkCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [scheduledFor, setScheduledFor] = useState(() => mexicoDateTimeInput(new Date(Date.now() + 60 * 60_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -494,6 +495,7 @@ export function PedirPage() {
     setLocationState("");
     setMapsLink("");
     setMapsNote("");
+    setLinkCoords(null);
     return result.address;
   }
 
@@ -558,6 +560,11 @@ export function PedirPage() {
   }
 
   function locate() {
+    if (linkCoords) {
+      validateLinkGps(linkCoords);
+      setMapsNote("Estás usando la ubicación del link. Para usar tu ubicación actual, pulsa «Usar mi ubicación en su lugar».");
+      return;
+    }
     if (!navigator.geolocation) {
       setError("Este dispositivo no tiene ubicación");
       return;
@@ -575,6 +582,44 @@ export function PedirPage() {
         setError(err.message || "No se pudo obtener la ubicación");
       },
       { enableHighAccuracy: true, timeout: 10_000 },
+    );
+  }
+
+  function replaceLinkWithGps() {
+    if (!navigator.geolocation) {
+      setError("Este dispositivo no tiene ubicación");
+      return;
+    }
+    setMapsNote("Ubicando…");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setCoords(point);
+        setLinkCoords(null);
+        setMapsLink("");
+        setLocationState(
+          `GPS: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)} · precisión ${Math.round(position.coords.accuracy)} m`,
+        );
+        setMapsNote("Usando tu ubicación actual. Actualizando la dirección…");
+        api<{ address: string | null }>("/api/me/addresses/reverse", {
+          method: "POST",
+          body: JSON.stringify({ latitude: point.lat, longitude: point.lng }),
+        })
+          .then((data) => {
+            if (data.address) setAddress(data.address);
+            else setAddress("");
+            setMapsNote("Usando tu ubicación actual. Revisa que la dirección coincida.");
+          })
+          .catch(() => {
+            setAddress("");
+            setMapsNote("Usando tu ubicación actual. Escribe la dirección o una referencia.");
+          });
+      },
+      (err) => {
+        setMapsNote("");
+        setError(err.message || "No se pudo obtener la ubicación");
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     );
   }
 
@@ -608,6 +653,7 @@ export function PedirPage() {
       (position) => {
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         setCoords(point);
+        setLinkCoords(null);
         setLocationState(
           `GPS: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)} · precisión ${Math.round(position.coords.accuracy)} m`,
         );
@@ -633,6 +679,7 @@ export function PedirPage() {
       if (data.latitude != null && data.longitude != null) {
         const point = { lat: data.latitude, lng: data.longitude };
         setCoords(point);
+        setLinkCoords(point);
         setLocationState(`Link: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`);
         setMapsNote("Link leído. Validando con tu GPS…");
         validateLinkGps(point);
@@ -1215,13 +1262,32 @@ export function PedirPage() {
                         {mapsNote ? <p className="mt-1 text-[11px] text-pine">{mapsNote}</p> : null}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
-                          onClick={locate}
-                        >
-                          Usar mi ubicación
-                        </button>
+                        {linkCoords ? (
+                          <>
+                            <button
+                              type="button"
+                              className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
+                              onClick={locate}
+                            >
+                              Validar link con mi GPS
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink/70"
+                              onClick={replaceLinkWithGps}
+                            >
+                              Usar mi ubicación en su lugar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
+                            onClick={locate}
+                          >
+                            Usar mi ubicación
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="rounded-xl bg-pine px-3 py-2 text-xs font-semibold text-white"
@@ -1239,6 +1305,7 @@ export function PedirPage() {
                             setLocationState("");
                             setMapsLink("");
                             setMapsNote("");
+                            setLinkCoords(null);
                           }}
                         >
                           Cancelar

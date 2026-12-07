@@ -95,7 +95,9 @@ UBER_EATS_URL=https://www.uber.com/eats/restaurants/ejemplo
 ORDER_WHATSAPP_URL=https://wa.me/521234567890?text=Hola
 ```
 
-Tienda actual de Uber Eats: `https://www.ubereats.com/store/el-irlandes-mx/_VDo1FBVT7Gn8aJC9JMzPg`.
+Tienda actual de Uber Eats: `https://www.ubereats.com/mx-en/store/el-irlandes-mx/_VDo1FBVT7Gn8aJC9JMzPg`.
+
+WhatsApp de apoyo del puesto: `https://wa.me/525621208481` (se usa para dudas y soporte, no para tomar pedidos).
 
 Las coordenadas definen el círculo en Leaflet y son lo único necesario para que aparezca el bloque. Las URLs son opcionales: si faltan, el bloque muestra solo **Pedir en línea** y **Pedir para recoger**. La distancia se calcula en el navegador (Haversine); la ubicación del cliente no se guarda.
 

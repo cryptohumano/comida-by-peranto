@@ -29,6 +29,7 @@ type Item = {
   stockMilli: number;
   minStockMilli: number;
   active: boolean;
+  publicVisible: boolean;
   seasonal: boolean;
   sortOrder: number;
   credentialPrices: { id: string; schemaKey: string; label: string; priceCents: number }[];
@@ -406,6 +407,7 @@ export function CatalogBoard({
         active: form.get("active") === "on",
         ...(item.kind === "PRODUCTO"
           ? {
+              publicVisible: form.get("publicVisible") === "on",
               seasonal: form.get("seasonal") === "on",
               sortOrder: whole(String(form.get("sortOrder") ?? item.sortOrder), "El orden"),
               credentialPrices: credentialPrices
@@ -512,6 +514,7 @@ export function CatalogBoard({
                   <p className="flex flex-wrap items-center gap-1.5 font-semibold">
                     {item.name}
                     {item.seasonal ? <Badge tone="warn">De temporada</Badge> : null}
+                    {item.kind === "PRODUCTO" && !item.publicVisible ? <Badge tone="mute">Solo POS</Badge> : null}
                   </p>
                   <p className="font-mono text-xs text-ink/50">{item.sku}</p>
                 </td>
@@ -717,7 +720,7 @@ export function CatalogBoard({
               </Field>
             </div>
             {editing.kind === "PRODUCTO" ? (
-              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-2">
+              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-3">
                 <Field label="Orden en el menú">
                   <input
                     name="sortOrder"
@@ -729,6 +732,9 @@ export function CatalogBoard({
                     Menor número aparece primero. También puedes usar «Ordenar menú».
                   </p>
                 </Field>
+                <div className="flex items-end pb-1">
+                  <Switch name="publicVisible" defaultChecked={editing.publicVisible} label="Visible en menú" />
+                </div>
                 <div className="flex items-end pb-1">
                   <Switch name="seasonal" defaultChecked={editing.seasonal} label="De temporada" />
                 </div>

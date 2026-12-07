@@ -1,0 +1,192 @@
+[
+  {
+    "id": "column.public.DidChallenge.completedActorId",
+    "label": "Add column \"completedActorId\" to \"DidChallenge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "completedActorId",
+        "table": "DidChallenge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"completedActorId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedActorId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"completedActorId\" on \"DidChallenge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"completedActorId\"",
+        "sql": "ALTER TABLE \"public\".\"DidChallenge\" ADD COLUMN \"completedActorId\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"completedActorId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedActorId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"completedActorId\" on \"DidChallenge\""
+        }
+      },
+      {
+        "description": "verify column \"completedActorId\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedActorId",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.DidChallenge.completedAt",
+    "label": "Add column \"completedAt\" to \"DidChallenge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "completedAt",
+        "table": "DidChallenge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"completedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"completedAt\" on \"DidChallenge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"completedAt\"",
+        "sql": "ALTER TABLE \"public\".\"DidChallenge\" ADD COLUMN \"completedAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"completedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"completedAt\" on \"DidChallenge\""
+        }
+      },
+      {
+        "description": "verify column \"completedAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "DidChallenge",
+          "completedAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Item.publicVisible",
+    "label": "Add column \"publicVisible\" to \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "publicVisible",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"publicVisible\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "publicVisible"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"publicVisible\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"publicVisible\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"publicVisible\" bool DEFAULT true NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"publicVisible\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "publicVisible"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"publicVisible\" on \"Item\""
+        }
+      },
+      {
+        "description": "verify column \"publicVisible\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "publicVisible",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"publicVisible\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "publicVisible",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

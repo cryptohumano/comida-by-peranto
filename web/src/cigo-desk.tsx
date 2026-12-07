@@ -456,9 +456,9 @@ function CodeStep({
   );
 }
 
-export function QrCamera({ onCode }: { onCode: (value: string) => void }) {
+export function QrCamera({ onCode, autoStart = false }: { onCode: (value: string) => void; autoStart?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(autoStart);
   const [note, setNote] = useState("");
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;

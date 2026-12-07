@@ -998,6 +998,27 @@ app.post("/api/auth/cigo/challenge", async (c) => {
   return c.json({ challengeId: row.id, link, qr: await codeImage(link) });
 });
 
+app.get("/api/auth/cigo/challenge/:id", async (c) => {
+  const challengeId = entityId(c.req.param("id"), "Reto");
+  const claimed = await db.transaction(async (tx) => {
+    const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+    if (!challenge || challenge.purpose !== "cigo-login") return { status: "INVALID" as const };
+    if (challenge.origin !== requestOrigin(c)) return { status: "INVALID" as const };
+    if (challenge.expiresAt.getTime() <= Date.now()) return { status: "EXPIRED" as const };
+    if (!challenge.completedActorId) return { status: "PENDING" as const };
+    const actorId = challenge.completedActorId;
+    await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({
+      completedActorId: null,
+    });
+    return { status: "COMPLETED" as const, actorId };
+  });
+  if (claimed.status !== "COMPLETED") return c.json({ status: claimed.status });
+  const actor = await db.orm.public.Actor.where({ id: claimed.actorId }).first();
+  if (!actor) return c.json({ status: "PENDING" });
+  await issueSession(c, actor.id, "DID");
+  return c.json({ status: "COMPLETED", actor: presentActor(actor, "DID") });
+});
+
 app.post("/api/auth/cigo/enter", async (c) => {
   const body = await readJson(c);
   const ip = clientIp(c);
@@ -1031,7 +1052,11 @@ app.post("/api/auth/cigo/enter", async (c) => {
       if (cred && cred.actorId !== customer.id) {
         await tx.orm.public.IssuedCredential.where({ id: cred.id }).update({ actorId: customer.id });
       }
-      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({
+        consumedAt: new Date(),
+        completedActorId: customer.id,
+        completedAt: new Date(),
+      });
       await audit(tx, {
         actorId: customer.id,
         action: "auth.cigo",
@@ -1231,7 +1256,7 @@ app.get("/api/items", async (c) => {
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const [items, pictured, recipes, sales, credentialRows] = await Promise.all([
     db.orm.public.Item.orderBy((item) => item.sortOrder.asc()).orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "seasonal", "sortOrder", "createdAt")
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "publicVisible", "seasonal", "sortOrder", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
@@ -1341,6 +1366,7 @@ app.patch("/api/items/:id", async (c) => {
     unit?: "KG" | "G" | "L" | "ML" | "PZA";
     minStockMilli?: number;
     active?: boolean;
+    publicVisible?: boolean;
     seasonal?: boolean;
     sortOrder?: number;
     imageData?: string | null;
@@ -1376,6 +1402,10 @@ app.patch("/api/items/:id", async (c) => {
   if (body.active !== undefined) {
     if (typeof body.active !== "boolean") throw new AppError("Activo debe ser sí o no");
     data.active = body.active;
+  }
+  if (body.publicVisible !== undefined) {
+    if (typeof body.publicVisible !== "boolean") throw new AppError("Visible en menú debe ser sí o no");
+    data.publicVisible = body.publicVisible;
   }
   if (body.seasonal !== undefined) {
     if (typeof body.seasonal !== "boolean") throw new AppError("De temporada debe ser sí o no");
@@ -2681,7 +2711,7 @@ app.get("/api/permissions", async (c) => {
 
 async function menuItems(customerId?: string) {
   const [items, pictured, promos, reviewRows, credentialRows] = await Promise.all([
-    db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
+    db.orm.public.Item.where({ kind: "PRODUCTO", active: true, publicVisible: true })
       .orderBy((item) => item.sortOrder.asc())
       .orderBy((item) => item.name.asc())
       .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents", "deliveryPriceCents", "uberPriceCents", "seasonal")

@@ -302,6 +302,8 @@ model DidChallenge {
   purpose    String
   expiresAt  DateTime
   consumedAt DateTime?
+  completedActorId Uuid?
+  completedAt DateTime?
   createdAt  DateTime  @default(now()) @onCreate(now())
 }
 
@@ -405,6 +407,7 @@ model Item {
   stockMilli         Int          @default(0)
   minStockMilli Int          @default(0)
   active        Boolean      @default(true)
+  publicVisible Boolean      @default(true)
   seasonal      Boolean      @default(false)
   sortOrder     Int          @default(0)
   imageData     String?

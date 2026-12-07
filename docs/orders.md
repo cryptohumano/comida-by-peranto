@@ -376,6 +376,24 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Visibilidad de productos
+
+- Cada producto tiene **Visible en menú**. Si se apaga, el producto sigue
+  disponible en el punto de venta, pero no aparece en el menú público ni en
+  `/pedir`, y el servidor rechaza pedidos en línea de ese producto.
+- Útil para precios de mostrador que no deben publicarse, como la Papa
+  Estudiante.
+
+## Acceso con CiGo
+
+- El navegador crea un reto y muestra el QR.
+- CiGo lo escanea y firma; la página del navegador consulta el reto cada dos
+  segundos y entra sola cuando CiGo termina.
+- En Android aparece el botón **Abrir CiGo**; en computadora se escanea el QR
+  con la app CiGo.
+- La cámara para leer el código de respuesta se abre directo al pulsar el
+  botón.
+
 ## Precios con credencial
 
 - Un producto puede tener uno o varios **precios con credencial**.

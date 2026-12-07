@@ -460,7 +460,9 @@ async function priceLines(
   let subtotalCents = 0;
   for (const [itemId, line] of [...merged.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const item = await tx.orm.public.Item.where({ id: itemId }).forUpdate().first();
-    if (!item || !item.active || item.kind !== "PRODUCTO") throw new AppError("Ese producto no está disponible");
+    if (!item || !item.active || item.kind !== "PRODUCTO" || !item.publicVisible) {
+      throw new AppError("Ese producto no está disponible");
+    }
     let unitPriceCents = channelPriceCents(item, channel);
     if (channel === "RUTA") {
       const promo = promos.get(item.id);

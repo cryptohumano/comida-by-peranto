@@ -2308,6 +2308,23 @@
           },
           "DidChallenge": {
             "fields": {
+              "completedActorId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "completedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "consumedAt": {
                 "nullable": true,
                 "type": {
@@ -2370,6 +2387,12 @@
             "relations": {},
             "storage": {
               "fields": {
+                "completedActorId": {
+                  "column": "completedActorId"
+                },
+                "completedAt": {
+                  "column": "completedAt"
+                },
                 "consumedAt": {
                   "column": "consumedAt"
                 },
@@ -2900,6 +2923,13 @@
                   "kind": "scalar"
                 }
               },
+              "publicVisible": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "seasonal": {
                 "nullable": false,
                 "type": {
@@ -3193,6 +3223,9 @@
                 },
                 "proteinDg": {
                   "column": "proteinDg"
+                },
+                "publicVisible": {
+                  "column": "publicVisible"
                 },
                 "seasonal": {
                   "column": "seasonal"
@@ -8426,6 +8459,19 @@
             },
             "DidChallenge": {
               "columns": {
+                "completedActorId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
+                },
+                "completedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "consumedAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -9039,6 +9085,15 @@
                   "default": {
                     "kind": "literal",
                     "value": 0
+                  },
+                  "nullable": false
+                },
+                "publicVisible": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
                   },
                   "nullable": false
                 },
@@ -13136,7 +13191,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7360911e8296535c9f0c10dc3e189207a7cf71005d75a40aff74961d88a1950d"
+    "storageHash": "d36c3d5a1506cf28f36715a08221f61a06c3e11e0c2c6596bc837ced70738610"
   },
   "execution": {
     "executionHash": "1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5",

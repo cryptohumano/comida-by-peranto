@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'7360911e8296535c9f0c10dc3e189207a7cf71005d75a40aff74961d88a1950d'>;
+  StorageHashBase<'d36c3d5a1506cf28f36715a08221f61a06c3e11e0c2c6596bc837ced70738610'>;
 export type ExecutionHash =
   ExecutionHashBase<'1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5'>;
 export type ProfileHash =
@@ -875,6 +875,8 @@ export namespace Models {
     readonly [RelationKeys]?: never;
   };
   export type public_DidChallenge = {
+    completedActorId: FieldOutputTypes['public']['DidChallenge']['completedActorId'];
+    completedAt: FieldOutputTypes['public']['DidChallenge']['completedAt'];
     consumedAt: FieldOutputTypes['public']['DidChallenge']['consumedAt'];
     createdAt: FieldOutputTypes['public']['DidChallenge']['createdAt'];
     expiresAt: FieldOutputTypes['public']['DidChallenge']['expiresAt'];
@@ -940,6 +942,7 @@ export namespace Models {
     portion: FieldOutputTypes['public']['Item']['portion'];
     priceCents: FieldOutputTypes['public']['Item']['priceCents'];
     proteinDg: FieldOutputTypes['public']['Item']['proteinDg'];
+    publicVisible: FieldOutputTypes['public']['Item']['publicVisible'];
     seasonal: FieldOutputTypes['public']['Item']['seasonal'];
     sku: FieldOutputTypes['public']['Item']['sku'];
     sodiumMg: FieldOutputTypes['public']['Item']['sodiumMg'];
@@ -2400,6 +2403,19 @@ type ContractBase = Omit<
             };
             readonly DidChallenge: {
               columns: {
+                readonly completedActorId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly completedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
                 readonly consumedAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -2894,6 +2910,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly publicVisible: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
                   };
                   readonly many: false;
                 };
@@ -7180,6 +7206,18 @@ type ContractBase = Omit<
           };
           readonly DidChallenge: {
             readonly fields: {
+              readonly completedActorId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly completedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly consumedAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -7226,6 +7264,8 @@ type ContractBase = Omit<
               readonly table: 'DidChallenge';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly completedActorId: { readonly column: 'completedActorId' };
+                readonly completedAt: { readonly column: 'completedAt' };
                 readonly consumedAt: { readonly column: 'consumedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly expiresAt: { readonly column: 'expiresAt' };
@@ -7523,6 +7563,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly publicVisible: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly seasonal: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
@@ -7708,6 +7752,7 @@ type ContractBase = Omit<
                 readonly portion: { readonly column: 'portion' };
                 readonly priceCents: { readonly column: 'priceCents' };
                 readonly proteinDg: { readonly column: 'proteinDg' };
+                readonly publicVisible: { readonly column: 'publicVisible' };
                 readonly seasonal: { readonly column: 'seasonal' };
                 readonly sku: { readonly column: 'sku' };
                 readonly sodiumMg: { readonly column: 'sodiumMg' };

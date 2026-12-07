@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -1237,11 +1237,12 @@ const inflightCodes = new Set<string>();
 
 function openInCigo(link: string) {
   const android = /Android/i.test(navigator.userAgent);
-  if (!android) return;
+  if (!android) return false;
   const url = new URL(link);
   const body = `${url.host}${url.pathname}${url.search}`;
   const fallback = encodeURIComponent(window.location.href);
   window.location.href = `intent://${body}#Intent;scheme=aura;package=app.peranto.aura;S.browser_fallback_url=${fallback};end`;
+  return true;
 }
 
 export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) => void; flat?: boolean }) {
@@ -1251,6 +1252,8 @@ export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) =
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [camera, setCamera] = useState(false);
+  const onEnterRef = useRef(onEnter);
+  onEnterRef.current = onEnter;
 
   async function submit(challengeId: string, value: string) {
     setBusy(true);
@@ -1276,6 +1279,30 @@ export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) =
     setSearch({}, { replace: true });
     void submit(challengeId, incoming);
   }, [search, setSearch]);
+
+  useEffect(() => {
+    if (!challenge) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      api<{ status: string; actor?: Actor }>(`/api/auth/cigo/challenge/${challenge.challengeId}`)
+        .then((data) => {
+          if (!active) return;
+          if (data.status === "COMPLETED" && data.actor) {
+            window.clearInterval(timer);
+            onEnterRef.current(data.actor);
+          } else if (data.status === "EXPIRED" || data.status === "INVALID") {
+            window.clearInterval(timer);
+            setError("El reto expiró. Prepara uno nuevo.");
+            setChallenge(null);
+          }
+        })
+        .catch(() => undefined);
+    }, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [challenge?.challengeId]);
 
   async function openChallenge() {
     setBusy(true);
@@ -1306,16 +1333,19 @@ export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) =
           {challenge.qr ? (
             <img src={challenge.qr} alt="Código para CiGo" className="mx-auto w-52 rounded-2xl bg-white p-2" />
           ) : null}
-          <Button className="w-full" onClick={() => openInCigo(challenge.link)}>
-            Abrir CiGo
-          </Button>
-          <p className="text-center text-xs text-ink/60">
-            En el teléfono abre la app. En la computadora, CiGo lee el código con su cámara.
-          </p>
+          {/Android/i.test(navigator.userAgent) ? (
+            <Button className="w-full" onClick={() => openInCigo(challenge.link)}>
+              Abrir CiGo
+            </Button>
+          ) : (
+            <p className="text-center text-xs text-ink/60">
+              Escanea este código con la app CiGo desde tu teléfono. Esta página se actualizará sola al terminar.
+            </p>
+          )}
           <Button variant="secondary" className="w-full" onClick={() => setCamera((open) => !open)}>
-            {camera ? "Cerrar cámara" : "Leer el código de respuesta"}
+            {camera ? "Cerrar cámara" : "Leer el código de respuesta con la cámara"}
           </Button>
-          {camera ? <QrCamera onCode={(value) => void submit(challenge.challengeId, value)} /> : null}
+          {camera ? <QrCamera autoStart onCode={(value) => void submit(challenge.challengeId, value)} /> : null}
           <textarea
             className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-xs"
             rows={3}

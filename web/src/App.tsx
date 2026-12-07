@@ -3,11 +3,17 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "reac
 import { api } from "./api";
 import { presentCredential, signDid } from "./aura";
 import { ComprasPage } from "./compras";
+import { ActivosPage } from "./activos";
 import { FinanzasPage } from "./finanzas";
 import { GananciasPage } from "./ganancias";
+import { MetasPage } from "./metas";
+import { PedidosPage } from "./pedidos";
+import { PedidosConfigPage } from "./pedidos-config";
+import { PedirPage } from "./pedir";
 import { CigoLogin, GuestShell, MenuPage, PublicMenu } from "./guest";
 import { ContabilidadPage } from "./libros";
 import { Button, PasswordInput, StaffBottomNav } from "./components";
+import { ChangePasswordPage } from "./change-password";
 import { InventarioPage } from "./inventario";
 import { OperacionPage } from "./operacion";
 import { PosPage } from "./pos";
@@ -30,7 +36,10 @@ const NAV = [
   { to: "/inventario", label: "Inventario", permission: "inventory.read" },
   { to: "/compras", label: "Compras", permission: "purchases.manage" },
   { to: "/finanzas", label: "Finanzas", permission: "ledger.read" },
+  { to: "/activos", label: "Activos", permission: "assets.read" },
+  { to: "/pedidos", label: "Pedidos", permission: "orders.read" },
   { to: "/ganancias", label: "Ganancias", permission: "reports.profit" },
+  { to: "/metas", label: "Metas", permission: "reports.profit" },
   { to: "/contabilidad", label: "Contabilidad", permission: "ledger.read" },
   { to: "/admin", label: "Administración", permission: "users.manage" },
   { to: "/auditoria", label: "Auditoría", permission: "audit.read" },
@@ -41,6 +50,8 @@ const ROLE: Record<string, string> = {
   CONTADOR: "Contabilidad",
   OPERADOR: "Horno",
   CAJERO: "Caja",
+  PEDIDOS: "Pedidos",
+  REPARTIDOR: "Repartidor",
   CLIENTE: "Cliente",
 };
 
@@ -187,7 +198,10 @@ function Shell() {
             <div className="border-t border-white/10 px-5 py-4 text-sm">
               <p className="font-medium">{actor.displayName}</p>
               <p className="text-[#e7c7a4]">{ROLE[actor.role] ?? actor.role}</p>
-              <button className="mt-3 text-left text-[#f6f1e6]/80 underline" onClick={() => void logout()}>
+              <NavLink to="/cambiar-contrasena" className="mt-3 block text-[#f6f1e6]/80 underline">
+                Cambiar contraseña
+              </NavLink>
+              <button className="mt-2 text-left text-[#f6f1e6]/80 underline" onClick={() => void logout()}>
                 Cerrar sesión
               </button>
             </div>
@@ -207,13 +221,110 @@ function Shell() {
           <Route path="/inventario" element={<Gate permission="inventory.read"><InventarioPage /></Gate>} />
           <Route path="/compras" element={<Gate permission="purchases.manage"><ComprasPage /></Gate>} />
           <Route path="/finanzas" element={<Gate permission="ledger.read"><FinanzasPage /></Gate>} />
+          <Route path="/activos" element={<Gate permission="assets.read"><ActivosPage /></Gate>} />
           <Route path="/ganancias" element={<Gate permission="reports.profit"><GananciasPage /></Gate>} />
+          <Route path="/metas" element={<Gate permission="reports.profit"><MetasPage /></Gate>} />
+          <Route path="/pedidos" element={<Gate permission="orders.read"><PedidosPage /></Gate>} />
+          <Route path="/pedidos/config" element={<Gate permission="orders.settings"><PedidosConfigPage /></Gate>} />
+          <Route path="/pedir" element={<Gate permission="menu.read"><PedirPage /></Gate>} />
           <Route path="/contabilidad" element={<Gate permission="ledger.read"><ContabilidadPage /></Gate>} />
           <Route path="/admin" element={<Gate permission="users.manage"><AdminPage /></Gate>} />
           <Route path="/auditoria" element={<Gate permission="audit.read"><AuditoriaPage /></Gate>} />
         </Routes>
       </main>
       <StaffBottomNav actor={actor} />
+    </div>
+  );
+}
+
+type GoogleCredentialResponse = { credential?: string };
+type GoogleIdentity = {
+  accounts: {
+    id: {
+      initialize: (options: {
+        client_id: string;
+        callback: (response: GoogleCredentialResponse) => void;
+        ux_mode?: "popup" | "redirect";
+      }) => void;
+      renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
+    };
+  };
+};
+
+function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) => void; flat?: boolean }) {
+  const [config, setConfig] = useState<{ enabled: boolean; clientId: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const onEnterRef = useRef(onEnter);
+  onEnterRef.current = onEnter;
+
+  useEffect(() => {
+    api<{ enabled: boolean; clientId: string | null }>("/api/auth/google/config")
+      .then(setConfig)
+      .catch(() => setConfig({ enabled: false, clientId: null }));
+  }, []);
+
+  useEffect(() => {
+    if (!config?.enabled || !config.clientId) return;
+    const container = document.getElementById("google-signin");
+    if (!container) return;
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      const google = (window as unknown as { google?: GoogleIdentity }).google;
+      if (!google) {
+        setError("No se pudo cargar Google.");
+        return;
+      }
+      google.accounts.id.initialize({
+        client_id: config.clientId!,
+        ux_mode: "popup",
+        callback: (response) => {
+          if (!response.credential) {
+            setError("Google no devolvió credencial.");
+            return;
+          }
+          setBusy(true);
+          setError("");
+          api<{ actor: Actor }>("/api/auth/google", {
+            method: "POST",
+            body: JSON.stringify({ credential: response.credential }),
+          })
+            .then((data) => onEnterRef.current(data.actor))
+            .catch((err: Error) => setError(err.message))
+            .finally(() => setBusy(false));
+        },
+      });
+      google.accounts.id.renderButton(container, {
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "pill",
+        locale: "es",
+        width: 320,
+      });
+    };
+    script.onerror = () => setError("No se pudo cargar Google.");
+    document.body.appendChild(script);
+    return () => {
+      script.remove();
+      container.innerHTML = "";
+    };
+  }, [config]);
+
+  if (!config?.enabled) return null;
+
+  return (
+    <div className={flat ? "" : "rounded-3xl border border-line bg-card p-6 shadow-sm"}>
+      <h2 className="type-h2">Entrar con Google</h2>
+      <p className="mt-1 text-sm text-ink/60">
+        Para clientes. Tus tickets y lealtad quedan en tu cuenta.
+      </p>
+      <div id="google-signin" className="mt-4 flex justify-center" />
+      {busy ? <p className="mt-2 text-sm text-ink/60">Conectando…</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-brick">{error}</p> : null}
     </div>
   );
 }
@@ -303,148 +414,149 @@ function LoginPage() {
   }
 
   return (
-    <div className="mx-auto grid min-h-screen max-w-5xl items-center gap-10 px-6 py-12 md:grid-cols-2">
-      <section>
-        <p className="text-sm tracking-[0.18em] text-copper uppercase">Puesto de papas</p>
-        <h1 className="mt-3">
-          <ShopLockup name={shop.name} mark={shop.mark} titleClass="type-display italic text-pine" markClass="h-16 w-16 rounded-2xl object-cover" />
-        </h1>
-        <p className="mt-5 max-w-md text-lg text-ink/80">
-          Clientes: DID o Member. Personal del puesto: mismo DID vinculado en Admin; el correo solo si lo dejaron como respaldo.
+    <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[1.05fr_0.95fr]">
+      <section className="relative hidden overflow-hidden bg-pine px-10 py-14 text-[#f6f1e6] lg:flex lg:flex-col lg:justify-between">
+        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full border border-white/10" />
+        <div className="relative">
+          <p className="text-xs tracking-[0.24em] text-[#e7c7a4] uppercase">Puesto de papas</p>
+          <h1 className="mt-4">
+            <ShopLockup
+              name={shop.name}
+              mark={shop.mark}
+              titleClass="font-display text-5xl italic leading-none text-white"
+              markClass="h-16 w-16 rounded-2xl object-cover"
+            />
+          </h1>
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-[#f6f1e6]/75">
+            Papas al horno, hechas al momento. Entra para pedir, ver tus visitas y llevar tu cuenta.
+          </p>
+          <NavLink
+            to="/menu"
+            className="mt-8 inline-flex rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold text-white"
+          >
+            Ver el menú
+          </NavLink>
+        </div>
+        <p className="relative text-xs text-[#e7c7a4]">
+          Clientes con CiGo, Aura o Google. Personal con su DID o correo.
         </p>
-        <NavLink to="/menu" className="mt-4 inline-block text-sm text-pine underline">Ver el menú</NavLink>
       </section>
-      <div className="space-y-4">
-      <CigoLogin onEnter={(next) => void enter(next)} />
-      <form onSubmit={onPassword} className="rounded-3xl border border-line bg-card p-6 shadow-sm">
-        <h2 className="type-h2">Entrar</h2>
-        <label className="mt-4 block text-sm">
-          Correo
-          <input aria-label="Correo" autoComplete="username" className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <div className="mt-3">
-          <PasswordInput label="Contraseña" value={password} onChange={setPassword} autoComplete="current-password" />
-        </div>
-        {error ? <p role="alert" className="mt-3 text-sm text-brick">{error}</p> : null}
-        {auraHint ? <p className="mt-3 text-sm text-pine">{auraHint}</p> : null}
-        <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy}>
-          Entrar con contraseña
-        </Button>
-        <div className="my-4 h-px bg-line" />
-        <label className="block text-sm">
-          Red del DID
-          <select className="mt-1 w-full rounded-xl border border-line bg-paper px-3 py-2" value={network} onChange={(e) => setNetwork(e.target.value)}>
-            <option value="paseo">paseo</option>
-            <option value="hardhat">hardhat</option>
-            <option value="localhost">localhost</option>
-            <option value="baseSepolia">baseSepolia</option>
-            <option value="arbitrumSepolia">arbitrumSepolia</option>
-          </select>
-        </label>
-        <div className="mt-3 grid gap-2">
-          <button
-            type="button"
-            className="rounded-xl border border-pine px-4 py-2 text-pine disabled:opacity-50"
-            disabled={busy}
-            onClick={() => void onAura()}
-          >
-            {busy ? "Conectando con Aura…" : "Entrar con Aura"}
-          </button>
-          <p className="text-xs text-ink/60">
-            Firma un reto con tu DID. Si es la primera vez, Aura pedirá autorizar este sitio (una ventana).
+
+      <main className="flex min-h-screen items-start justify-center px-4 py-6 sm:px-6 lg:items-center lg:px-12 lg:py-8">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center justify-between lg:hidden">
+            <ShopLockup
+              name={shop.name}
+              mark={shop.mark}
+              titleClass="font-display text-xl italic text-pine"
+              markClass="h-9 w-9 rounded-lg object-cover"
+            />
+            <NavLink to="/menu" className="text-sm text-ink/50">
+              Menú
+            </NavLink>
+          </div>
+
+          <div className="rounded-[2rem] border border-line bg-card p-5 shadow-[0_24px_60px_rgb(28_25_21_/_10%)] sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.18em] text-copper uppercase">Acceso</p>
+                <h2 className="type-h1 mt-1 text-pine">Entrar</h2>
+                <p className="mt-1 text-sm text-ink/60">Clientes y personal del puesto.</p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <CigoLogin flat onEnter={(next) => void enter(next)} />
+
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-line" />
+                <span className="text-[10px] tracking-[0.18em] text-ink/35 uppercase">o</span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="w-full rounded-xl border border-pine px-4 py-2.5 text-sm font-semibold text-pine disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void onAura()}
+                >
+                  {busy ? "Conectando con Aura…" : "Entrar con Aura"}
+                </button>
+                <details className="mt-2 text-xs text-ink/50">
+                  <summary className="cursor-pointer">Red del DID</summary>
+                  <select
+                    className="mt-2 w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+                    value={network}
+                    onChange={(e) => setNetwork(e.target.value)}
+                  >
+                    <option value="paseo">paseo</option>
+                    <option value="hardhat">hardhat</option>
+                    <option value="localhost">localhost</option>
+                    <option value="baseSepolia">baseSepolia</option>
+                    <option value="arbitrumSepolia">arbitrumSepolia</option>
+                  </select>
+                </details>
+              </div>
+
+              <GoogleLoginButton flat onEnter={(next) => void enter(next)} />
+
+              <details className="rounded-xl border border-line bg-paper px-3 py-2">
+                <summary className="cursor-pointer text-sm font-semibold text-ink/70">
+                  Personal del puesto · correo y contraseña
+                </summary>
+                <form onSubmit={onPassword} className="mt-3 space-y-3">
+                  <label className="block text-sm">
+                    Correo
+                    <input
+                      aria-label="Correo"
+                      autoComplete="username"
+                      className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </label>
+                  <PasswordInput
+                    label="Contraseña"
+                    value={password}
+                    onChange={setPassword}
+                    autoComplete="current-password"
+                  />
+                  <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+                    Entrar con contraseña
+                  </Button>
+                </form>
+              </details>
+
+              <details className="text-xs text-ink/55">
+                <summary className="cursor-pointer font-semibold text-pine">Presentar credencial Member</summary>
+                <p className="mt-2 leading-relaxed">
+                  Prueba quién eres sin contraseña y enlaza lealtad.
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 rounded-xl border border-line px-4 py-2 text-sm disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void onCredential()}
+                >
+                  {busy ? "Esperando credencial…" : "Presentar credencial"}
+                </button>
+              </details>
+
+              {error ? (
+                <p role="alert" className="text-sm text-brick">
+                  {error}
+                </p>
+              ) : null}
+              {auraHint ? <p className="text-sm text-pine">{auraHint}</p> : null}
+            </div>
+          </div>
+          <p className="mt-4 text-center text-[11px] leading-relaxed text-ink/40">
+            Al entrar aceptas que tu visita quede en tu cuenta. No compartimos tus datos.
           </p>
-          <button
-            type="button"
-            className="rounded-xl border border-line px-4 py-2 disabled:opacity-50"
-            disabled={busy}
-            onClick={() => void onCredential()}
-          >
-            {busy ? "Esperando credencial…" : "Presentar credencial Member"}
-          </button>
-          <p className="text-xs text-ink/60">
-            Presenta tu Member de este local: prueba quién eres sin contraseña y enlaza lealtad.
-          </p>
         </div>
-      </form>
-      </div>
-    </div>
-  );
-}
-
-function ChangePasswordPage() {
-  const { actor, setActor } = useSession();
-  const navigate = useNavigate();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (next.length < 12) {
-      setError("La contraseña necesita al menos 12 caracteres");
-      return;
-    }
-    if (next !== confirm) {
-      setError("Las contraseñas no coinciden");
-      return;
-    }
-    setBusy(true);
-    try {
-      const data = await api<{ actor: Actor }>("/api/auth/password", {
-        method: "POST",
-        body: JSON.stringify({ currentPassword: current, newPassword: next }),
-      });
-      setActor(data.actor);
-      navigate(data.actor.role === "CLIENTE" ? "/menu" : "/tablero", { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cambiar la contraseña");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!actor) return <Navigate to="/login" replace />;
-  if (!actor.mustChangePassword) {
-    return <Navigate to={actor.role === "CLIENTE" ? "/menu" : "/tablero"} replace />;
-  }
-
-  return (
-    <div className="mx-auto max-w-md px-4 py-10">
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-line bg-card p-6">
-        <div>
-          <h1 className="type-h1 text-pine">Cambia tu contraseña</h1>
-          <p className="mt-1 text-sm text-ink/70">
-            Por seguridad, define una contraseña nueva antes de seguir operando.
-          </p>
-        </div>
-        <PasswordInput
-          label="Contraseña actual"
-          value={current}
-          onChange={setCurrent}
-          autoComplete="current-password"
-        />
-        <PasswordInput
-          label="Contraseña nueva"
-          value={next}
-          onChange={setNext}
-          autoComplete="new-password"
-          hint="Mínimo 12 caracteres"
-        />
-        <PasswordInput
-          label="Repite la contraseña nueva"
-          value={confirm}
-          onChange={setConfirm}
-          autoComplete="new-password"
-          hint={confirm && next === confirm ? "Coinciden ✓" : "Deben coincidir"}
-        />
-        {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
-          {busy ? "Guardando…" : "Guardar contraseña"}
-        </Button>
-      </form>
+      </main>
     </div>
   );
 }

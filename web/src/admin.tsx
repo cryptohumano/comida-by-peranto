@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "./api";
 import { holderDid, saveCredential, signDid } from "./aura";
 import { CatalogBoard } from "./catalog";
@@ -168,6 +169,8 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
               <select className="mt-1 w-full rounded-xl border border-line px-3 py-2" value={promoteRole} onChange={(e) => setPromoteRole(e.target.value)}>
                 <option value="CAJERO">Caja</option>
                 <option value="OPERADOR">Horno</option>
+                <option value="PEDIDOS">Pedidos</option>
+                <option value="REPARTIDOR">Repartidor</option>
                 <option value="CONTADOR">Contabilidad</option>
                 <option value="ADMIN">Administración</option>
               </select>
@@ -1510,6 +1513,8 @@ export function AdminPage() {
     CONTADOR: "Contabilidad",
     OPERADOR: "Horno",
     CAJERO: "Caja",
+    PEDIDOS: "Pedidos",
+    REPARTIDOR: "Repartidor",
     CLIENTE: "Cliente",
   };
   const editing = users.find((user) => user.id === editingId) ?? null;
@@ -1555,6 +1560,12 @@ export function AdminPage() {
       <Banner error={error} />
       {tab === "personal" ? (
         <>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-2">
+            <p className="text-sm text-ink/70">Cambia la contraseña de tu propia cuenta de administración.</p>
+            <Link className="text-sm font-semibold text-pine underline" to="/cambiar-contrasena">
+              Cambiar mi contraseña
+            </Link>
+          </div>
           <p className="text-sm text-ink/60">
             Lo elegante: alta con <strong>DID vinculado</strong> y entrada por Aura. Correo y contraseña son opcionales (rescate).
           </p>
@@ -1593,6 +1604,8 @@ export function AdminPage() {
             <select className="rounded-xl border border-line px-3 py-2" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="CAJERO">Caja</option>
               <option value="OPERADOR">Horno</option>
+              <option value="PEDIDOS">Pedidos</option>
+              <option value="REPARTIDOR">Repartidor</option>
               <option value="CONTADOR">Contabilidad</option>
               <option value="ADMIN">Administración</option>
             </select>
@@ -1640,6 +1653,8 @@ export function AdminPage() {
                 >
                   <option value="CAJERO">Caja</option>
                   <option value="OPERADOR">Horno</option>
+                  <option value="PEDIDOS">Pedidos</option>
+                  <option value="REPARTIDOR">Repartidor</option>
                   <option value="CONTADOR">Contabilidad</option>
                   <option value="ADMIN">Administración</option>
                 </select>

@@ -2,11 +2,13 @@
 
 enum actor_role {
   @@type("pg/text@1")
-  ADMIN    = "ADMIN"
-  CONTADOR = "CONTADOR"
-  OPERADOR = "OPERADOR"
-  CAJERO   = "CAJERO"
-  CLIENTE  = "CLIENTE"
+  ADMIN     = "ADMIN"
+  CONTADOR  = "CONTADOR"
+  OPERADOR  = "OPERADOR"
+  CAJERO    = "CAJERO"
+  PEDIDOS   = "PEDIDOS"
+  REPARTIDOR = "REPARTIDOR"
+  CLIENTE   = "CLIENTE"
 }
 
 enum actor_status {
@@ -19,6 +21,7 @@ enum auth_method {
   @@type("pg/text@1")
   PASSWORD = "PASSWORD"
   DID      = "DID"
+  GOOGLE   = "GOOGLE"
 }
 
 enum account_kind {
@@ -32,15 +35,32 @@ enum account_kind {
 
 enum source_type {
   @@type("pg/text@1")
-  OPENING    = "OPENING"
-  PURCHASE   = "PURCHASE"
-  PRODUCTION = "PRODUCTION"
-  SALE       = "SALE"
-  WASTE      = "WASTE"
-  MANUAL     = "MANUAL"
-  SHIFT      = "SHIFT"
-  PAYMENT    = "PAYMENT"
-  FINANCE    = "FINANCE"
+  OPENING        = "OPENING"
+  PURCHASE       = "PURCHASE"
+  PRODUCTION     = "PRODUCTION"
+  SALE           = "SALE"
+  WASTE          = "WASTE"
+  INVENTORY_ADJUSTMENT = "INVENTORY_ADJUSTMENT"
+  MANUAL         = "MANUAL"
+  SHIFT          = "SHIFT"
+  PAYMENT        = "PAYMENT"
+  FINANCE        = "FINANCE"
+  ASSET_PURCHASE = "ASSET_PURCHASE"
+  DEPRECIATION   = "DEPRECIATION"
+  ASSET_DISPOSAL = "ASSET_DISPOSAL"
+}
+
+enum asset_status {
+  @@type("pg/text@1")
+  ACTIVE   = "ACTIVE"
+  DISPOSED = "DISPOSED"
+}
+
+enum asset_funding {
+  @@type("pg/text@1")
+  CAPITAL = "CAPITAL"
+  CAJA    = "CAJA"
+  BANCO   = "BANCO"
 }
 
 enum item_kind {
@@ -71,6 +91,7 @@ enum pay_with {
   CAJA    = "CAJA"
   BANCO   = "BANCO"
   CREDITO = "CREDITO"
+  RESERVA = "RESERVA"
 }
 
 enum shift_status {
@@ -90,6 +111,68 @@ enum pay_method {
   CASH     = "CASH"
   CARD     = "CARD"
   TRANSFER = "TRANSFER"
+}
+
+enum sale_channel {
+  @@type("pg/text@1")
+  RUTA      = "RUTA"
+  DOMICILIO = "DOMICILIO"
+  UBER_EATS = "UBER_EATS"
+}
+
+enum order_status {
+  @@type("pg/text@1")
+  REQUESTED       = "REQUESTED"
+  QUOTED          = "QUOTED"
+  ACCEPTED        = "ACCEPTED"
+  PENDING_DEPOSIT = "PENDING_DEPOSIT"
+  CONFIRMED       = "CONFIRMED"
+  IN_KITCHEN      = "IN_KITCHEN"
+  READY           = "READY"
+  OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+  DELIVERED       = "DELIVERED"
+  PICKED_UP       = "PICKED_UP"
+  CLOSED          = "CLOSED"
+  CANCELLED       = "CANCELLED"
+  EXPIRED         = "EXPIRED"
+  NO_SHOW         = "NO_SHOW"
+}
+
+enum order_fulfillment {
+  @@type("pg/text@1")
+  DELIVERY = "DELIVERY"
+  PICKUP   = "PICKUP"
+}
+
+enum order_payment_kind {
+  @@type("pg/text@1")
+  DEPOSIT = "DEPOSIT"
+  BALANCE = "BALANCE"
+  PENALTY = "PENALTY"
+  REFUND  = "REFUND"
+}
+
+enum order_payment_status {
+  @@type("pg/text@1")
+  PENDING   = "PENDING"
+  PAID      = "PAID"
+  REFUNDED  = "REFUNDED"
+  FAILED    = "FAILED"
+  CANCELLED = "CANCELLED"
+}
+
+enum order_payment_method {
+  @@type("pg/text@1")
+  PEY  = "PEY"
+  CASH = "CASH"
+  CARD = "CARD"
+}
+
+enum customer_charge_status {
+  @@type("pg/text@1")
+  PENDING = "PENDING"
+  PAID    = "PAID"
+  WAIVED  = "WAIVED"
 }
 
 enum waste_reason {
@@ -128,7 +211,9 @@ model Actor {
   mustChangePassword Boolean      @default(false)
   passwordChangedAt  DateTime?
   did               String?       @unique
+  googleSub         String?       @unique
   address      String?
+  phone        String?
   role         actor_role
   status       actor_status  @default(ACTIVE)
   createdAt    DateTime      @default(now()) @onCreate(now())
@@ -137,14 +222,34 @@ model Actor {
   purchases    Purchase[]
   batches      ProductionBatch[]
   wastes       WasteRecord[]
+  inventoryAdjustments InventoryAdjustment[]
   shifts       CashShift[]
   sales        Sale[]            @relation("SaleCashier")
   customerSales Sale[]           @relation("SaleCustomer")
+  orders        Order[]           @relation("OrderCustomer")
+  addresses     CustomerAddress[]
   stamps       LoyaltyStamp[]
   redemptions  LoyaltyRedemption[]
   credentials  IssuedCredential[]
+  assets       Asset[]
 
   @@index([role])
+}
+
+model CustomerAddress {
+  id        Uuid     @id @onCreate(uuid(7))
+  actorId   Uuid
+  actor     Actor    @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  label     String   @default("Casa")
+  address   String
+  latitude  Float?
+  longitude Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now()) @onCreate(now())
+  updatedAt DateTime @default(now()) @onUpdate(now())
+
+  @@index([actorId])
+  @@index([actorId, isDefault])
 }
 
 model Session {
@@ -210,6 +315,7 @@ model JournalEntry {
   description String
   sourceType  source_type
   sourceId    String?
+  category    String?
   shiftId     Uuid?
   shift       CashShift?     @relation(fields: [shiftId], references: [id])
   createdById Uuid
@@ -219,6 +325,7 @@ model JournalEntry {
 
   @@index([postedAt])
   @@index([sourceType, sourceId])
+  @@index([category])
   @@index([createdById])
   @@index([shiftId])
 }
@@ -263,9 +370,11 @@ model Item {
   allergens     String       @default("")
   kind          item_kind
   unit          item_unit
-  costCents     Int          @default(0)
-  priceCents    Int          @default(0)
-  stockMilli    Int          @default(0)
+  costCents          Int          @default(0)
+  priceCents         Int          @default(0)
+  deliveryPriceCents Int          @default(0)
+  uberPriceCents     Int          @default(0)
+  stockMilli         Int          @default(0)
   minStockMilli Int          @default(0)
   active        Boolean      @default(true)
   imageData     String?
@@ -276,13 +385,17 @@ model Item {
   batchOutputs  ProductionBatch[]
   consumptions  ProductionLine[]
   saleLines     SaleLine[]
+  orderLines    OrderLine[]
   wastes        WasteRecord[]
+  adjustments   InventoryAdjustment[]
   promotions    Promotion[]
   createdAt     DateTime     @default(now()) @onCreate(now())
 
   @@check(expression: sql`"stockMilli" >= 0`, name: "Item_stock_nonnegative")
   @@check(expression: sql`"costCents" >= 0`, name: "Item_cost_nonnegative")
   @@check(expression: sql`"priceCents" >= 0`, name: "Item_price_nonnegative")
+  @@check(expression: sql`"deliveryPriceCents" >= 0`, name: "Item_delivery_price_nonnegative")
+  @@check(expression: sql`"uberPriceCents" >= 0`, name: "Item_uber_price_nonnegative")
   @@check(expression: sql`"minStockMilli" >= 0`, name: "Item_min_stock_nonnegative")
 }
 
@@ -322,6 +435,7 @@ model PurchaseLine {
   purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   itemId        Uuid
   item          Item     @relation(fields: [itemId], references: [id])
+  description   String?
   qtyMilli      Int
   unitCostCents Int
   valueCents    Int      @default(0)
@@ -392,8 +506,11 @@ model Sale {
   customer      Actor?      @relation("SaleCustomer", fields: [customerId], references: [id])
   status        sale_status
   payMethod     pay_method
+  channel       sale_channel @default(RUTA)
   totalCents    Int
   discountCents Int         @default(0)
+  feeCents      Int         @default(0)
+  externalRef   String?
   latitude       Float?
   longitude      Float?
   accuracyMeters Int?
@@ -405,13 +522,16 @@ model Sale {
   lines         SaleLine[]
   stamp         LoyaltyStamp?
   redemption    LoyaltyRedemption?
+  order         Order?
 
   @@index([createdAt])
   @@index([cashierId])
   @@index([customerId])
   @@index([shiftId])
+  @@index([channel])
   @@check(expression: sql`"totalCents" >= 0`, name: "Sale_total_nonnegative")
   @@check(expression: sql`"discountCents" >= 0`, name: "Sale_discount_nonnegative")
+  @@check(expression: sql`"feeCents" >= 0`, name: "Sale_fee_nonnegative")
 }
 
 model LoyaltyProgram {
@@ -470,6 +590,11 @@ model ShopSettings {
   notifyChannel       String   @default("both")
   notifyTarget        String   @default("")
   maintenanceMode     Boolean  @default(false)
+  orderEnabled        Boolean  @default(false)
+  orderSoundEnabled   Boolean  @default(true)
+  orderPeyFeeCents    Int      @default(250)
+  orderMaxActive      Int      @default(2)
+  orderMaxPerDay      Int      @default(3)
   lastOpenShiftNotice DateTime?
   lastBackupNotice    DateTime?
 }
@@ -543,6 +668,180 @@ model SaleLine {
   @@check(expression: sql`"unitCostCents" >= 0`, name: "SaleLine_cost_nonnegative")
 }
 
+model ServiceType {
+  id                       String   @id
+  name                     String
+  depositPct               Int      @default(0)
+  kitchenPayment           String?
+  paymentHoldMinutes       Int      @default(5)
+  pickupEnabled            Boolean  @default(true)
+  deliveryEnabled          Boolean  @default(true)
+  pickupMinOrderCents      Int      @default(0)
+  deliveryMinOrderCents    Int      @default(10000)
+  deliveryFeeCents         Int      @default(2000)
+  freeDeliveryAboveCents   Int      @default(30000)
+  pickupSlotMinutes        Int      @default(15)
+  pickupSlotCapacity       Int      @default(10)
+  deliverySlotMinutes      Int      @default(30)
+  deliverySlotCapacity     Int      @default(6)
+  leadTimeMinutes          Int      @default(30)
+  maxDaysAhead             Int      @default(3)
+  active                   Boolean  @default(true)
+
+  @@index([active])
+}
+
+model CancellationRule {
+  id             Uuid     @id @onCreate(uuid(7))
+  serviceType    String   @default("ALL")
+  actor          String   @default("CUSTOMER")
+  priority       Int      @default(100)
+  minMinutes     Int?
+  maxMinutes     Int?
+  minDaysBefore  Int?
+  maxDaysBefore  Int?
+  kitchenStarted Boolean?
+  penaltyBase    String   @default("TOTAL")
+  penaltyPct     Int      @default(0)
+  refundPct      Int      @default(100)
+  creditPct      Int      @default(0)
+  retainPct      Int      @default(0)
+  chargePct      Int      @default(0)
+  active         Boolean  @default(true)
+  label          String
+  createdAt      DateTime @default(now()) @onCreate(now())
+
+  @@index([active, priority])
+}
+
+model Order {
+  id                Uuid             @id @onCreate(uuid(7))
+  number            Int              @unique
+  customerId        Uuid
+  customer          Actor            @relation("OrderCustomer", fields: [customerId], references: [id])
+  serviceType       String           @default("NORMAL")
+  fulfillment       order_fulfillment
+  status            order_status     @default(REQUESTED)
+  scheduledFor      DateTime?
+  deliveryAddress   String?
+  latitude          Float?
+  longitude         Float?
+  distanceMeters    Int?
+  subtotalCents     Int              @default(0)
+  deliveryFeeCents  Int              @default(0)
+  discountCents     Int              @default(0)
+  totalCents        Int              @default(0)
+  depositCents      Int              @default(0)
+  balanceCents      Int              @default(0)
+  paidCents         Int              @default(0)
+  notes             String?
+  cancelReason      String?
+  cancelledAt       DateTime?
+  cancelledById     Uuid?
+  saleId            Uuid?            @unique
+  sale              Sale?            @relation(fields: [saleId], references: [id])
+  requestedAt       DateTime         @default(now()) @onCreate(now())
+  quotedAt          DateTime?
+  acceptedAt        DateTime?
+  paymentDueAt      DateTime?
+  confirmedAt       DateTime?
+  kitchenAt         DateTime?
+  readyAt           DateTime?
+  outAt             DateTime?
+  deliveredAt       DateTime?
+  closedAt          DateTime?
+  createdAt         DateTime         @default(now()) @onCreate(now())
+  updatedAt         DateTime         @default(now()) @onUpdate(now())
+  lines             OrderLine[]
+  payments          OrderPayment[]
+  events            OrderEvent[]
+  cancellations     OrderCancellation[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([scheduledFor])
+}
+
+model OrderLine {
+  id             Uuid   @id @onCreate(uuid(7))
+  orderId        Uuid
+  order          Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId         Uuid
+  item           Item   @relation(fields: [itemId], references: [id])
+  qtyMilli       Int
+  unitPriceCents Int
+  unitCostCents  Int
+  notes          String?
+
+  @@index([orderId])
+  @@index([itemId])
+}
+
+model OrderPayment {
+  id           Uuid                 @id @onCreate(uuid(7))
+  orderId      Uuid
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind         order_payment_kind
+  method       order_payment_method
+  status       order_payment_status @default(PENDING)
+  amountCents  Int
+  feeCents     Int                  @default(0)
+  providerRef  String?
+  providerData String?
+  paidAt       DateTime?
+  createdById  Uuid?
+  createdAt    DateTime             @default(now()) @onCreate(now())
+
+  @@index([orderId])
+  @@index([providerRef])
+}
+
+model OrderEvent {
+  id         Uuid     @id @onCreate(uuid(7))
+  orderId    Uuid
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type       String
+  fromStatus String?
+  toStatus   String?
+  actorId    Uuid?
+  note       String?
+  detail     String?
+  createdAt  DateTime @default(now()) @onCreate(now())
+
+  @@index([orderId])
+}
+
+model OrderCancellation {
+  id           Uuid     @id @onCreate(uuid(7))
+  orderId      Uuid
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor        String
+  reason       String
+  ruleId       Uuid?
+  refundCents  Int      @default(0)
+  creditCents  Int      @default(0)
+  retainCents  Int      @default(0)
+  chargeCents  Int      @default(0)
+  createdById  Uuid?
+  createdAt    DateTime @default(now()) @onCreate(now())
+
+  @@index([orderId])
+}
+
+model CustomerCharge {
+  id          Uuid                 @id @onCreate(uuid(7))
+  customerId  Uuid
+  orderId     Uuid?
+  amountCents Int
+  status      customer_charge_status @default(PENDING)
+  note        String?
+  paidAt      DateTime?
+  createdAt   DateTime             @default(now()) @onCreate(now())
+
+  @@index([customerId, status])
+}
+
 model WasteRecord {
   id            Uuid         @id @onCreate(uuid(7))
   number        Int          @unique
@@ -560,6 +859,57 @@ model WasteRecord {
   @@index([createdAt])
   @@check(expression: sql`"qtyMilli" > 0`, name: "WasteRecord_qty_positive")
   @@check(expression: sql`"unitCostCents" >= 0`, name: "WasteRecord_cost_nonnegative")
+}
+
+model InventoryAdjustment {
+  id            Uuid     @id @onCreate(uuid(7))
+  number        Int      @unique
+  itemId        Uuid
+  item          Item     @relation(fields: [itemId], references: [id])
+  beforeMilli   Int
+  countedMilli  Int
+  deltaMilli    Int
+  unitCostCents Int
+  valueCents    Int      @default(0)
+  reason        String
+  note          String?
+  createdById   Uuid
+  createdBy     Actor    @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now()) @onCreate(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+  @@check(expression: sql`"beforeMilli" >= 0`, name: "InventoryAdjustment_before_nonnegative")
+  @@check(expression: sql`"countedMilli" >= 0`, name: "InventoryAdjustment_counted_nonnegative")
+  @@check(expression: sql`"unitCostCents" >= 0`, name: "InventoryAdjustment_cost_nonnegative")
+  @@check(expression: sql`"valueCents" >= 0`, name: "InventoryAdjustment_value_nonnegative")
+}
+
+model Asset {
+  id               Uuid          @id @onCreate(uuid(7))
+  name             String
+  category         String
+  costCents        Int
+  freightCents     Int           @default(0)
+  acquiredAt       DateTime
+  usefulLifeMonths Int
+  salvageCents     Int           @default(0)
+  status           asset_status  @default(ACTIVE)
+  fundedBy         asset_funding
+  note             String?
+  journalEntryId   Uuid?
+  createdById      Uuid
+  createdBy        Actor         @relation(fields: [createdById], references: [id])
+  createdAt        DateTime      @default(now()) @onCreate(now())
+  disposedAt       DateTime?
+  disposalNote     String?
+
+  @@index([status])
+  @@index([acquiredAt])
+  @@check(expression: sql`"costCents" > 0`, name: "Asset_cost_positive")
+  @@check(expression: sql`"freightCents" >= 0`, name: "Asset_freight_nonnegative")
+  @@check(expression: sql`"usefulLifeMonths" > 0`, name: "Asset_life_positive")
+  @@check(expression: sql`"salvageCents" >= 0`, name: "Asset_salvage_nonnegative")
 }
 
 model Counter {

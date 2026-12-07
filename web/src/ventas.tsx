@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
-import { PageHeader, Segmented, Sheet } from "./components";
-import { money, qty, unitChoice } from "./format";
-import { Badge, Banner, mexicoTime } from "./ui";
+import { Button, PageHeader, Segmented, Sheet } from "./components";
+import { money, pesosToCents, qty, unitChoice } from "./format";
+import { allowed, useSession } from "./session";
+import { useToast } from "./toast";
+import { Badge, Banner, mexicoTime, Modal } from "./ui";
 
 type SaleLine = {
   name: string;
@@ -19,7 +21,11 @@ type Sale = {
   number: number;
   status: string;
   payMethod: string;
+  channel: string;
   totalCents: number;
+  feeCents: number;
+  netCents: number;
+  externalRef: string | null;
   createdAt: string;
   cashierName: string | null;
   voidedAt: string | null;
@@ -32,6 +38,7 @@ type Sale = {
 };
 
 const PAY: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia" };
+const CHANNEL: Record<string, string> = { RUTA: "Ruta", DOMICILIO: "Domicilio", UBER_EATS: "Uber Eats" };
 
 type Filter = "TODAS" | "PAID" | "VOID";
 
@@ -62,7 +69,73 @@ export function VentasPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<Sale | null>(null);
+  const { actor } = useSession();
+  const toast = useToast();
+  const canRegisterExternal = actor ? allowed(actor, "sales.external") : false;
+  const [uberOpen, setUberOpen] = useState(false);
+  const [uberItems, setUberItems] = useState<{ id: string; name: string }[]>([]);
+  const [uberLines, setUberLines] = useState<{ itemId: string; pieces: string }[]>([{ itemId: "", pieces: "1" }]);
+  const [uberFee, setUberFee] = useState("0");
+  const [uberRef, setUberRef] = useState("");
+  const [uberBusy, setUberBusy] = useState(false);
   const limit = 50;
+
+  async function openUber() {
+    setError("");
+    setUberOpen(true);
+    if (uberItems.length) return;
+    try {
+      const data = await api<{
+        items: { id: string; name: string; kind: string; active: boolean }[];
+      }>("/api/items");
+      setUberItems(
+        data.items
+          .filter((item) => item.kind === "PRODUCTO" && item.active)
+          .map((item) => ({ id: item.id, name: item.name })),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cargar el catálogo");
+    }
+  }
+
+  async function saveUber(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const lines = uberLines
+      .filter((line) => line.itemId && Number(line.pieces) > 0)
+      .map((line) => ({ itemId: line.itemId, qtyMilli: Number(line.pieces) * 1000 }));
+    if (!lines.length) {
+      setError("Agrega al menos un producto");
+      return;
+    }
+    let feeCents: number;
+    try {
+      feeCents = pesosToCents(uberFee || "0");
+    } catch {
+      setError("La comisión no es válida");
+      return;
+    }
+    setUberBusy(true);
+    try {
+      const result = await api<{ number: number; totalCents: number; feeCents: number; netCents: number }>(
+        "/api/sales/external",
+        {
+          method: "POST",
+          body: JSON.stringify({ lines, feeCents, ...(uberRef.trim() ? { externalRef: uberRef.trim() } : {}) }),
+        },
+      );
+      setUberOpen(false);
+      setUberLines([{ itemId: "", pieces: "1" }]);
+      setUberFee("0");
+      setUberRef("");
+      toast.ok(`Uber Eats #${result.number} · bruto ${money(result.totalCents)}, neto ${money(result.netCents)}`);
+      await load(0, "TODAS");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se registró la venta");
+    } finally {
+      setUberBusy(false);
+    }
+  }
 
   async function load(nextOffset = offset, nextFilter = filter) {
     setLoading(true);
@@ -102,7 +175,14 @@ export function VentasPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Ventas" subtitle={`${total} en el registro · toca una fila para el detalle`} />
+      <div className="flex items-end justify-between gap-3">
+        <PageHeader title="Ventas" subtitle={`${total} en el registro · toca una fila para el detalle`} />
+        {canRegisterExternal ? (
+          <Button variant="secondary" onClick={() => void openUber()}>
+            Registrar Uber Eats
+          </Button>
+        ) : null}
+      </div>
       <Segmented
         options={[
           { id: "TODAS", label: "Todas" },
@@ -180,11 +260,19 @@ export function VentasPage() {
                     </td>
                     <td className="px-3 py-2">
                       <span className="block">{PAY[sale.payMethod] ?? sale.payMethod}</span>
+                      <span className="block text-[11px] text-ink/55">{CHANNEL[sale.channel] ?? sale.channel}</span>
                       <Badge tone={sale.status === "PAID" ? "ok" : "bad"}>
                         {sale.status === "PAID" ? "Cobrada" : "Anulada"}
                       </Badge>
                     </td>
-                    <td className="num px-3 py-2 font-medium">{money(sale.totalCents)}</td>
+                    <td className="num px-3 py-2 font-medium">
+                      {money(sale.totalCents)}
+                      {sale.feeCents > 0 ? (
+                        <span className="block text-[11px] font-normal text-ink/55">
+                          Neto {money(sale.netCents)} · com. {money(sale.feeCents)}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 );
               })
@@ -227,6 +315,88 @@ export function VentasPage() {
         .
       </p>
 
+      {uberOpen ? (
+        <Modal title="Registrar venta de Uber Eats" onClose={() => setUberOpen(false)}>
+          <form className="grid gap-3" onSubmit={(event) => void saveUber(event)}>
+            <p className="text-sm text-ink/70">
+              El precio sale de la columna Uber del catálogo. El bruto va a Ventas, la comisión a Comisiones y el neto a Banco.
+            </p>
+            {uberLines.map((line, index) => (
+              <div key={index} className="grid grid-cols-[1fr_5rem_auto] items-end gap-2">
+                <label className="block text-xs">
+                  Producto
+                  <select
+                    className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                    value={line.itemId}
+                    onChange={(event) =>
+                      setUberLines(
+                        uberLines.map((row, i) =>
+                          i === index ? { ...row, itemId: event.target.value } : row,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">Elige…</option>
+                    {uberItems.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs">
+                  Piezas
+                  <input
+                    className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                    inputMode="numeric"
+                    value={line.pieces}
+                    onChange={(event) =>
+                      setUberLines(
+                        uberLines.map((row, i) =>
+                          i === index ? { ...row, pieces: event.target.value } : row,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="rounded-xl border border-line px-3 py-2 text-sm"
+                  disabled={uberLines.length === 1}
+                  onClick={() => setUberLines(uberLines.filter((_, i) => i !== index))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="text-left text-sm text-pine underline"
+              onClick={() => setUberLines([...uberLines, { itemId: "", pieces: "1" }])}
+            >
+              Agregar producto
+            </button>
+            <label className="block text-xs">
+              Comisión de Uber (pesos)
+              <input
+                className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
+                value={uberFee}
+                onChange={(event) => setUberFee(event.target.value)}
+              />
+            </label>
+            <label className="block text-xs">
+              Folio de Uber (opcional)
+              <input
+                className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
+                value={uberRef}
+                onChange={(event) => setUberRef(event.target.value)}
+              />
+            </label>
+            <Button type="submit" disabled={uberBusy}>
+              {uberBusy ? "Registrando…" : "Registrar venta"}
+            </Button>
+          </form>
+        </Modal>
+      ) : null}
+
       {detail ? (
         <Sheet title={`Venta #${detail.number}`} onClose={() => setDetail(null)}>
           <SaleMeta sale={detail} />
@@ -254,6 +424,14 @@ function SaleMeta({ sale }: { sale: Sale }) {
       <dd>{sale.cashierName ?? "—"}</dd>
       <MetaDt>Pago</MetaDt>
       <dd>{PAY[sale.payMethod] ?? sale.payMethod}</dd>
+      <MetaDt>Canal</MetaDt>
+      <dd>{CHANNEL[sale.channel] ?? sale.channel}</dd>
+      {sale.externalRef ? (
+        <>
+          <MetaDt>Folio externo</MetaDt>
+          <dd className="break-all">{sale.externalRef}</dd>
+        </>
+      ) : null}
       <MetaDt>Estado</MetaDt>
       <dd>
         <Badge tone={sale.status === "PAID" ? "ok" : "bad"}>
@@ -261,7 +439,14 @@ function SaleMeta({ sale }: { sale: Sale }) {
         </Badge>
       </dd>
       <MetaDt className="col-span-2 sm:col-span-1">Total</MetaDt>
-      <dd className="font-display text-lg text-pine">{money(sale.totalCents)}</dd>
+      <dd className="font-display text-lg text-pine">
+        {money(sale.totalCents)}
+        {sale.feeCents > 0 ? (
+          <span className="mt-0.5 block text-xs text-ink/60">
+            Comisión {money(sale.feeCents)} · neto {money(sale.netCents)}
+          </span>
+        ) : null}
+      </dd>
     </dl>
   );
 }

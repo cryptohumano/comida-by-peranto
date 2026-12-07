@@ -1,0 +1,252 @@
+[
+  {
+    "id": "column.public.Order.paymentDueAt",
+    "label": "Add column \"paymentDueAt\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "paymentDueAt",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"paymentDueAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paymentDueAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"paymentDueAt\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"paymentDueAt\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"paymentDueAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"paymentDueAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paymentDueAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"paymentDueAt\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"paymentDueAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paymentDueAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.OrderPayment.providerData",
+    "label": "Add column \"providerData\" to \"OrderPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "providerData",
+        "table": "OrderPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"providerData\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "OrderPayment",
+          "providerData"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"providerData\" on \"OrderPayment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"providerData\"",
+        "sql": "ALTER TABLE \"public\".\"OrderPayment\" ADD COLUMN \"providerData\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"providerData\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "OrderPayment",
+          "providerData"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"providerData\" on \"OrderPayment\""
+        }
+      },
+      {
+        "description": "verify column \"providerData\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "OrderPayment",
+          "providerData",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ServiceType.kitchenPayment",
+    "label": "Add column \"kitchenPayment\" to \"ServiceType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "kitchenPayment",
+        "table": "ServiceType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"kitchenPayment\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "kitchenPayment"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"kitchenPayment\" on \"ServiceType\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"kitchenPayment\"",
+        "sql": "ALTER TABLE \"public\".\"ServiceType\" ADD COLUMN \"kitchenPayment\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"kitchenPayment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "kitchenPayment"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"kitchenPayment\" on \"ServiceType\""
+        }
+      },
+      {
+        "description": "verify column \"kitchenPayment\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "kitchenPayment",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ServiceType.paymentHoldMinutes",
+    "label": "Add column \"paymentHoldMinutes\" to \"ServiceType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "paymentHoldMinutes",
+        "table": "ServiceType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"paymentHoldMinutes\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "paymentHoldMinutes"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"paymentHoldMinutes\" on \"ServiceType\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"paymentHoldMinutes\"",
+        "sql": "ALTER TABLE \"public\".\"ServiceType\" ADD COLUMN \"paymentHoldMinutes\" int4 DEFAULT 5 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"paymentHoldMinutes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "paymentHoldMinutes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"paymentHoldMinutes\" on \"ServiceType\""
+        }
+      },
+      {
+        "description": "verify column \"paymentHoldMinutes\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "paymentHoldMinutes",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"paymentHoldMinutes\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ServiceType",
+          "paymentHoldMinutes",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,1828 @@
+[
+  {
+    "id": "table.CancellationRule",
+    "label": "Create table \"CancellationRule\"",
+    "summary": "Creates table \"CancellationRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CancellationRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CancellationRule\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CancellationRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CancellationRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CancellationRule\"",
+        "sql": "CREATE TABLE \"public\".\"CancellationRule\" (\n  \"active\" bool DEFAULT true NOT NULL,\n  \"actor\" text DEFAULT 'CUSTOMER' NOT NULL,\n  \"chargePct\" int4 DEFAULT 0 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"creditPct\" int4 DEFAULT 0 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"kitchenStarted\" bool,\n  \"label\" text NOT NULL,\n  \"maxDaysBefore\" int4,\n  \"maxMinutes\" int4,\n  \"minDaysBefore\" int4,\n  \"minMinutes\" int4,\n  \"penaltyBase\" text DEFAULT 'TOTAL' NOT NULL,\n  \"penaltyPct\" int4 DEFAULT 0 NOT NULL,\n  \"priority\" int4 DEFAULT 100 NOT NULL,\n  \"refundPct\" int4 DEFAULT 100 NOT NULL,\n  \"retainPct\" int4 DEFAULT 0 NOT NULL,\n  \"serviceType\" text DEFAULT 'ALL' NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CancellationRule\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CancellationRule\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CancellationRule\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CustomerCharge",
+    "label": "Create table \"CustomerCharge\"",
+    "summary": "Creates table \"CustomerCharge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CustomerCharge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CustomerCharge\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CustomerCharge\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CustomerCharge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CustomerCharge\"",
+        "sql": "CREATE TABLE \"public\".\"CustomerCharge\" (\n  \"amountCents\" int4 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customerId\" uuid NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"note\" text,\n  \"orderId\" uuid,\n  \"paidAt\" timestamptz(3),\n  \"status\" text DEFAULT 'PENDING' NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"CustomerCharge_status_check_5f05508c\" CHECK (\"status\" IN ('PENDING', 'PAID', 'WAIVED'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CustomerCharge\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CustomerCharge\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CustomerCharge\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Order",
+    "label": "Create table \"Order\"",
+    "summary": "Creates table \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Order\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Order\"",
+        "sql": "CREATE TABLE \"public\".\"Order\" (\n  \"acceptedAt\" timestamptz(3),\n  \"balanceCents\" int4 DEFAULT 0 NOT NULL,\n  \"cancelReason\" text,\n  \"cancelledAt\" timestamptz(3),\n  \"cancelledById\" uuid,\n  \"closedAt\" timestamptz(3),\n  \"confirmedAt\" timestamptz(3),\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customerId\" uuid NOT NULL,\n  \"deliveredAt\" timestamptz(3),\n  \"deliveryAddress\" text,\n  \"deliveryFeeCents\" int4 DEFAULT 0 NOT NULL,\n  \"depositCents\" int4 DEFAULT 0 NOT NULL,\n  \"discountCents\" int4 DEFAULT 0 NOT NULL,\n  \"distanceMeters\" int4,\n  \"fulfillment\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"kitchenAt\" timestamptz(3),\n  \"latitude\" float8,\n  \"longitude\" float8,\n  \"notes\" text,\n  \"number\" int4 NOT NULL,\n  \"outAt\" timestamptz(3),\n  \"paidCents\" int4 DEFAULT 0 NOT NULL,\n  \"quotedAt\" timestamptz(3),\n  \"readyAt\" timestamptz(3),\n  \"requestedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"saleId\" uuid,\n  \"scheduledFor\" timestamptz(3),\n  \"serviceType\" text DEFAULT 'NORMAL' NOT NULL,\n  \"status\" text DEFAULT 'REQUESTED' NOT NULL,\n  \"subtotalCents\" int4 DEFAULT 0 NOT NULL,\n  \"totalCents\" int4 DEFAULT 0 NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"Order_fulfillment_check_ba815a95\" CHECK (\"fulfillment\" IN ('DELIVERY', 'PICKUP')),\n  CONSTRAINT \"Order_status_check_21cb8572\" CHECK (\"status\" IN ('REQUESTED', 'QUOTED', 'ACCEPTED', 'PENDING_DEPOSIT', 'CONFIRMED', 'IN_KITCHEN', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'PICKED_UP', 'CLOSED', 'CANCELLED', 'EXPIRED', 'NO_SHOW'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Order\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Order\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Order\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.OrderCancellation",
+    "label": "Create table \"OrderCancellation\"",
+    "summary": "Creates table \"OrderCancellation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "OrderCancellation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"OrderCancellation\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderCancellation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"OrderCancellation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"OrderCancellation\"",
+        "sql": "CREATE TABLE \"public\".\"OrderCancellation\" (\n  \"actor\" text NOT NULL,\n  \"chargeCents\" int4 DEFAULT 0 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdById\" uuid,\n  \"creditCents\" int4 DEFAULT 0 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"orderId\" uuid NOT NULL,\n  \"reason\" text NOT NULL,\n  \"refundCents\" int4 DEFAULT 0 NOT NULL,\n  \"retainCents\" int4 DEFAULT 0 NOT NULL,\n  \"ruleId\" uuid,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"OrderCancellation\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderCancellation\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"OrderCancellation\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.OrderEvent",
+    "label": "Create table \"OrderEvent\"",
+    "summary": "Creates table \"OrderEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "OrderEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"OrderEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderEvent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"OrderEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"OrderEvent\"",
+        "sql": "CREATE TABLE \"public\".\"OrderEvent\" (\n  \"actorId\" uuid,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"detail\" text,\n  \"fromStatus\" text,\n  \"id\" uuid NOT NULL,\n  \"note\" text,\n  \"orderId\" uuid NOT NULL,\n  \"toStatus\" text,\n  \"type\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"OrderEvent\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderEvent\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"OrderEvent\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.OrderLine",
+    "label": "Create table \"OrderLine\"",
+    "summary": "Creates table \"OrderLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "OrderLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"OrderLine\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"OrderLine\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"OrderLine\"",
+        "sql": "CREATE TABLE \"public\".\"OrderLine\" (\n  \"id\" uuid NOT NULL,\n  \"itemId\" uuid NOT NULL,\n  \"notes\" text,\n  \"orderId\" uuid NOT NULL,\n  \"qtyMilli\" int4 NOT NULL,\n  \"unitCostCents\" int4 NOT NULL,\n  \"unitPriceCents\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"OrderLine\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"OrderLine\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.OrderPayment",
+    "label": "Create table \"OrderPayment\"",
+    "summary": "Creates table \"OrderPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "OrderPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"OrderPayment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"OrderPayment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"OrderPayment\"",
+        "sql": "CREATE TABLE \"public\".\"OrderPayment\" (\n  \"amountCents\" int4 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdById\" uuid,\n  \"feeCents\" int4 DEFAULT 0 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"kind\" text NOT NULL,\n  \"method\" text NOT NULL,\n  \"orderId\" uuid NOT NULL,\n  \"paidAt\" timestamptz(3),\n  \"providerRef\" text,\n  \"status\" text DEFAULT 'PENDING' NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"OrderPayment_kind_check_cf3755d3\" CHECK (\"kind\" IN ('DEPOSIT', 'BALANCE', 'PENALTY', 'REFUND')),\n  CONSTRAINT \"OrderPayment_method_check_03c67c50\" CHECK (\"method\" IN ('PEY', 'CASH', 'CARD')),\n  CONSTRAINT \"OrderPayment_status_check_7769f136\" CHECK (\"status\" IN ('PENDING', 'PAID', 'REFUNDED', 'FAILED', 'CANCELLED'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"OrderPayment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"OrderPayment\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ServiceType",
+    "label": "Create table \"ServiceType\"",
+    "summary": "Creates table \"ServiceType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ServiceType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ServiceType\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceType\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ServiceType\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ServiceType\"",
+        "sql": "CREATE TABLE \"public\".\"ServiceType\" (\n  \"active\" bool DEFAULT true NOT NULL,\n  \"deliveryEnabled\" bool DEFAULT true NOT NULL,\n  \"deliveryFeeCents\" int4 DEFAULT 2000 NOT NULL,\n  \"deliveryMinOrderCents\" int4 DEFAULT 10000 NOT NULL,\n  \"deliverySlotCapacity\" int4 DEFAULT 6 NOT NULL,\n  \"deliverySlotMinutes\" int4 DEFAULT 30 NOT NULL,\n  \"depositPct\" int4 DEFAULT 0 NOT NULL,\n  \"freeDeliveryAboveCents\" int4 DEFAULT 30000 NOT NULL,\n  \"id\" text NOT NULL,\n  \"leadTimeMinutes\" int4 DEFAULT 30 NOT NULL,\n  \"maxDaysAhead\" int4 DEFAULT 3 NOT NULL,\n  \"name\" text NOT NULL,\n  \"pickupEnabled\" bool DEFAULT true NOT NULL,\n  \"pickupMinOrderCents\" int4 DEFAULT 0 NOT NULL,\n  \"pickupSlotCapacity\" int4 DEFAULT 10 NOT NULL,\n  \"pickupSlotMinutes\" int4 DEFAULT 15 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ServiceType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceType\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ServiceType\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderEnabled",
+    "label": "Add column \"orderEnabled\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderEnabled",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderEnabled\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderEnabled\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderEnabled\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderEnabled",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"orderEnabled\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderEnabled",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderMaxActive",
+    "label": "Add column \"orderMaxActive\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderMaxActive",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderMaxActive\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxActive"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderMaxActive\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderMaxActive\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderMaxActive\" int4 DEFAULT 2 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderMaxActive\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxActive"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderMaxActive\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderMaxActive\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxActive",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"orderMaxActive\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxActive",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderMaxPerDay",
+    "label": "Add column \"orderMaxPerDay\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderMaxPerDay",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderMaxPerDay\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxPerDay"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderMaxPerDay\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderMaxPerDay\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderMaxPerDay\" int4 DEFAULT 3 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderMaxPerDay\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxPerDay"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderMaxPerDay\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderMaxPerDay\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxPerDay",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"orderMaxPerDay\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderMaxPerDay",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderPeyFeeCents",
+    "label": "Add column \"orderPeyFeeCents\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderPeyFeeCents",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderPeyFeeCents\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderPeyFeeCents"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderPeyFeeCents\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderPeyFeeCents\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderPeyFeeCents\" int4 DEFAULT 250 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderPeyFeeCents\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderPeyFeeCents"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderPeyFeeCents\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderPeyFeeCents\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderPeyFeeCents",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"orderPeyFeeCents\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderPeyFeeCents",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderSoundEnabled",
+    "label": "Add column \"orderSoundEnabled\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderSoundEnabled",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderSoundEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderSoundEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderSoundEnabled\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderSoundEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderSoundEnabled\" bool DEFAULT true NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderSoundEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderSoundEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderSoundEnabled\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderSoundEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderSoundEnabled",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"orderSoundEnabled\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderSoundEnabled",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Order.Order_number_key",
+    "label": "Add unique constraint on \"Order\" (number)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Order_number_key",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Order_number_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_number_key",
+          "public",
+          "\"public\".\"Order\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Order_number_key\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Order_number_key\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD CONSTRAINT \"Order_number_key\" UNIQUE (\"number\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Order_number_key\" exists on (number)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Order_number_key",
+          "public",
+          "\"public\".\"Order\"",
+          "u",
+          "[\"number\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Order.Order_saleId_key",
+    "label": "Add unique constraint on \"Order\" (saleId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Order_saleId_key",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Order_saleId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_saleId_key",
+          "public",
+          "\"public\".\"Order\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Order_saleId_key\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Order_saleId_key\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD CONSTRAINT \"Order_saleId_key\" UNIQUE (\"saleId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Order_saleId_key\" exists on (saleId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Order_saleId_key",
+          "public",
+          "\"public\".\"Order\"",
+          "u",
+          "[\"saleId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CancellationRule.CancellationRule_active_priority_idx_8156cc59",
+    "label": "Create index \"CancellationRule_active_priority_idx_8156cc59\" on \"CancellationRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CancellationRule_active_priority_idx_8156cc59",
+        "table": "CancellationRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CancellationRule_active_priority_idx_8156cc59\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CancellationRule_active_priority_idx_8156cc59\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CancellationRule_active_priority_idx_8156cc59\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CancellationRule_active_priority_idx_8156cc59\"",
+        "sql": "CREATE INDEX \"CancellationRule_active_priority_idx_8156cc59\" ON \"public\".\"CancellationRule\" (\"active\", \"priority\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CancellationRule_active_priority_idx_8156cc59\" exists on \"CancellationRule\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CancellationRule_active_priority_idx_8156cc59\"",
+          "i",
+          "I",
+          "\"public\".\"CancellationRule\"",
+          "btree",
+          "[\"active\",\"priority\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CustomerCharge.CustomerCharge_customerId_status_idx_2986b558",
+    "label": "Create index \"CustomerCharge_customerId_status_idx_2986b558\" on \"CustomerCharge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CustomerCharge_customerId_status_idx_2986b558",
+        "table": "CustomerCharge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CustomerCharge_customerId_status_idx_2986b558\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CustomerCharge_customerId_status_idx_2986b558\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CustomerCharge_customerId_status_idx_2986b558\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CustomerCharge_customerId_status_idx_2986b558\"",
+        "sql": "CREATE INDEX \"CustomerCharge_customerId_status_idx_2986b558\" ON \"public\".\"CustomerCharge\" (\"customerId\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CustomerCharge_customerId_status_idx_2986b558\" exists on \"CustomerCharge\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CustomerCharge_customerId_status_idx_2986b558\"",
+          "i",
+          "I",
+          "\"public\".\"CustomerCharge\"",
+          "btree",
+          "[\"customerId\",\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_createdAt_idx_9575dbd7",
+    "label": "Create index \"Order_createdAt_idx_9575dbd7\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_createdAt_idx_9575dbd7",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_createdAt_idx_9575dbd7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_createdAt_idx_9575dbd7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Order_createdAt_idx_9575dbd7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_createdAt_idx_9575dbd7\"",
+        "sql": "CREATE INDEX \"Order_createdAt_idx_9575dbd7\" ON \"public\".\"Order\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_createdAt_idx_9575dbd7\" exists on \"Order\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Order_createdAt_idx_9575dbd7\"",
+          "i",
+          "I",
+          "\"public\".\"Order\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_customerId_idx_b2a8a46c",
+    "label": "Create index \"Order_customerId_idx_b2a8a46c\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_customerId_idx_b2a8a46c",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_customerId_idx_b2a8a46c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_customerId_idx_b2a8a46c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Order_customerId_idx_b2a8a46c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_customerId_idx_b2a8a46c\"",
+        "sql": "CREATE INDEX \"Order_customerId_idx_b2a8a46c\" ON \"public\".\"Order\" (\"customerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_customerId_idx_b2a8a46c\" exists on \"Order\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Order_customerId_idx_b2a8a46c\"",
+          "i",
+          "I",
+          "\"public\".\"Order\"",
+          "btree",
+          "[\"customerId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_scheduledFor_idx_8fc22f3c",
+    "label": "Create index \"Order_scheduledFor_idx_8fc22f3c\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_scheduledFor_idx_8fc22f3c",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_scheduledFor_idx_8fc22f3c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_scheduledFor_idx_8fc22f3c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Order_scheduledFor_idx_8fc22f3c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_scheduledFor_idx_8fc22f3c\"",
+        "sql": "CREATE INDEX \"Order_scheduledFor_idx_8fc22f3c\" ON \"public\".\"Order\" (\"scheduledFor\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_scheduledFor_idx_8fc22f3c\" exists on \"Order\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Order_scheduledFor_idx_8fc22f3c\"",
+          "i",
+          "I",
+          "\"public\".\"Order\"",
+          "btree",
+          "[\"scheduledFor\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_status_idx_e98638ab",
+    "label": "Create index \"Order_status_idx_e98638ab\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_status_idx_e98638ab",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_status_idx_e98638ab\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_status_idx_e98638ab\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Order_status_idx_e98638ab\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_status_idx_e98638ab\"",
+        "sql": "CREATE INDEX \"Order_status_idx_e98638ab\" ON \"public\".\"Order\" (\"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_status_idx_e98638ab\" exists on \"Order\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Order_status_idx_e98638ab\"",
+          "i",
+          "I",
+          "\"public\".\"Order\"",
+          "btree",
+          "[\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderCancellation.OrderCancellation_orderId_idx_d284871b",
+    "label": "Create index \"OrderCancellation_orderId_idx_d284871b\" on \"OrderCancellation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderCancellation_orderId_idx_d284871b",
+        "table": "OrderCancellation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderCancellation_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderCancellation_orderId_idx_d284871b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderCancellation_orderId_idx_d284871b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderCancellation_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"OrderCancellation_orderId_idx_d284871b\" ON \"public\".\"OrderCancellation\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderCancellation_orderId_idx_d284871b\" exists on \"OrderCancellation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderCancellation_orderId_idx_d284871b\"",
+          "i",
+          "I",
+          "\"public\".\"OrderCancellation\"",
+          "btree",
+          "[\"orderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderEvent.OrderEvent_orderId_idx_d284871b",
+    "label": "Create index \"OrderEvent_orderId_idx_d284871b\" on \"OrderEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderEvent_orderId_idx_d284871b",
+        "table": "OrderEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderEvent_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderEvent_orderId_idx_d284871b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderEvent_orderId_idx_d284871b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderEvent_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"OrderEvent_orderId_idx_d284871b\" ON \"public\".\"OrderEvent\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderEvent_orderId_idx_d284871b\" exists on \"OrderEvent\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderEvent_orderId_idx_d284871b\"",
+          "i",
+          "I",
+          "\"public\".\"OrderEvent\"",
+          "btree",
+          "[\"orderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderLine.OrderLine_itemId_idx_41357140",
+    "label": "Create index \"OrderLine_itemId_idx_41357140\" on \"OrderLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderLine_itemId_idx_41357140",
+        "table": "OrderLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderLine_itemId_idx_41357140\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine_itemId_idx_41357140\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderLine_itemId_idx_41357140\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderLine_itemId_idx_41357140\"",
+        "sql": "CREATE INDEX \"OrderLine_itemId_idx_41357140\" ON \"public\".\"OrderLine\" (\"itemId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderLine_itemId_idx_41357140\" exists on \"OrderLine\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine_itemId_idx_41357140\"",
+          "i",
+          "I",
+          "\"public\".\"OrderLine\"",
+          "btree",
+          "[\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderLine.OrderLine_orderId_idx_d284871b",
+    "label": "Create index \"OrderLine_orderId_idx_d284871b\" on \"OrderLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderLine_orderId_idx_d284871b",
+        "table": "OrderLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderLine_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine_orderId_idx_d284871b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderLine_orderId_idx_d284871b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderLine_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"OrderLine_orderId_idx_d284871b\" ON \"public\".\"OrderLine\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderLine_orderId_idx_d284871b\" exists on \"OrderLine\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderLine_orderId_idx_d284871b\"",
+          "i",
+          "I",
+          "\"public\".\"OrderLine\"",
+          "btree",
+          "[\"orderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderPayment.OrderPayment_orderId_idx_d284871b",
+    "label": "Create index \"OrderPayment_orderId_idx_d284871b\" on \"OrderPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderPayment_orderId_idx_d284871b",
+        "table": "OrderPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderPayment_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment_orderId_idx_d284871b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderPayment_orderId_idx_d284871b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderPayment_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"OrderPayment_orderId_idx_d284871b\" ON \"public\".\"OrderPayment\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderPayment_orderId_idx_d284871b\" exists on \"OrderPayment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment_orderId_idx_d284871b\"",
+          "i",
+          "I",
+          "\"public\".\"OrderPayment\"",
+          "btree",
+          "[\"orderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderPayment.OrderPayment_providerRef_idx_592d5969",
+    "label": "Create index \"OrderPayment_providerRef_idx_592d5969\" on \"OrderPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderPayment_providerRef_idx_592d5969",
+        "table": "OrderPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderPayment_providerRef_idx_592d5969\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment_providerRef_idx_592d5969\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"OrderPayment_providerRef_idx_592d5969\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderPayment_providerRef_idx_592d5969\"",
+        "sql": "CREATE INDEX \"OrderPayment_providerRef_idx_592d5969\" ON \"public\".\"OrderPayment\" (\"providerRef\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderPayment_providerRef_idx_592d5969\" exists on \"OrderPayment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"OrderPayment_providerRef_idx_592d5969\"",
+          "i",
+          "I",
+          "\"public\".\"OrderPayment\"",
+          "btree",
+          "[\"providerRef\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ServiceType.ServiceType_active_idx_8af4daed",
+    "label": "Create index \"ServiceType_active_idx_8af4daed\" on \"ServiceType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ServiceType_active_idx_8af4daed",
+        "table": "ServiceType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ServiceType_active_idx_8af4daed\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceType_active_idx_8af4daed\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ServiceType_active_idx_8af4daed\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ServiceType_active_idx_8af4daed\"",
+        "sql": "CREATE INDEX \"ServiceType_active_idx_8af4daed\" ON \"public\".\"ServiceType\" (\"active\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ServiceType_active_idx_8af4daed\" exists on \"ServiceType\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ServiceType_active_idx_8af4daed\"",
+          "i",
+          "I",
+          "\"public\".\"ServiceType\"",
+          "btree",
+          "[\"active\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Order.Order_customerId_fkey",
+    "label": "Add foreign key \"Order_customerId_fkey\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Order_customerId_fkey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Order_customerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_customerId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Order_customerId_fkey\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Order_customerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\"\nADD CONSTRAINT \"Order_customerId_fkey\"\nFOREIGN KEY (\"customerId\")\nREFERENCES \"public\".\"Actor\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Order_customerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Order_customerId_fkey",
+          "public",
+          "\"public\".\"Order\"",
+          "f",
+          "[\"customerId\"]",
+          "\"public\".\"Actor\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Order.Order_saleId_fkey",
+    "label": "Add foreign key \"Order_saleId_fkey\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Order_saleId_fkey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Order_saleId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_saleId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Order_saleId_fkey\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Order_saleId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\"\nADD CONSTRAINT \"Order_saleId_fkey\"\nFOREIGN KEY (\"saleId\")\nREFERENCES \"public\".\"Sale\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Order_saleId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Order_saleId_fkey",
+          "public",
+          "\"public\".\"Order\"",
+          "f",
+          "[\"saleId\"]",
+          "\"public\".\"Sale\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderCancellation.OrderCancellation_orderId_fkey",
+    "label": "Add foreign key \"OrderCancellation_orderId_fkey\" on \"OrderCancellation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderCancellation_orderId_fkey",
+        "table": "OrderCancellation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderCancellation_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderCancellation_orderId_fkey",
+          "public",
+          "\"public\".\"OrderCancellation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"OrderCancellation_orderId_fkey\" on \"OrderCancellation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderCancellation_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderCancellation\"\nADD CONSTRAINT \"OrderCancellation_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderCancellation_orderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "OrderCancellation_orderId_fkey",
+          "public",
+          "\"public\".\"OrderCancellation\"",
+          "f",
+          "[\"orderId\"]",
+          "\"public\".\"Order\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderEvent.OrderEvent_orderId_fkey",
+    "label": "Add foreign key \"OrderEvent_orderId_fkey\" on \"OrderEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderEvent_orderId_fkey",
+        "table": "OrderEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderEvent_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderEvent_orderId_fkey",
+          "public",
+          "\"public\".\"OrderEvent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"OrderEvent_orderId_fkey\" on \"OrderEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderEvent_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderEvent\"\nADD CONSTRAINT \"OrderEvent_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderEvent_orderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "OrderEvent_orderId_fkey",
+          "public",
+          "\"public\".\"OrderEvent\"",
+          "f",
+          "[\"orderId\"]",
+          "\"public\".\"Order\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderLine.OrderLine_orderId_fkey",
+    "label": "Add foreign key \"OrderLine_orderId_fkey\" on \"OrderLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderLine_orderId_fkey",
+        "table": "OrderLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderLine_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderLine_orderId_fkey",
+          "public",
+          "\"public\".\"OrderLine\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"OrderLine_orderId_fkey\" on \"OrderLine\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderLine_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderLine\"\nADD CONSTRAINT \"OrderLine_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderLine_orderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "OrderLine_orderId_fkey",
+          "public",
+          "\"public\".\"OrderLine\"",
+          "f",
+          "[\"orderId\"]",
+          "\"public\".\"Order\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderLine.OrderLine_itemId_fkey",
+    "label": "Add foreign key \"OrderLine_itemId_fkey\" on \"OrderLine\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderLine_itemId_fkey",
+        "table": "OrderLine"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderLine_itemId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderLine_itemId_fkey",
+          "public",
+          "\"public\".\"OrderLine\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"OrderLine_itemId_fkey\" on \"OrderLine\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderLine_itemId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderLine\"\nADD CONSTRAINT \"OrderLine_itemId_fkey\"\nFOREIGN KEY (\"itemId\")\nREFERENCES \"public\".\"Item\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderLine_itemId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "OrderLine_itemId_fkey",
+          "public",
+          "\"public\".\"OrderLine\"",
+          "f",
+          "[\"itemId\"]",
+          "\"public\".\"Item\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderPayment.OrderPayment_orderId_fkey",
+    "label": "Add foreign key \"OrderPayment_orderId_fkey\" on \"OrderPayment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderPayment_orderId_fkey",
+        "table": "OrderPayment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderPayment_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderPayment_orderId_fkey",
+          "public",
+          "\"public\".\"OrderPayment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"OrderPayment_orderId_fkey\" on \"OrderPayment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderPayment_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderPayment\"\nADD CONSTRAINT \"OrderPayment_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderPayment_orderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "OrderPayment_orderId_fkey",
+          "public",
+          "\"public\".\"OrderPayment\"",
+          "f",
+          "[\"orderId\"]",
+          "\"public\".\"Order\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

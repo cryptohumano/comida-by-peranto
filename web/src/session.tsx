@@ -8,10 +8,12 @@ export type Actor = {
   email: string | null;
   did: string | null;
   address: string | null;
+  phone: string | null;
   role: string;
   status: string;
-  authMethod: "PASSWORD" | "DID" | null;
+  authMethod: "PASSWORD" | "DID" | "GOOGLE" | null;
   mustChangePassword: boolean;
+  hasPassword: boolean;
   permissions: string[];
 };
 

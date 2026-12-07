@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { api } from "./api";
 import { QrCamera } from "./cigo-desk";
 import { money, qty } from "./format";
@@ -7,6 +16,9 @@ import type { Actor } from "./session";
 import { useSession } from "./session";
 import { itemPhoto } from "./catalog";
 import { Button } from "./components";
+import { ChangePasswordPage } from "./change-password";
+import { DeliveryZoneCheck } from "./delivery-zone";
+import { PedirPage } from "./pedir";
 import { ShopLockup, useShop } from "./shop";
 import { Loading } from "./ui";
 
@@ -36,6 +48,8 @@ type MenuItem = {
   sodiumMg: number;
   allergens: string;
   priceCents: number;
+  deliveryPriceCents: number;
+  uberPriceCents: number;
   listPriceCents?: number | null;
   promotion?: (Partial<LivePromotion> & { name: string; live: boolean }) | null;
   hasImage: boolean;
@@ -329,10 +343,35 @@ function Stars({ stars, goal, empty }: { stars: number; goal: number; empty: str
   );
 }
 
+function MenuSectionHeading({
+  index,
+  kicker,
+  title,
+  text,
+}: {
+  index: string;
+  kicker: string;
+  title: string;
+  text?: string;
+}) {
+  return (
+    <div className="border-b border-line pb-4">
+      <p className="text-[11px] font-semibold tracking-[0.2em] text-copper uppercase">
+        {index} / {kicker}
+      </p>
+      <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{title}</h2>
+        {text ? <p className="max-w-sm text-sm leading-relaxed text-ink/60">{text}</p> : null}
+      </div>
+    </div>
+  );
+}
+
 export function MenuPage() {
-  const { actor } = useSession();
+  const { actor, setActor } = useSession();
   const { shop } = useShop();
-  const guest = actor?.role === "CLIENTE";
+  const navigate = useNavigate();
+  const isClient = actor?.role === "CLIENTE";
   const [items, setItems] = useState<MenuItem[]>([]);
   const [promotions, setPromotions] = useState<LivePromotion[]>([]);
   const [card, setCard] = useState<LoyaltyCard | null>(null);
@@ -361,57 +400,353 @@ export function MenuPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [photo]);
 
+  async function logout() {
+    await api("/api/auth/logout", { method: "POST" });
+    setActor(null);
+    navigate("/login");
+  }
+
+  const heroItem = items.find((item) => item.hasImage) ?? items[0] ?? null;
+  const heroImage = heroItem?.hasImage ? itemPhoto(heroItem.id, heroItem.imageRev) : null;
+  const steps = [
+    { n: "01", title: "Elige", text: "Arma tu pedido con lo que hay hoy en el horno." },
+    { n: "02", title: "Confirma", text: "Revisamos disponibilidad y te mandamos la cotización." },
+    { n: "03", title: "Recoge o recibe", text: "Paga y pasa por tus papas, o te las llevamos si estás cerca." },
+  ];
+
   return (
-    <div className="space-y-8">
-      <header className="max-w-2xl">
-        <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-xl text-pine italic" markClass="h-11 w-11 rounded-2xl object-cover" />
-        <p className="mt-5 text-xs tracking-[0.12em] text-copper uppercase">Hoy en el horno</p>
-        <h1 className="type-display mt-2 text-pine">
-          {guest ? "Papas para llevarse en la mirada." : "Menú"}
-        </h1>
-        <p className="mt-4 text-lg text-ink/75">
-          {actor
-            ? "Se hornean aquí y se sirven en charola. Con CiGo, la visita queda en tu cuenta."
-            : "Se puede ver sin CiGo. Si traes la credencial, la visita queda en tu cuenta."}
-        </p>
+    <div className="min-h-screen bg-paper">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-paper/95 px-4 py-3 backdrop-blur lg:hidden">
+        <Link to="/menu" className="min-w-0">
+          <ShopLockup
+            name={shop.name}
+            mark={shop.mark}
+            titleClass="font-display text-lg italic text-pine"
+            markClass="h-8 w-8 rounded-lg object-cover"
+          />
+        </Link>
+        <div className="flex items-center gap-3 text-sm text-ink/65">
+          {isClient ? (
+            <button type="button" onClick={() => void logout()}>
+              Salir
+            </button>
+          ) : (
+            <>
+              <Link to="/pedir" className="font-semibold text-pine">
+                Pedir
+              </Link>
+              <Link to="/login">Entrar</Link>
+            </>
+          )}
+        </div>
       </header>
-      {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
-      <ClientAccountBanner card={card} promotions={livePromotions} linkToProfile />
-      <div className="grid gap-6 md:grid-cols-2">
-        {items.map((item) => {
-          const story = storyFor(item.sku);
-          return (
-            <article key={item.id} className="overflow-hidden rounded-[2rem] bg-card shadow-[0_18px_50px_rgb(28_25_21_/_8%)]">
-              <div className={`relative bg-gradient-to-br ${story.wash}`}>
-                <p className="pointer-events-none absolute top-4 left-5 z-10 text-xs tracking-[0.2em] text-[#3b2416]/80 uppercase">{story.kicker}</p>
-                {item.hasImage ? (
-                  <button
-                    type="button"
-                    className="block w-full cursor-zoom-in"
-                    aria-label={`Ver la foto de ${item.name}`}
-                    onClick={() => setPhoto(item)}
+
+      <div className="mx-auto max-w-6xl px-4 py-5 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <aside className="hidden lg:block">
+          <div className="sticky top-8 space-y-8">
+            <div>
+              <ShopLockup
+                name={shop.name}
+                mark={shop.mark}
+                titleClass="font-display text-2xl italic text-pine"
+                markClass="h-11 w-11 rounded-xl object-cover"
+              />
+              <p className="mt-2 text-[11px] font-semibold tracking-[0.2em] text-copper uppercase">Menú digital</p>
+            </div>
+            <nav className="space-y-1 text-sm">
+              <a href="#del-horno" className="block rounded-lg px-2 py-1.5 text-ink/70 transition hover:bg-card">
+                Del horno
+              </a>
+              <a href="#como-pedir" className="block rounded-lg px-2 py-1.5 text-ink/70 transition hover:bg-card">
+                Cómo pedir
+              </a>
+              <a href="#entrega" className="block rounded-lg px-2 py-1.5 text-ink/70 transition hover:bg-card">
+                Entrega
+              </a>
+            </nav>
+            <div className="space-y-2 border-t border-line pt-5 text-sm">
+              <Link
+                to="/pedir"
+                className="block rounded-xl bg-pine px-3 py-2 text-center font-semibold text-white"
+              >
+                Pedir en línea
+              </Link>
+              {isClient ? (
+                <button type="button" className="block w-full text-left text-ink/55" onClick={() => void logout()}>
+                  Salir
+                </button>
+              ) : (
+                <Link to="/login" className="block text-ink/55">
+                  Entrar
+                </Link>
+              )}
+            </div>
+          </div>
+        </aside>
+
+        <main className="min-w-0 space-y-10 pb-28 lg:pb-4">
+          <section className="relative min-h-[68vh] overflow-hidden rounded-[2rem] bg-ink text-white">
+            {heroImage ? (
+              <img src={heroImage} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-br from-[#b85a28] via-[#e39a45] to-[#f6d7a2]">
+                <div className="absolute inset-0 flex items-center justify-center opacity-40">
+                  <PotatoArt sku={heroItem?.sku ?? "CLASICA"} />
+                </div>
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-b from-ink/65 via-ink/30 to-ink/85" />
+            <div className="relative flex min-h-[68vh] flex-col justify-between p-6 sm:p-9">
+              <div className="flex items-start justify-between gap-3">
+                <div className="rounded-2xl bg-ink/25 px-2.5 py-1.5 backdrop-blur-sm">
+                  <ShopLockup
+                    name={shop.name}
+                    mark={shop.mark}
+                    titleClass="font-display text-2xl italic text-white"
+                    markClass="h-11 w-11 rounded-xl object-cover"
+                  />
+                </div>
+                <div className="hidden gap-2 text-xs sm:flex">
+                  {isClient ? (
+                    <>
+                      <Link
+                        to="/perfil"
+                        className="rounded-full bg-ink/25 px-3 py-1.5 text-white/85 backdrop-blur-sm"
+                      >
+                        Perfil
+                      </Link>
+                      <button
+                        type="button"
+                        className="rounded-full bg-ink/25 px-3 py-1.5 text-white/85 backdrop-blur-sm"
+                        onClick={() => void logout()}
+                      >
+                        Salir
+                      </button>
+                    </>
+                  ) : (
+                    <Link to="/login" className="rounded-full bg-ink/25 px-3 py-1.5 text-white/85 backdrop-blur-sm">
+                      Entrar
+                    </Link>
+                  )}
+                </div>
+              </div>
+              <div className="max-w-2xl">
+                <p className="text-[11px] tracking-[0.3em] text-[#e7c7a4] uppercase">
+                  Papas al horno · Hecho al momento
+                </p>
+                <h1 className="mt-3 text-4xl leading-[1.02] font-semibold tracking-tight sm:text-6xl">
+                  Para comer aquí
+                  <br />o llevártelas.
+                </h1>
+                <p className="mt-4 max-w-md text-base leading-relaxed text-white/75">
+                  {actor
+                    ? "Se hornean aquí y se sirven en charola. Con CiGo, la visita queda en tu cuenta."
+                    : "Se puede ver sin CiGo. Si traes la credencial, la visita queda en tu cuenta."}
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <Link
+                    to="/pedir"
+                    className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink"
                   >
-                    <img key={item.imageRev} src={itemPhoto(item.id, item.imageRev)} alt="" className="h-52 w-full object-cover" />
-                  </button>
-                ) : (
-                  <PotatoArt sku={item.sku} />
-                )}
-                <p className="numeric pointer-events-none absolute right-4 bottom-4 z-10 rounded-full bg-white/90 px-3 py-1 font-display text-lg text-pine">
-                  {menuPrice(item)}
+                    Pedir en línea
+                  </Link>
+                  <a
+                    href="#del-horno"
+                    className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white"
+                  >
+                    Ver menú
+                  </a>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-4 text-[11px] text-white/55">
+                <span>Recoger en el puesto</span>
+                <span>·</span>
+                <span>Entrega a pie</span>
+              </div>
+            </div>
+          </section>
+
+          {error ? (
+            <p role="alert" className="text-sm text-brick">
+              {error}
+            </p>
+          ) : null}
+
+          <ClientAccountBanner card={card} promotions={livePromotions} linkToProfile />
+
+          <nav className="sticky top-14 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
+            <a href="#del-horno" className="shrink-0 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-ink/65">
+              Del horno
+            </a>
+            <a href="#como-pedir" className="shrink-0 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-ink/65">
+              Cómo pedir
+            </a>
+            <a href="#entrega" className="shrink-0 rounded-full bg-card px-3 py-1.5 text-xs font-semibold text-ink/65">
+              Entrega
+            </a>
+          </nav>
+
+          <section id="del-horno" className="scroll-mt-32">
+            <MenuSectionHeading
+              index="01"
+              kicker="Menú"
+              title="Del horno"
+              text="Lo que hay hoy. Se hornea al momento; si algo se acaba, te lo decimos al confirmar."
+            />
+            {items.length === 0 ? (
+              <p className="mt-4 text-sm text-ink/55">Todavía no hay productos publicados.</p>
+            ) : (
+              <div className="mt-2">
+                {items.map((item, index) => {
+                  const story = storyFor(item.sku);
+                  return (
+                    <article
+                      key={item.id}
+                      className="grid gap-5 border-b border-line py-6 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-baseline justify-between gap-4">
+                          <div>
+                            <p className="font-mono text-[11px] text-ink/35">
+                              {String(index + 1).padStart(2, "0")}
+                            </p>
+                            <h3 className="mt-1 text-xl font-semibold text-ink">{item.name}</h3>
+                          </div>
+                          <p className="shrink-0 text-lg font-semibold tabular-nums text-pine">
+                            {money(item.priceCents)}
+                          </p>
+                        </div>
+                        <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/65">
+                          {item.description || story.line}
+                        </p>
+                        {item.promotion?.live ? (
+                          <p className="mt-2 text-xs font-semibold text-copper">{item.promotion.name}</p>
+                        ) : null}
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink/55">
+                          <span>
+                            Ruta <strong className="font-semibold text-ink/75">{money(item.priceCents)}</strong>
+                          </span>
+                          {item.deliveryPriceCents > 0 ? (
+                            <span>
+                              Entrega{" "}
+                              <strong className="font-semibold text-ink/75">{money(item.deliveryPriceCents)}</strong>
+                            </span>
+                          ) : null}
+                          {item.uberPriceCents > 0 ? (
+                            <span>
+                              Uber Eats{" "}
+                              <strong className="font-semibold text-ink/75">{money(item.uberPriceCents)}</strong>
+                            </span>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="mt-3 text-[11px] font-semibold tracking-[0.14em] text-pine uppercase underline underline-offset-4"
+                          onClick={() => setPhoto(item)}
+                        >
+                          Ver ficha
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="group relative overflow-hidden rounded-2xl bg-paper"
+                        aria-label={`Ver la foto de ${item.name}`}
+                        onClick={() => setPhoto(item)}
+                      >
+                        {item.hasImage ? (
+                          <img
+                            key={item.imageRev}
+                            src={itemPhoto(item.id, item.imageRev)}
+                            alt=""
+                            className="h-40 w-full object-cover transition duration-500 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className={`flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br ${story.wash}`}>
+                            <div className="scale-90">
+                              <PotatoArt sku={item.sku} />
+                            </div>
+                          </div>
+                        )}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section id="como-pedir" className="scroll-mt-32">
+            <MenuSectionHeading
+              index="02"
+              kicker="Pedido"
+              title="Cómo pedir"
+              text="Sin filas y sin adivinar el tiempo. Tú pides, nosotros confirmamos."
+            />
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              {steps.map((step) => (
+                <div key={step.n} className="rounded-2xl border border-line bg-card p-4">
+                  <p className="font-mono text-[11px] text-copper">{step.n}</p>
+                  <h3 className="mt-2 text-base font-semibold text-ink">{step.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-ink/60">{step.text}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link to="/pedir" className="rounded-full bg-pine px-5 py-2.5 text-sm font-semibold text-white">
+                Empezar pedido
+              </Link>
+              {!actor ? (
+                <Link
+                  to="/login"
+                  className="rounded-full border border-pine px-5 py-2.5 text-sm font-semibold text-pine"
+                >
+                  Entrar
+                </Link>
+              ) : null}
+            </div>
+          </section>
+
+          <section id="entrega" className="scroll-mt-32">
+            <MenuSectionHeading
+              index="03"
+              kicker="Entrega"
+              title="Entrega a pie"
+              text="Si estás cerca del puesto, te llevamos. Si no, te decimos cómo pedir por Uber Eats."
+            />
+            <div className="mt-4">
+              <DeliveryZoneCheck />
+            </div>
+          </section>
+
+          <footer className="border-t border-line pt-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <ShopLockup
+                  name={shop.name}
+                  mark={shop.mark}
+                  titleClass="font-display text-xl italic text-pine"
+                  markClass="h-9 w-9 rounded-lg object-cover"
+                />
+                <p className="mt-2 max-w-xs text-xs leading-relaxed text-ink/50">
+                  Papas al horno, hechas al momento. Recoge en el puesto o pide entrega a pie.
                 </p>
               </div>
-              <div className="px-5 py-5">
-                <h2 className="type-h2 text-pine">{item.name}</h2>
-                <p className="mt-2 leading-relaxed text-ink/75">{item.description || story.line}</p>
-                {item.promotion?.live ? (
-                  <p className="mt-2 text-xs font-semibold text-copper">{item.promotion.name}</p>
-                ) : null}
-                <Button variant="secondary" className="mt-3" onClick={() => setPhoto(item)}>Ver ficha</Button>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <Link to="/pedir" className="font-semibold text-pine">
+                  Pedir en línea
+                </Link>
+                <Link to={isClient ? "/perfil" : "/login"} className="text-ink/55">
+                  {isClient ? "Mi perfil" : "Entrar"}
+                </Link>
               </div>
-            </article>
-          );
-        })}
+            </div>
+            <p className="mt-6 text-[11px] text-ink/40">
+              © {new Date().getFullYear()} {shop.name}. Todos los derechos reservados.
+            </p>
+          </footer>
+        </main>
       </div>
+
       {photo ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-[#1c1915]/92 p-4" onClick={() => setPhoto(null)}>
           <div
@@ -438,13 +773,27 @@ export function MenuPage() {
               <p className="text-xs font-semibold tracking-[0.16em] text-copper uppercase">Ficha</p>
               <h2 className="type-h2 mt-1 text-pine">{photo.name}</h2>
               <p className="numeric mt-2 text-xl font-semibold">{menuPrice(photo)}</p>
-              {photo.promotion?.live ? (
-                <p className="text-sm text-copper">{photo.promotion.name}</p>
-              ) : null}
+              {photo.promotion?.live ? <p className="text-sm text-copper">{photo.promotion.name}</p> : null}
+              <div className="mt-3 grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center text-[11px]">
+                <div className="px-2 py-2">
+                  <p className="text-ink/45 uppercase">Ruta</p>
+                  <p className="mt-0.5 font-semibold tabular-nums">{money(photo.priceCents)}</p>
+                </div>
+                <div className="px-2 py-2">
+                  <p className="text-ink/45 uppercase">Entrega</p>
+                  <p className="mt-0.5 font-semibold tabular-nums">{money(photo.deliveryPriceCents)}</p>
+                </div>
+                <div className="px-2 py-2">
+                  <p className="text-ink/45 uppercase">Uber Eats</p>
+                  <p className="mt-0.5 font-semibold tabular-nums">{money(photo.uberPriceCents)}</p>
+                </div>
+              </div>
               <p className="mt-3 text-ink/80">{photo.description || storyFor(photo.sku).line}</p>
               {nutritionRows(photo).length ? (
                 <table className="data-table mt-4 text-sm">
-                  <caption className="mb-2 text-left text-xs font-semibold tracking-wide text-ink/50 uppercase">Información nutrimental</caption>
+                  <caption className="mb-2 text-left text-xs font-semibold tracking-wide text-ink/50 uppercase">
+                    Información nutrimental
+                  </caption>
                   <tbody>
                     {nutritionRows(photo).map(([label, value]) => (
                       <tr key={label} className="border-t border-line">
@@ -456,11 +805,38 @@ export function MenuPage() {
                 </table>
               ) : null}
               {photo.allergens ? <p className="mt-3 text-sm">Alérgenos: {photo.allergens}</p> : null}
-              <Button variant="secondary" className="mt-4" onClick={() => setPhoto(null)}>Cerrar</Button>
+              <Button variant="secondary" className="mt-4" onClick={() => setPhoto(null)}>
+                Cerrar
+              </Button>
             </div>
           </div>
         </div>
       ) : null}
+
+      {isClient ? (
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-md justify-around text-sm">
+            <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Menú
+            </NavLink>
+            <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Pedir
+            </NavLink>
+            <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Perfil
+            </NavLink>
+          </div>
+        </nav>
+      ) : (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 p-3 backdrop-blur lg:hidden">
+          <Link
+            to="/pedir"
+            className="block rounded-full bg-pine px-4 py-3 text-center text-sm font-semibold text-white"
+          >
+            Pedir en línea
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -505,6 +881,11 @@ export function ProfilePage() {
           {profile ? `Cliente desde ${profile.memberSince}` : "Cargando tus visitas…"}
           {profile?.phone ? ` · ${profile.phone}` : ""}
         </p>
+        {actor?.hasPassword || actor?.email ? (
+          <NavLink className="mt-2 inline-block text-sm text-pine underline" to="/cambiar-contrasena">
+            Cambiar contraseña
+          </NavLink>
+        ) : null}
       </header>
       {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
       {profile ? (
@@ -572,7 +953,7 @@ function openInCigo(link: string) {
   window.location.href = `intent://${body}#Intent;scheme=aura;package=app.peranto.aura;S.browser_fallback_url=${fallback};end`;
 }
 
-export function CigoLogin({ onEnter }: { onEnter: (actor: Actor) => void }) {
+export function CigoLogin({ onEnter, flat = false }: { onEnter: (actor: Actor) => void; flat?: boolean }) {
   const [search, setSearch] = useSearchParams();
   const [challenge, setChallenge] = useState<{ challengeId: string; link: string; qr: string } | null>(null);
   const [code, setCode] = useState("");
@@ -622,7 +1003,7 @@ export function CigoLogin({ onEnter }: { onEnter: (actor: Actor) => void }) {
   }
 
   return (
-    <section className="rounded-3xl border border-line bg-card p-6 shadow-sm">
+    <section className={flat ? "" : "rounded-3xl border border-line bg-card p-6 shadow-sm"}>
       <p className="text-xs tracking-[0.14em] text-copper uppercase">Cliente</p>
       <h2 className="type-h2 mt-1 text-pine">Entrar con CiGo</h2>
       <p className="mt-2 text-sm text-ink/75">
@@ -671,25 +1052,15 @@ export function CigoLogin({ onEnter }: { onEnter: (actor: Actor) => void }) {
 }
 
 export function PublicMenu() {
-  const { shop } = useShop();
-  return (
-    <div className="min-h-screen bg-paper">
-      <header className="sticky top-0 z-10 flex h-11 items-center justify-between border-b border-line/80 bg-paper px-3">
-        <span className="min-w-0 text-pine">
-          <ShopLockup name={shop.name} mark={shop.mark} titleClass="font-display text-lg italic" markClass="h-7 w-7 rounded-lg object-cover" />
-        </span>
-        <NavLink to="/login" className="text-sm text-pine">Entrar</NavLink>
-      </header>
-      <main className="mx-auto max-w-3xl px-3 pt-4 pb-10">
-        <MenuPage />
-      </main>
-    </div>
-  );
+  return <MenuPage />;
 }
 
 export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => void }) {
   const { shop } = useShop();
+  const location = useLocation();
   const first = actor.displayName.split(" ")[0] || actor.displayName;
+  const wide = location.pathname === "/pedir";
+  if (location.pathname === "/menu") return <MenuPage />;
   return (
     <div className="min-h-screen bg-paper">
       <header className="sticky top-0 z-10 flex h-11 items-center justify-between border-b border-line/80 bg-paper px-3">
@@ -701,24 +1072,31 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <button className="text-sm text-ink/60" onClick={onLogout}>Salir</button>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-3 pt-4 pb-20">
+      <main className={`mx-auto px-3 pt-4 pb-20 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
         <Routes>
           <Route path="/" element={<Navigate to="/menu" replace />} />
           <Route path="/menu" element={<MenuPage />} />
+          <Route path="/pedir" element={<PedirPage />} />
           <Route path="/perfil" element={<ProfilePage />} />
+          <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
           <Route path="*" element={<Navigate to="/menu" replace />} />
         </Routes>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 px-4 py-2 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl justify-around text-sm">
-          <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            Menú
-          </NavLink>
-          <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            Perfil
-          </NavLink>
-        </div>
-      </nav>
+      {wide ? null : (
+        <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-card/95 px-4 py-2 backdrop-blur">
+          <div className="mx-auto flex max-w-3xl justify-around text-sm">
+            <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Menú
+            </NavLink>
+            <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Pedir
+            </NavLink>
+            <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
+              Perfil
+            </NavLink>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

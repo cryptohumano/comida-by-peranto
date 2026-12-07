@@ -23,6 +23,8 @@ type Item = {
   unit: string;
   costCents: number;
   priceCents: number;
+  deliveryPriceCents: number;
+  uberPriceCents: number;
   stockMilli: number;
   minStockMilli: number;
   active: boolean;
@@ -337,6 +339,14 @@ export function CatalogBoard({
         name: String(form.get("name") || item.name),
         costCents: pesosToCents(String(form.get("cost") || "0")),
         priceCents: form.get("price") === null ? item.priceCents : pesosToCents(String(form.get("price") || "0")),
+        deliveryPriceCents:
+          form.get("deliveryPrice") === null
+            ? item.deliveryPriceCents
+            : pesosToCents(String(form.get("deliveryPrice") || "0")),
+        uberPriceCents:
+          form.get("uberPrice") === null
+            ? item.uberPriceCents
+            : pesosToCents(String(form.get("uberPrice") || "0")),
         unit: String(form.get("unit") || item.unit),
         minStockMilli: unitsToMilliAllowZero(String(form.get("min") || "0")),
         active: form.get("active") === "on",
@@ -434,7 +444,18 @@ export function CatalogBoard({
                   <Badge tone={item.kind === "PRODUCTO" ? "pine" : "mute"}>{item.kind === "INSUMO" ? "Insumo" : "Producto"}</Badge>
                 </td>
                 <td className="px-3 py-2"><StockMeter item={item} /></td>
-                <td className="hidden px-3 py-2 font-semibold md:table-cell">{item.kind === "PRODUCTO" ? money(item.priceCents) : money(item.costCents)}</td>
+                <td className="hidden px-3 py-2 font-semibold md:table-cell">
+                  {item.kind === "PRODUCTO" ? (
+                    <span className="block">
+                      {money(item.priceCents)}
+                      <span className="block text-[11px] font-normal text-ink/55">
+                        Dom {money(item.deliveryPriceCents)} · Uber {money(item.uberPriceCents)}
+                      </span>
+                    </span>
+                  ) : (
+                    money(item.costCents)
+                  )}
+                </td>
                 <td className="px-3 py-2 text-right">
                   <button className="font-semibold text-pine" onClick={() => void openRecipe(item).catch((err: Error) => onError(err.message))}>Ficha</button>
                 </td>
@@ -554,9 +575,17 @@ export function CatalogBoard({
             </Field>
             {editing.kind === "PRODUCTO" ? (
               <div className="grid gap-2">
-                <Field label="Precio en el menú">
+                <Field label="Precio en ruta y menú">
                   <Measure name="price" defaultValue={(editing.priceCents / 100).toFixed(2)} unit={editUnit} />
-                  <p className="mt-1 text-xs text-ink/50">Lo que paga el cliente por cada {unitChoice(editUnit).name.toLowerCase()}.</p>
+                  <p className="mt-1 text-xs text-ink/50">Lo que paga el cliente en el puesto o en la ruta.</p>
+                </Field>
+                <Field label="Precio a domicilio">
+                  <Measure name="deliveryPrice" defaultValue={(editing.deliveryPriceCents / 100).toFixed(2)} unit={editUnit} />
+                  <p className="mt-1 text-xs text-ink/50">Entrega a pie dentro del radio de 1 km.</p>
+                </Field>
+                <Field label="Precio en Uber Eats">
+                  <Measure name="uberPrice" defaultValue={(editing.uberPriceCents / 100).toFixed(2)} unit={editUnit} />
+                  <p className="mt-1 text-xs text-ink/50">Se usa al registrar las ventas de la plataforma.</p>
                 </Field>
                 <Field label={`Costo de cada ${unitChoice(editUnit).name.toLowerCase()}`}>
                   <Measure name="cost" defaultValue={(editing.costCents / 100).toFixed(2)} unit={editUnit} />

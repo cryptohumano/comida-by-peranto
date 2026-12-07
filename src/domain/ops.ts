@@ -1,9 +1,11 @@
 import { AppError } from "./errors.ts";
 import { accountBalance, nextNumber, postJournal, type SystemKey, type Tx } from "./ledger.ts";
+import { db } from "../prisma/db.ts";
 import { WASTE_LABELS, type WasteReason } from "./waste.ts";
 import { commitLoyalty, planLoyalty, releaseLoyalty } from "./loyalty.ts";
 import { blendCost, lineValue } from "./money.ts";
 import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts";
+import { channelPriceCents, netCents, type SalesChannel } from "./sales-channel.ts";
 
 type ActorId = string;
 
@@ -37,7 +39,10 @@ export async function audit(
 
 async function lockItem(tx: Tx, id: string) {
   const item = await tx.orm.public.Item.where({ id }).forUpdate().first();
-  if (!item || !item.active) throw new AppError("Artículo no disponible");
+  if (!item) throw new AppError("Artículo no disponible");
+  if (!item.active) {
+    throw new AppError(`${item.name} está desactivado. Para gastos sueltos usa Finanzas > Gasto.`);
+  }
   return item;
 }
 
@@ -55,11 +60,20 @@ function consume(
   };
 }
 
-export async function receivePurchase(tx: Tx, purchaseId: string, actorId: ActorId) {
+export async function receivePurchase(
+  tx: Tx,
+  purchaseId: string,
+  actorId: ActorId,
+  receivedAt?: Date,
+) {
   const purchase = await tx.orm.public.Purchase.where({ id: purchaseId }).forUpdate().first();
   if (!purchase) throw new AppError("Compra no encontrada", 404);
   if (purchase.status === "RECEIVED") throw new AppError("La compra ya fue recibida");
   if (purchase.status === "CANCELLED") throw new AppError("La compra está cancelada");
+  const when = receivedAt ?? new Date();
+  if (when.getTime() < purchase.orderedAt.getTime()) {
+    throw new AppError("La fecha de recepción no puede ser anterior a la del pedido");
+  }
   const lines = await tx.orm.public.PurchaseLine.where({ purchaseId }).all();
   if (!lines.length) throw new AppError("La compra no tiene líneas");
 
@@ -83,11 +97,22 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
   }
 
   const creditKey: SystemKey =
-    purchase.payWith === "CAJA" ? "CAJA" : purchase.payWith === "BANCO" ? "BANCO" : "CXP";
+    purchase.payWith === "CAJA"
+      ? "CAJA"
+      : purchase.payWith === "BANCO"
+        ? "BANCO"
+        : purchase.payWith === "RESERVA"
+          ? "CAJA_INSUMOS"
+          : "CXP";
   if (creditKey !== "CXP") {
     const available = await accountBalance(tx, creditKey);
     if (available < total) {
-      const place = creditKey === "CAJA" ? "caja" : "el banco";
+      const place =
+        creditKey === "CAJA"
+          ? "la caja de cambio"
+          : creditKey === "CAJA_INSUMOS"
+            ? "la reserva de insumos"
+            : "el banco";
       throw new AppError(`En ${place} hay ${pesos(available)} y esta compra son ${pesos(total)}. Mete la diferencia o márcala a crédito.`);
     }
   }
@@ -102,7 +127,8 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
     sourceType: "PURCHASE",
     sourceId: purchase.id,
     createdById: actorId,
-    shiftId: await openShiftIdFor(tx, actorId),
+    shiftId: await openShiftIdFor(tx, actorId, when),
+    postedAt: when,
     lines: [
       { systemKey: "INV_INSUMOS", debit: total },
       { systemKey: creditKey, credit: total },
@@ -110,7 +136,7 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
   });
   await tx.orm.public.Purchase.where({ id: purchase.id }).update({
     status: "RECEIVED",
-    receivedAt: new Date(),
+    receivedAt: when,
   });
   await audit(tx, {
     actorId,
@@ -124,6 +150,105 @@ export async function receivePurchase(tx: Tx, purchaseId: string, actorId: Actor
 
 function pesos(cents: number) {
   return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
+}
+
+/**
+ * Cancela una orden pedida o revierte una compra ya recibida.
+ * En una compra recibida devuelve la cantidad al almacén, corrige el costo
+ * promedio y asienta el reverso del pago, sin pasar por un ajuste manual.
+ */
+export async function cancelPurchase(
+  tx: Tx,
+  input: { purchaseId: string; actorId: ActorId },
+) {
+  const purchase = await tx.orm.public.Purchase.where({ id: input.purchaseId }).forUpdate().first();
+  if (!purchase) throw new AppError("Compra no encontrada", 404);
+  if (purchase.status === "CANCELLED") throw new AppError("La compra ya está cancelada");
+  if (purchase.status !== "RECEIVED") {
+    await tx.orm.public.Purchase.where({ id: purchase.id }).update({ status: "CANCELLED" });
+    await audit(tx, {
+      actorId: input.actorId,
+      action: "purchase.cancel",
+      entity: "Purchase",
+      entityId: purchase.id,
+      detail: { reversed: false },
+    });
+    return { reversed: false, total: 0 };
+  }
+
+  const lines = await tx.orm.public.PurchaseLine.where({ purchaseId: purchase.id }).all();
+  if (!lines.length) throw new AppError("La compra no tiene líneas");
+
+  const grouped = new Map<string, { qtyMilli: number; value: number }>();
+  for (const line of lines) {
+    const value = line.valueCents > 0 ? line.valueCents : lineValue(line.qtyMilli, line.unitCostCents);
+    const previous = grouped.get(line.itemId) ?? { qtyMilli: 0, value: 0 };
+    grouped.set(line.itemId, { qtyMilli: previous.qtyMilli + line.qtyMilli, value: previous.value + value });
+  }
+
+  const ordered = [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const staged: { id: string; name: string; unit: string; stockMilli: number; costCents: number; qtyMilli: number; value: number }[] = [];
+  let total = 0;
+  for (const [itemId, line] of ordered) {
+    const item = await tx.orm.public.Item.where({ id: itemId }).forUpdate().first();
+    if (!item) throw new AppError("El insumo de esta compra ya no existe");
+    if (line.qtyMilli <= 0 || line.value <= 0) throw new AppError(`Línea inválida en ${item.name}`);
+    if (item.stockMilli < line.qtyMilli) {
+      throw new AppError(
+        `Ya no queda completo ${item.name} en el almacén (hay ${formatStock(item.stockMilli, item.unit)} y esta compra fue ${formatStock(line.qtyMilli, item.unit)}). No se puede anular; corrige con un ajuste.`,
+      );
+    }
+    total += line.value;
+    staged.push({
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+      stockMilli: item.stockMilli,
+      costCents: item.costCents,
+      qtyMilli: line.qtyMilli,
+      value: line.value,
+    });
+  }
+
+  const inventory = await accountBalance(tx, "INV_INSUMOS");
+  if (inventory < total) {
+    throw new AppError(
+      `El almacén en libros ya no cubre el valor de esta compra (hay ${pesos(inventory)} y la compra fue ${pesos(total)}). Parte de lo comprado ya se usó; corrige con un ajuste.`,
+    );
+  }
+
+  for (const row of staged) {
+    const newStock = row.stockMilli - row.qtyMilli;
+    const remainingValue = lineValue(row.stockMilli, row.costCents) - row.value;
+    const newCost = newStock > 0 ? Math.max(0, Math.round((remainingValue * 1000) / newStock)) : 0;
+    await tx.orm.public.Item.where({ id: row.id }).update({
+      stockMilli: newStock,
+      costCents: newCost,
+    });
+  }
+
+  const creditKey: SystemKey =
+    purchase.payWith === "CAJA" ? "CAJA" : purchase.payWith === "BANCO" ? "BANCO" : "CXP";
+  const entry = await postJournal(tx, {
+    description: `Anulación de compra #${purchase.number}`,
+    sourceType: "PURCHASE",
+    sourceId: purchase.id,
+    createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
+    lines: [
+      { systemKey: creditKey, debit: total },
+      { systemKey: "INV_INSUMOS", credit: total },
+    ],
+  });
+  await tx.orm.public.Purchase.where({ id: purchase.id }).update({ status: "CANCELLED" });
+  await audit(tx, {
+    actorId: input.actorId,
+    action: "purchase.cancel",
+    entity: "Purchase",
+    entityId: purchase.id,
+    detail: { reversed: true, total, journal: entry.number },
+  });
+  return { reversed: true, total, journalNumber: entry.number };
 }
 
 const UNIT_SHORT: Record<string, string> = { PZA: "pza", KG: "kg", G: "g", L: "L", ML: "ml" };
@@ -267,9 +392,128 @@ export async function recordWaste(
   return { id: record.id, number, value: taken.value };
 }
 
-export async function openShiftIdFor(tx: Tx, actorId: ActorId): Promise<string | null> {
+export async function updateWasteReason(
+  tx: Tx,
+  input: {
+    wasteId: string;
+    reason: WasteReason;
+    note?: string;
+    actorId: ActorId;
+  },
+) {
+  const record = await tx.orm.public.WasteRecord.where({ id: input.wasteId }).forUpdate().first();
+  if (!record) throw new AppError("Merma no encontrada", 404);
+  const item = await tx.orm.public.Item.where({ id: record.itemId }).first();
+  const note = input.note?.trim() ? input.note.trim().slice(0, 240) : null;
+  await tx.orm.public.WasteRecord.where({ id: record.id }).update({
+    reason: input.reason,
+    note,
+  });
+  const entry = await tx.orm.public.JournalEntry.where({
+    sourceType: "WASTE",
+    sourceId: record.id,
+  }).first();
+  if (entry) {
+    await tx.orm.public.JournalEntry.where({ id: entry.id }).update({
+      description: `Merma #${record.number} (${WASTE_LABELS[input.reason]}) ${item?.name ?? "Artículo"}`,
+    });
+  }
+  await audit(tx, {
+    actorId: input.actorId,
+    action: "waste.update",
+    entity: "WasteRecord",
+    entityId: record.id,
+    detail: { before: record.reason, after: input.reason, note },
+  });
+  return { id: record.id, reason: input.reason, note };
+}
+
+export async function adjustInventory(
+  tx: Tx,
+  input: {
+    itemId: string;
+    countedMilli: number;
+    reason: string;
+    note?: string;
+    actorId: ActorId;
+  },
+) {
+  if (!Number.isInteger(input.countedMilli) || input.countedMilli < 0) {
+    throw new AppError("La existencia contada no es válida");
+  }
+  const item = await lockItem(tx, input.itemId);
+  if (item.unit === "PZA" && input.countedMilli % 1000 !== 0) {
+    throw new AppError("Las piezas se ajustan en enteros");
+  }
+  const beforeMilli = item.stockMilli;
+  const deltaMilli = input.countedMilli - beforeMilli;
+  if (deltaMilli === 0) throw new AppError("La existencia contada coincide con el sistema");
+  const valueCents = lineValue(Math.abs(deltaMilli), item.costCents);
+  const reason = input.reason.trim().slice(0, 80);
+  if (!reason) throw new AppError("Elige el motivo del ajuste");
+  await tx.orm.public.Item.where({ id: item.id }).update({ stockMilli: input.countedMilli });
+  const number = await nextNumber(tx, "inventory_adjustment");
+  const adjustment = await tx.orm.public.InventoryAdjustment.create({
+    number,
+    itemId: item.id,
+    beforeMilli,
+    countedMilli: input.countedMilli,
+    deltaMilli,
+    unitCostCents: item.costCents,
+    valueCents,
+    reason,
+    createdById: input.actorId,
+    ...(input.note?.trim() ? { note: input.note.trim().slice(0, 240) } : {}),
+  });
+  if (valueCents > 0) {
+    const inventoryKey: SystemKey = item.kind === "PRODUCTO" ? "INV_PT" : "INV_INSUMOS";
+    await postJournal(tx, {
+      description: `Ajuste de inventario #${number} ${item.name}`,
+      sourceType: "INVENTORY_ADJUSTMENT",
+      sourceId: adjustment.id,
+      createdById: input.actorId,
+      lines:
+        deltaMilli > 0
+          ? [
+              { systemKey: inventoryKey, debit: valueCents },
+              { systemKey: "AJUSTE_INVENTARIO", credit: valueCents },
+            ]
+          : [
+              { systemKey: "AJUSTE_INVENTARIO", debit: valueCents },
+              { systemKey: inventoryKey, credit: valueCents },
+            ],
+    });
+  }
+  await audit(tx, {
+    actorId: input.actorId,
+    action: "inventory.adjust",
+    entity: "InventoryAdjustment",
+    entityId: adjustment.id,
+    detail: {
+      itemId: item.id,
+      beforeMilli,
+      countedMilli: input.countedMilli,
+      deltaMilli,
+      valueCents,
+      reason,
+    },
+  });
+  return {
+    id: adjustment.id,
+    number,
+    beforeMilli,
+    countedMilli: input.countedMilli,
+    deltaMilli,
+    valueCents,
+  };
+}
+
+export async function openShiftIdFor(tx: Tx, actorId: ActorId, at?: Date): Promise<string | null> {
   const shift = await tx.orm.public.CashShift.where({ cashierId: actorId, status: "OPEN" }).first();
-  return shift?.id ?? null;
+  if (!shift) return null;
+  // Un movimiento con fecha anterior al turno no debe alterar el conteo de este turno.
+  if (at && at.getTime() < shift.openedAt.getTime()) return null;
+  return shift.id;
 }
 
 export async function openShift(
@@ -298,14 +542,10 @@ export async function openShift(
   return shift;
 }
 
-export async function closeShift(
-  tx: Tx,
-  input: { shiftId: string; cashierId: ActorId; countedCents: number; note?: string },
+export async function shiftExpectedCents(
+  tx: Tx | typeof db,
+  shift: { id: string; openingFloatCents: number },
 ) {
-  if (input.countedCents < 0) throw new AppError("El conteo no puede ser negativo");
-  const shift = await tx.orm.public.CashShift.where({ id: input.shiftId }).forUpdate().first();
-  if (!shift || shift.status !== "OPEN") throw new AppError("El turno no está abierto");
-  if (shift.cashierId !== input.cashierId) throw new AppError("El turno es de otra persona", 403);
   // El esperado es del turno, no el saldo global de CAJA (que incluye capital y turnos anteriores).
   const caja = await tx.orm.public.Account.where({ systemKey: "CAJA" }).first();
   if (!caja) throw new AppError("Falta la cuenta de caja");
@@ -317,7 +557,18 @@ export async function closeShift(
     cashIn += lines.reduce((sum, line) => sum + line.debit, 0);
     cashOut += lines.reduce((sum, line) => sum + line.credit, 0);
   }
-  const expected = shift.openingFloatCents + cashIn - cashOut;
+  return shift.openingFloatCents + cashIn - cashOut;
+}
+
+export async function closeShift(
+  tx: Tx,
+  input: { shiftId: string; cashierId: ActorId; countedCents: number; note?: string },
+) {
+  if (input.countedCents < 0) throw new AppError("El conteo no puede ser negativo");
+  const shift = await tx.orm.public.CashShift.where({ id: input.shiftId }).forUpdate().first();
+  if (!shift || shift.status !== "OPEN") throw new AppError("El turno no está abierto");
+  if (shift.cashierId !== input.cashierId) throw new AppError("El turno es de otra persona", 403);
+  const expected = await shiftExpectedCents(tx, shift);
   const difference = input.countedCents - expected;
   if (difference > 0) {
     await postJournal(tx, {
@@ -374,8 +625,10 @@ export async function sell(
     longitude?: number | null;
     accuracyMeters?: number | null;
     locationNote?: string | null;
+    channel?: SalesChannel;
   },
 ) {
+  const channel = input.channel ?? "RUTA";
   const waived = input.locationNote === CIGO_LOCATION_WAIVER;
   const latitude = input.latitude;
   const longitude = input.longitude;
@@ -419,9 +672,10 @@ export async function sell(
     const qtyMilli = merged.get(itemId)!;
     const item = await lockItem(tx, itemId);
     if (item.kind !== "PRODUCTO") throw new AppError(`${item.name} no se vende en caja`);
-    if (item.priceCents <= 0) throw new AppError(`${item.name} no tiene precio`);
-    const promo = promos.get(item.id);
-    const unitPriceCents = promo ? effectiveUnitPriceCents(item.priceCents, promo) : item.priceCents;
+    const channelPrice = channelPriceCents(item, channel);
+    if (channelPrice <= 0) throw new AppError(`${item.name} no tiene precio`);
+    const promo = channel === "RUTA" ? promos.get(item.id) : undefined;
+    const unitPriceCents = promo ? effectiveUnitPriceCents(channelPrice, promo) : channelPrice;
     const taken = consume(item, qtyMilli);
     revenue += lineValue(qtyMilli, unitPriceCents);
     cogs += taken.value;
@@ -449,6 +703,7 @@ export async function sell(
     customerId: input.customerId ?? null,
     status: "PAID",
     payMethod: input.payMethod,
+    channel,
     totalCents: charged,
     discountCents,
     latitude: hasGps && latitude != null ? Math.round(latitude * 1e6) / 1e6 : null,
@@ -494,6 +749,7 @@ export async function sell(
       discountCents,
       cogs,
       payMethod: input.payMethod,
+      channel,
       customerId: input.customerId ?? null,
       latitude: sale.latitude,
       longitude: sale.longitude,
@@ -503,6 +759,7 @@ export async function sell(
   return {
     id: sale.id,
     number,
+    channel,
     totalCents: charged,
     discountCents,
     latitude: sale.latitude,
@@ -517,6 +774,119 @@ export async function sell(
           gift: plan.gift,
         }
       : null,
+  };
+}
+
+/** Venta de Uber Eats: no hay turno ni GPS; el cobro entra a Banco y la comisión se contabiliza aparte. */
+export async function recordExternalSale(
+  tx: Tx,
+  input: {
+    actorId: ActorId;
+    lines: { itemId: string; qtyMilli: number }[];
+    feeCents: number;
+    externalRef?: string;
+    soldAt?: Date;
+  },
+) {
+  if (!Number.isInteger(input.feeCents) || input.feeCents < 0) {
+    throw new AppError("La comisión debe ser centavos enteros");
+  }
+  const merged = new Map<string, number>();
+  for (const line of input.lines) {
+    if (line.qtyMilli <= 0 || line.qtyMilli % 1000 !== 0) {
+      throw new AppError("La venta se registra en piezas enteras");
+    }
+    merged.set(line.itemId, (merged.get(line.itemId) ?? 0) + line.qtyMilli);
+  }
+  if (!merged.size) throw new AppError("El ticket está vacío");
+
+  const priced: {
+    itemId: string;
+    name: string;
+    qtyMilli: number;
+    unitPriceCents: number;
+    unitCostCents: number;
+  }[] = [];
+  let revenue = 0;
+  let cogs = 0;
+  for (const itemId of [...merged.keys()].sort()) {
+    const qtyMilli = merged.get(itemId)!;
+    const item = await lockItem(tx, itemId);
+    if (item.kind !== "PRODUCTO") throw new AppError(`${item.name} no se vende en caja`);
+    const unitPriceCents = channelPriceCents(item, "UBER_EATS");
+    if (unitPriceCents <= 0) throw new AppError(`${item.name} no tiene precio de Uber Eats`);
+    const taken = consume(item, qtyMilli);
+    revenue += lineValue(qtyMilli, unitPriceCents);
+    cogs += taken.value;
+    await tx.orm.public.Item.where({ id: item.id }).update({ stockMilli: taken.stockMilli });
+    priced.push({
+      itemId: item.id,
+      name: item.name,
+      qtyMilli,
+      unitPriceCents,
+      unitCostCents: item.costCents,
+    });
+  }
+
+  const feeCents = input.feeCents;
+  if (feeCents > revenue) throw new AppError("La comisión no puede ser mayor que el total de la venta");
+  const received = netCents(revenue, feeCents);
+  const number = await nextNumber(tx, "sale");
+  const sale = await tx.orm.public.Sale.create({
+    number,
+    cashierId: input.actorId,
+    status: "PAID",
+    payMethod: "TRANSFER",
+    channel: "UBER_EATS",
+    totalCents: revenue,
+    feeCents,
+    externalRef: input.externalRef?.trim() || null,
+    ...(input.soldAt ? { createdAt: input.soldAt } : {}),
+  });
+  for (const line of priced) {
+    await tx.orm.public.SaleLine.create({
+      saleId: sale.id,
+      itemId: line.itemId,
+      qtyMilli: line.qtyMilli,
+      unitPriceCents: line.unitPriceCents,
+      unitCostCents: line.unitCostCents,
+    });
+  }
+  const journal: { systemKey: SystemKey; debit?: number; credit?: number }[] = [];
+  if (received > 0) journal.push({ systemKey: "BANCO", debit: received });
+  if (feeCents > 0) journal.push({ systemKey: "COMISIONES", debit: feeCents });
+  journal.push({ systemKey: "VENTAS", credit: revenue });
+  if (cogs > 0) {
+    journal.push({ systemKey: "COGS", debit: cogs }, { systemKey: "INV_PT", credit: cogs });
+  }
+  await postJournal(tx, {
+    description: `Venta Uber Eats #${number}`,
+    sourceType: "SALE",
+    sourceId: sale.id,
+    createdById: input.actorId,
+    lines: journal,
+  });
+  await audit(tx, {
+    actorId: input.actorId,
+    action: "sale.external",
+    entity: "Sale",
+    entityId: sale.id,
+    detail: {
+      channel: "UBER_EATS",
+      revenue,
+      feeCents,
+      netCents: received,
+      cogs,
+      externalRef: sale.externalRef,
+    },
+  });
+  return {
+    id: sale.id,
+    number,
+    totalCents: revenue,
+    feeCents,
+    netCents: received,
+    lines: priced,
   };
 }
 

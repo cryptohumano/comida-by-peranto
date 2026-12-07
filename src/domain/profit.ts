@@ -39,18 +39,26 @@ type LedgerTotals = {
   MERMA: number;
   GASTOS: number;
   FALTANTE: number;
+  COMISIONES: number;
+  AJUSTE_INVENTARIO: number;
   SOBRANTE: number;
   OTROS_INGRESOS: number;
+  INGRESOS_CANCELACION: number;
+  DEPRECIACION: number;
 };
 
-const LEDGER_KEYS: (keyof LedgerTotals)[] = [
+export const LEDGER_KEYS: (keyof LedgerTotals)[] = [
   "VENTAS",
   "COGS",
   "MERMA",
   "GASTOS",
   "FALTANTE",
+  "COMISIONES",
+  "AJUSTE_INVENTARIO",
   "SOBRANTE",
   "OTROS_INGRESOS",
+  "INGRESOS_CANCELACION",
+  "DEPRECIACION",
 ];
 
 function emptyLedger(): LedgerTotals {
@@ -60,8 +68,12 @@ function emptyLedger(): LedgerTotals {
     MERMA: 0,
     GASTOS: 0,
     FALTANTE: 0,
+    COMISIONES: 0,
+    AJUSTE_INVENTARIO: 0,
     SOBRANTE: 0,
     OTROS_INGRESOS: 0,
+    INGRESOS_CANCELACION: 0,
+    DEPRECIACION: 0,
   };
 }
 
@@ -93,11 +105,17 @@ export async function profitReport(options: ProfitOptions) {
 
   const ledger = emptyLedger();
   const ledgerByDay = new Map<string, LedgerTotals>();
-  const inventory = { purchasesCents: 0, consumedCents: 0, producedCents: 0 };
+  const inventory = {
+    purchasesCents: 0,
+    consumedCents: 0,
+    producedCents: 0,
+    adjustmentsCents: 0,
+  };
   const cash = { insumosPaidCents: 0 };
   for (const entry of entries) {
     const day = mexicoDay(entry.postedAt);
     if (!ledgerByDay.has(day)) ledgerByDay.set(day, emptyLedger());
+    const isAdjustment = entry.sourceType === "INVENTORY_ADJUSTMENT";
     const paidFromTill =
       entry.sourceType === "PURCHASE" &&
       entry.lines.some((line) =>
@@ -109,10 +127,20 @@ export async function profitReport(options: ProfitOptions) {
       }
       const systemKey = line.account?.systemKey;
       if (systemKey === "INV_INSUMOS") {
-        if (line.debit > 0) inventory.purchasesCents += line.debit;
-        if (line.credit > 0) inventory.consumedCents += line.credit;
+        if (isAdjustment) {
+          inventory.adjustmentsCents += line.debit - line.credit;
+        } else {
+          if (line.debit > 0) inventory.purchasesCents += line.debit;
+          if (line.credit > 0) inventory.consumedCents += line.credit;
+        }
       }
-      if (systemKey === "INV_PT" && line.debit > 0) inventory.producedCents += line.debit;
+      if (systemKey === "INV_PT") {
+        if (isAdjustment) {
+          inventory.adjustmentsCents += line.debit - line.credit;
+        } else if (line.debit > 0) {
+          inventory.producedCents += line.debit;
+        }
+      }
       const key = systemKey as keyof LedgerTotals | undefined;
       if (!key || !LEDGER_KEYS.includes(key)) continue;
       const amount = line.debit > 0 ? line.debit : line.credit;
@@ -139,6 +167,7 @@ export async function profitReport(options: ProfitOptions) {
 
   const cogsByProduct = new Map<string, number>();
   const revenueByProduct = new Map<string, number>();
+  const unitsByProduct = new Map<string, number>();
   let cogs = 0;
   for (const sale of paid) {
     const grossLine = sale.lines.reduce((sum, line) => sum + lineValue(line.qtyMilli, line.unitPriceCents), 0);
@@ -150,14 +179,31 @@ export async function profitReport(options: ProfitOptions) {
       add(revenueByProduct, key, Math.round(lineGross - discount * share));
       const cost = lineValue(line.qtyMilli, line.unitCostCents);
       add(cogsByProduct, key, cost);
+      add(unitsByProduct, key, line.qtyMilli);
       cogs += cost;
     }
   }
 
-  const operationsExpenses = ledger.GASTOS + ledger.FALTANTE;
-  const otherIncome = ledger.SOBRANTE + ledger.OTROS_INGRESOS;
+  // La depreciación es gasto contable, no salida de efectivo: se excluye de la
+  // utilidad de caja pero sí se considera en la utilidad neta del periodo.
+  const expenses = {
+    operatingCents: ledger.GASTOS,
+    shortageCents: ledger.FALTANTE,
+    commissionsCents: ledger.COMISIONES,
+    inventoryAdjustmentCents: ledger.AJUSTE_INVENTARIO,
+    totalCents: ledger.GASTOS + ledger.FALTANTE + ledger.COMISIONES + ledger.AJUSTE_INVENTARIO,
+  };
+  const otherIncome = {
+    surplusCents: ledger.SOBRANTE,
+    otherCents: ledger.OTROS_INGRESOS,
+    cancellationCents: ledger.INGRESOS_CANCELACION,
+    totalCents: ledger.SOBRANTE + ledger.OTROS_INGRESOS + ledger.INGRESOS_CANCELACION,
+  };
+  const cashExpenses = ledger.GASTOS + ledger.FALTANTE + ledger.COMISIONES;
+  const cashOtherIncome = ledger.SOBRANTE + ledger.OTROS_INGRESOS;
   const grossProfit = revenueNet - cogs;
-  const netProfit = grossProfit - wasteTotal - operationsExpenses + otherIncome;
+  const netProfit =
+    grossProfit - wasteTotal - expenses.totalCents - ledger.DEPRECIACION + otherIncome.totalCents;
 
   const names = new Map<string, string>();
   for (const sale of paid) {
@@ -180,8 +226,10 @@ export async function profitReport(options: ProfitOptions) {
     );
     const dayLedger = ledgerByDay.get(day) ?? emptyLedger();
     const dayWaste = wasteByDay.get(day) ?? 0;
-    const dayExpenses = dayLedger.GASTOS + dayLedger.FALTANTE;
-    const dayOther = dayLedger.SOBRANTE + dayLedger.OTROS_INGRESOS;
+    const dayExpenses =
+      dayLedger.GASTOS + dayLedger.FALTANTE + dayLedger.COMISIONES + dayLedger.AJUSTE_INVENTARIO;
+    const dayOther = dayLedger.SOBRANTE + dayLedger.OTROS_INGRESOS + dayLedger.INGRESOS_CANCELACION;
+    const dayNet = revenue - dayCogs - dayWaste - dayExpenses - dayLedger.DEPRECIACION + dayOther;
     return {
       day,
       salesCount: rows.length,
@@ -190,9 +238,17 @@ export async function profitReport(options: ProfitOptions) {
       grossProfitCents: revenue - dayCogs,
       wasteCents: dayWaste,
       expensesCents: dayExpenses,
+      operatingExpensesCents: dayLedger.GASTOS,
+      shortageCents: dayLedger.FALTANTE,
+      commissionsCents: dayLedger.COMISIONES,
+      inventoryAdjustmentCents: dayLedger.AJUSTE_INVENTARIO,
+      depreciationCents: dayLedger.DEPRECIACION,
       otherIncomeCents: dayOther,
-      netProfitCents: revenue - dayCogs - dayWaste - dayExpenses + dayOther,
-      marginPct: percent(revenue - dayCogs - dayWaste - dayExpenses + dayOther, revenue),
+      surplusCents: dayLedger.SOBRANTE,
+      otherCents: dayLedger.OTROS_INGRESOS,
+      cancellationIncomeCents: dayLedger.INGRESOS_CANCELACION,
+      netProfitCents: dayNet,
+      marginPct: percent(dayNet, revenue),
     };
   });
 
@@ -210,6 +266,7 @@ export async function profitReport(options: ProfitOptions) {
       grossProfitCents: gross,
       wasteCents: waste,
       contributionCents: gross - waste,
+      unitsMilli: unitsByProduct.get(id) ?? 0,
       marginPct: percent(gross, revenue),
     };
   }).sort((a, b) => b.revenueCents - a.revenueCents);
@@ -223,7 +280,7 @@ export async function profitReport(options: ProfitOptions) {
 
   const balanceOf = (key: string) => books.rows.find((row) => row.systemKey === key)?.balance ?? 0;
   const cashOperatingProfitCents =
-    revenueNet - cash.insumosPaidCents - operationsExpenses + otherIncome;
+    revenueNet - cash.insumosPaidCents - cashExpenses + cashOtherIncome;
 
   return {
     from: options.from,
@@ -239,8 +296,11 @@ export async function profitReport(options: ProfitOptions) {
     grossProfitCents: grossProfit,
     grossMarginPct: percent(grossProfit, revenueNet),
     waste: { totalCents: wasteTotal, byReason: wasteBreakdown },
-    expensesCents: operationsExpenses,
-    otherIncomeCents: otherIncome,
+    expensesCents: expenses.totalCents,
+    expenses: expenses,
+    depreciationCents: ledger.DEPRECIACION,
+    otherIncomeCents: otherIncome.totalCents,
+    otherIncome: otherIncome,
     inventory: {
       ...inventory,
       insumosBalanceCents: balanceOf("INV_INSUMOS"),
@@ -248,9 +308,11 @@ export async function profitReport(options: ProfitOptions) {
     },
     cashFlow: {
       insumosPaidCents: cash.insumosPaidCents,
-      otherExpensesCents: operationsExpenses,
+      otherExpensesCents: ledger.GASTOS,
+      commissionsCents: ledger.COMISIONES,
       shortageCents: ledger.FALTANTE,
       surplusCents: ledger.SOBRANTE,
+      otherIncomeCents: ledger.OTROS_INGRESOS,
       operatingProfitCents: cashOperatingProfitCents,
     },
     netProfitCents: netProfit,
@@ -267,8 +329,17 @@ export async function profitReport(options: ProfitOptions) {
       ledgerWasteCents: ledger.MERMA,
       wasteCents: wasteTotal,
       wasteDiff: ledger.MERMA - wasteTotal,
-      ledgerExpensesCents: operationsExpenses,
-      expensesCents: operationsExpenses,
+      ledgerCommissionsCents: ledger.COMISIONES,
+      commissionsCents: ledger.COMISIONES,
+      commissionsDiff: 0,
+      ledgerInventoryAdjustmentCents: ledger.AJUSTE_INVENTARIO,
+      inventoryAdjustmentCents: ledger.AJUSTE_INVENTARIO,
+      inventoryAdjustmentDiff: 0,
+      ledgerCancellationIncomeCents: ledger.INGRESOS_CANCELACION,
+      cancellationIncomeCents: ledger.INGRESOS_CANCELACION,
+      cancellationIncomeDiff: 0,
+      ledgerExpensesCents: expenses.totalCents,
+      expensesCents: expenses.totalCents,
       expensesDiff: 0,
     },
   };

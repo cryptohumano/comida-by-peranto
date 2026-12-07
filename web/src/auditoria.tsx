@@ -45,6 +45,7 @@ const ACTION_LABEL: Record<string, string> = {
   "shift.close": "Turno cerrado",
   "cash.fund": "Dinero metido",
   "cash.withdraw": "Dinero sacado",
+  "cash.withdraw_profit": "Retiro de utilidad",
   "cash.expense": "Gasto",
   "cash.income": "Ingreso",
   "cash.undo": "Deshizo movimiento",
@@ -55,6 +56,8 @@ const ACTION_LABEL: Record<string, string> = {
   "user.create": "Persona nueva",
   "user.update": "Persona",
   "user.delete": "Persona eliminada",
+  "auth.password.change": "Contraseña cambiada",
+  "auth.password.create": "Contraseña creada",
   "shop.reset": "Base borrada",
   "shop.restore": "Respaldo cargado",
 };

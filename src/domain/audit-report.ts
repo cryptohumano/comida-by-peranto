@@ -7,9 +7,9 @@ const CATEGORY_ACTIONS: Record<string, string[]> = {
   horno: ["production.run", "waste.record"],
   compras: ["purchase.create", "purchase.update", "purchase.receive", "purchase.cancel", "supplier.create", "supplier.pay"],
   ventas: ["sale.pay", "sale.void"],
-  caja: ["shift.open", "shift.close", "cash.fund", "cash.withdraw", "cash.expense", "cash.income", "cash.undo"],
+  caja: ["shift.open", "shift.close", "cash.fund", "cash.withdraw", "cash.withdraw_profit", "cash.expense", "cash.income", "cash.transfer", "cash.undo"],
   catalogo: ["catalog.create", "catalog.update", "catalog.delete", "catalog.recipe", "promotion.create", "promotion.update", "promotion.delete"],
-  personal: ["user.create", "user.update", "user.promote", "user.delete", "auth.did", "auth.link", "auth.cigo"],
+  personal: ["user.create", "user.update", "user.promote", "user.delete", "auth.did", "auth.link", "auth.cigo", "auth.password.change", "auth.password.create"],
   sistema: ["shop.reset", "shop.restore", "shop.profile", "loyalty.update", "ledger.post", "issuer.credential", "issuer.revoke", "issuer.node", "issuer.brand", "customer.enroll"],
 };
 

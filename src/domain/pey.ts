@@ -58,10 +58,23 @@ function amountMx(totalCents: number): number {
   return Math.round((totalCents / 100) * 100) / 100;
 }
 
-function metadata(input: { ticket?: string; shiftId?: string; source?: string }): PeyMetadata {
-  const result: PeyMetadata = { source: input.source ?? "el-irlandes" };
+function metadata(input: {
+  ticket?: string;
+  shiftId?: string;
+  source?: string;
+  orderId?: string;
+  customerId?: string;
+  paymentType?: string;
+}): PeyMetadata {
+  const result: PeyMetadata = {
+    source: input.source ?? "el-irlandes",
+    environment: env.appEnv,
+  };
   if (input.ticket) result.ticket = input.ticket.slice(0, 100);
   if (input.shiftId) result.shiftId = input.shiftId.slice(0, 100);
+  if (input.orderId) result.orderId = input.orderId.slice(0, 100);
+  if (input.customerId) result.customerId = input.customerId.slice(0, 100);
+  if (input.paymentType) result.paymentType = input.paymentType.slice(0, 20);
   return result;
 }
 
@@ -81,6 +94,9 @@ export async function createCodiQr(input: {
   concept?: string;
   ticket?: string;
   shiftId?: string;
+  orderId?: string;
+  customerId?: string;
+  paymentType?: string;
 }): Promise<PeyQr> {
   const config = await peyConfig();
   if (!config.apiKey) throw new AppError("Falta la API key de Pey; configúrala en Administración", 400);
@@ -109,6 +125,9 @@ export async function createPaymentLink(input: {
   clientReferenceId?: string;
   ticket?: string;
   shiftId?: string;
+  orderId?: string;
+  customerId?: string;
+  paymentType?: string;
 }): Promise<PeyPaymentLink> {
   const config = await peyConfig();
   if (!config.apiKey) throw new AppError("Falta la API key de Pey; configúrala en Administración", 400);

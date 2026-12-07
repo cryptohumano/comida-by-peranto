@@ -16,7 +16,15 @@ import { parseClabe, formatClabe } from "../domain/clabe.ts";
 import { pesosLabel, speiPayHtml, speiPayPath } from "../domain/spei-pay.ts";
 import { AppError } from "../domain/errors.ts";
 import { accountBalance, ensureChart, ensureCounters, nextNumber, postJournal, trialBalance, type Tx } from "../domain/ledger.ts";
-import { financeView, fundShop, recordExpense, recordIncome, undoFinance, withdrawShop, type FinanceKind, type Purse } from "../domain/finance.ts";
+import { financeView, fundShop, recordExpense, recordIncome, transferCash, undoFinance, withdrawableProfit, withdrawProfit, withdrawShop, type CashPurse, type FinanceKind, type Purse } from "../domain/finance.ts";
+import {
+  assetsView,
+  closeDepreciation,
+  disposeAsset,
+  parseAssetPurchase,
+  paybackReport,
+  registerAssetPurchase,
+} from "../domain/assets.ts";
 import { quoteFinalPrice, quotePurchase } from "../domain/measure.ts";
 
 function purchaseQuote(input: Parameters<typeof quotePurchase>[0]) {
@@ -35,19 +43,28 @@ function purchaseTotal(input: Parameters<typeof quoteFinalPrice>[0]) {
   }
 }
 
-type BuyLine =
+type BuyLine = (
   | { itemId: string; qty: number; qtyUnit: string; totalPesos: number }
   | { itemId: string; qty: number; qtyUnit: string; pricePesos: number; priceUnit: string }
-  | { itemId: string; qtyMilli: number; unitCostCents: number };
+  | { itemId: string; qtyMilli: number; unitCostCents: number }
+) & { description?: string };
+
+function lineDescription(value: unknown) {
+  const description = optionalText(value);
+  if (description && description.length > 120) throw new AppError("La descripción admite hasta 120 caracteres");
+  return description;
+}
 
 function parseBuyLines(raw: unknown): BuyLine[] {
-  if (!Array.isArray(raw) || raw.length === 0) throw new AppError("Agrega insumos");
+  if (!Array.isArray(raw) || raw.length === 0) throw new AppError("Agrega al menos un insumo o gasto");
   const parsed = raw.map((line) => {
     const row = line as Record<string, unknown>;
     const itemId = text(row.itemId, "Insumo");
+    const description = lineDescription(row.description);
     if (typeof row.qtyUnit === "string" && (row.total !== undefined || row.priceUnit === undefined)) {
       return {
         itemId,
+        description,
         qty: Number(String(row.qty ?? "").replace(",", ".")),
         qtyUnit: text(row.qtyUnit, "Unidad"),
         totalPesos: Number(String(row.total ?? "").replace(",", ".")),
@@ -56,6 +73,7 @@ function parseBuyLines(raw: unknown): BuyLine[] {
     if (typeof row.qtyUnit === "string") {
       return {
         itemId,
+        description,
         qty: Number(String(row.qty ?? "").replace(",", ".")),
         qtyUnit: text(row.qtyUnit, "Unidad"),
         pricePesos: Number(String(row.price ?? "").replace(",", ".")),
@@ -64,19 +82,26 @@ function parseBuyLines(raw: unknown): BuyLine[] {
     }
     return {
       itemId,
+      description,
       qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
       unitCostCents: assertInt(row.unitCostCents, "Costo"),
     };
   });
-  const seen = new Set(parsed.map((line) => line.itemId));
-  if (seen.size !== parsed.length) throw new AppError("Un insumo aparece dos veces en la compra");
   return parsed;
 }
 
 async function insertBuyLines(tx: Tx, purchaseId: string, lines: BuyLine[]) {
+  const seen = new Set<string>();
   for (const line of lines) {
     const item = await tx.orm.public.Item.where({ id: line.itemId }).first();
     if (!item || item.kind !== "INSUMO") throw new AppError("La compra solo recibe insumos");
+    if (item.sku !== "OTROS" && seen.has(item.id)) {
+      throw new AppError("Un insumo aparece dos veces en la compra");
+    }
+    seen.add(item.id);
+    if (item.sku === "OTROS" && !line.description) {
+      throw new AppError("Escribe el concepto del gasto en «Otros gastos»");
+    }
     const quoted = "totalPesos" in line
       ? purchaseTotal({
           qty: line.qty,
@@ -104,19 +129,25 @@ async function insertBuyLines(tx: Tx, purchaseId: string, lines: BuyLine[]) {
       qtyMilli: quoted.qtyMilli,
       unitCostCents: quoted.unitCostCents,
       valueCents: quoted.totalCents,
+      ...(line.description ? { description: line.description } : {}),
     });
   }
 }
 import { assertInt, lineValue } from "../domain/money.ts";
 import {
   CIGO_LOCATION_WAIVER,
+  adjustInventory,
+  cancelPurchase,
   closeShift,
   openShift,
   produce,
   receivePurchase,
+  recordExternalSale,
   recordWaste,
   replaceRecipe,
   sell,
+  shiftExpectedCents,
+  updateWasteReason,
   voidSale,
   audit,
 } from "../domain/ops.ts";
@@ -149,6 +180,7 @@ import {
   retoLink,
 } from "../domain/cigo.ts";
 import { mexicoDay, monthBounds, monthDays } from "../domain/stats.ts";
+import { isSalesChannel } from "../domain/sales-channel.ts";
 import { finishDelivery, parkDelivery, readDelivery } from "../domain/delivery.ts";
 import {
   brandColor,
@@ -187,13 +219,36 @@ import {
   verifyPeyWebhook,
 } from "../domain/pey.ts";
 import { isWasteReason, WASTE_REASONS } from "../domain/waste.ts";
+import { OAuth2Client, type TokenPayload } from "google-auth-library";
 import { profitReport, type GroupBy } from "../domain/profit.ts";
+import { projectionView } from "../domain/projection-data.ts";
+import {
+  acceptOrderQuote,
+  advanceOrder,
+  cancelOrder,
+  collectOrderCash,
+  createOrderPaymentLink,
+  createOrderPaymentQr,
+  createOrderRequest,
+  customerOrders,
+  ensureOrderDefaults,
+  expireUnpaidOrders,
+  fulfillOrder,
+  orderConfig,
+  orderView,
+  ordersList,
+  quoteOrder,
+  settleOrderPayment,
+  updateOrderConfig,
+  waiveCustomerCharge,
+} from "../domain/orders.ts";
 import type { AuthPurpose } from "../domain/peranto.ts";
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const COOKIE = "irlandes_session";
+const googleClient = new OAuth2Client();
 const PAY = new Set(["CASH", "CARD", "TRANSFER"]);
-const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO"]);
+const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO", "RESERVA"]);
 const KINDS = new Set(["INSUMO", "PRODUCTO"]);
 const UNITS = new Set(["KG", "G", "L", "ML", "PZA"]);
 const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO"]);
@@ -211,12 +266,14 @@ app.use(
       baseUri: ["'self'"],
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com/gsi/style"],
       fontSrc: ["'self'", "data:"],
       imgSrc: ["'self'", "data:", "blob:"],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", "https://accounts.google.com/gsi/"],
+      frameSrc: ["https://accounts.google.com/gsi/"],
     },
+    crossOriginOpenerPolicy: "same-origin-allow-popups",
     crossOriginResourcePolicy: false,
     strictTransportSecurity: env.isProduction ? "max-age=31536000; includeSubDomains" : false,
     referrerPolicy: "strict-origin-when-cross-origin",
@@ -280,14 +337,19 @@ function requestOrigin(c: Context): string {
   return "http://localhost:5173";
 }
 
-async function readJson(c: Context): Promise<Record<string, unknown>> {
+async function readJson(c: Context, allowEmpty = false): Promise<Record<string, unknown>> {
   let limit = env.bodyLimit;
   if (c.req.path === "/api/admin/restore") limit = 25 * 1024 * 1024;
   else if (c.req.path.startsWith("/api/items") || c.req.path.startsWith("/api/admin/profile")) limit = 8 * 1024 * 1024;
   const declared = Number(c.req.header("content-length") ?? 0);
   if (Number.isFinite(declared) && declared > limit) throw new AppError("El cuerpo de la petición es demasiado grande", 413);
   try {
-    const value = await c.req.json();
+    const raw = await c.req.text();
+    if (!raw.trim()) {
+      if (allowEmpty) return {};
+      throw new AppError("JSON inválido");
+    }
+    const value = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       throw new AppError("JSON inválido");
     }
@@ -304,6 +366,27 @@ function text(value: unknown, label: string): string {
   return value.trim();
 }
 
+function phoneField(value: unknown): string {
+  const raw = text(value, "WhatsApp");
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) {
+    throw new AppError("El WhatsApp debe tener entre 10 y 15 dígitos");
+  }
+  return digits;
+}
+
+function emailField(value: unknown): string {
+  const email = text(value, "Correo").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError("El correo no es válido");
+  return email;
+}
+
+function addressField(value: unknown): string {
+  const address = text(value, "Dirección");
+  if (address.length > 240) throw new AppError("La dirección es demasiado larga");
+  return address;
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function entityId(value: unknown, label: string): string {
@@ -314,6 +397,28 @@ function entityId(value: unknown, label: string): string {
 
 function optionalText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function optionalDate(value: unknown, label: string): Date | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value !== "string") throw new AppError(`${label} no es válida`);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new AppError(`${label} no es válida`);
+  const year = date.getUTCFullYear();
+  if (year < 2000 || year > 2100) throw new AppError(`${label} está fuera de rango`);
+  if (date.getTime() > Date.now() + 10 * 60_000) throw new AppError(`${label} no puede ser futura`);
+  return date;
+}
+
+/** Fecha/hora para agendar un pedido: sí puede ser futura. */
+function scheduledDate(value: unknown, label: string): Date | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value !== "string") throw new AppError(`${label} no es válida`);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new AppError(`${label} no es válida`);
+  const year = date.getUTCFullYear();
+  if (year < 2000 || year > 2100) throw new AppError(`${label} está fuera de rango`);
+  return date;
 }
 
 function noteField(value: unknown, label: string, max: number) {
@@ -613,27 +718,31 @@ function presentActor(actor: {
   email: string | null;
   did: string | null;
   address: string | null;
+  phone?: string | null;
   role: Role;
   status: "ACTIVE" | "SUSPENDED";
   createdAt: Date;
+  passwordHash?: string | null;
   mustChangePassword?: boolean;
-}, authMethod?: "PASSWORD" | "DID" | null) {
+}, authMethod?: "PASSWORD" | "DID" | "GOOGLE" | null) {
   return {
     id: actor.id,
     displayName: actor.displayName,
     email: actor.email,
     did: actor.did,
     address: actor.address,
+    phone: actor.phone ?? null,
     role: actor.role,
     status: actor.status,
     createdAt: actor.createdAt,
     authMethod: authMethod ?? null,
     mustChangePassword: actor.mustChangePassword ?? false,
+    hasPassword: Boolean(actor.passwordHash),
     permissions: permissionsFor(actor.role),
   };
 }
 
-async function issueSession(c: Context, actorId: string, authMethod: "PASSWORD" | "DID") {
+async function issueSession(c: Context, actorId: string, authMethod: "PASSWORD" | "DID" | "GOOGLE") {
   const token = newSessionToken();
   await db.orm.public.Session.create({
     actorId,
@@ -746,11 +855,16 @@ app.post("/api/auth/password", async (c) => {
   const session = await openSession(c);
   if (!session) throw new AppError("No autenticado", 401);
   const body = await readJson(c);
-  const current = text(body.currentPassword, "Contraseña actual");
   const next = text(body.newPassword, "Contraseña nueva");
   if (next.length < 12) throw new AppError("La contraseña necesita al menos 12 caracteres");
-  if (!session.actor.passwordHash || !(await verifyPassword(current, session.actor.passwordHash))) {
-    throw new AppError("La contraseña actual no es correcta", 401);
+  const hasPassword = Boolean(session.actor.passwordHash);
+  if (hasPassword) {
+    const current = text(body.currentPassword, "Contraseña actual");
+    if (!(await verifyPassword(current, session.actor.passwordHash!))) {
+      throw new AppError("La contraseña actual no es correcta", 401);
+    }
+  } else if (!session.actor.email) {
+    throw new AppError("Tu cuenta no tiene correo; pide a administración que agregue uno para usar contraseña");
   }
   const passwordHash = await hashPassword(next);
   const authMethod = session.authMethod;
@@ -765,7 +879,7 @@ app.post("/api/auth/password", async (c) => {
     await tx.orm.public.Session.where({ actorId }).deleteAll();
     await audit(tx, {
       actorId,
-      action: "auth.password.change",
+      action: hasPassword ? "auth.password.change" : "auth.password.create",
       entity: "Actor",
       entityId: actorId,
     });
@@ -779,7 +893,7 @@ app.post("/api/auth/did/challenge", async (c) => {
   const body = await readJson(c);
   const purpose: AuthPurpose =
     body.purpose === "link" ? "link" : body.purpose === "customer" ? "customer" : "login";
-  if (purpose === "link") await requireActor(c, "tablero.read");
+  if (purpose === "link") await requireActor(c, "menu.read");
   const nonce = newSessionToken();
   const origin = requestOrigin(c);
   const row = await db.orm.public.DidChallenge.create({
@@ -883,7 +997,7 @@ app.post("/api/auth/cigo/enter", async (c) => {
 });
 
 app.post("/api/auth/did/link", async (c) => {
-  const actor = await requireActor(c, "tablero.read");
+  const actor = await requireActor(c, "menu.read");
   const body = await readJson(c);
   const challengeId = text(body.challengeId, "Reto");
   const did = await db.transaction(async (tx) => {
@@ -908,6 +1022,83 @@ app.post("/api/auth/did/link", async (c) => {
     return linked;
   });
   return c.json({ did });
+});
+
+app.get("/api/auth/google/config", (c) =>
+  c.json({
+    enabled: Boolean(env.googleClientId),
+    clientId: env.googleClientId || null,
+  }),
+);
+
+app.post("/api/auth/google", async (c) => {
+  const clientId = env.googleClientId;
+  if (!clientId) throw new AppError("Google no está configurado", 503);
+  const ip = clientIp(c);
+  if (ip && (await tooManyAttempts(`google:${ip}`))) {
+    throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
+  }
+  const body = await readJson(c);
+  const credential = text(body.credential, "Credencial de Google");
+  let payload: TokenPayload | undefined;
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: clientId });
+    payload = ticket.getPayload();
+  } catch {
+    if (ip) await db.orm.public.LoginAttempt.create({ key: `google:${ip}` });
+    throw new AppError("Google no pudo verificar tu cuenta", 401);
+  }
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+    if (ip) await db.orm.public.LoginAttempt.create({ key: `google:${ip}` });
+    throw new AppError("Google no verificó tu correo", 401);
+  }
+  const email = payload.email.toLowerCase();
+  const sub = payload.sub;
+  const displayName = payload.name?.trim() || email.split("@")[0] || "Cliente";
+  const actor = await db.transaction(async (tx) => {
+    const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
+    if (bySub) {
+      if (bySub.status !== "ACTIVE") throw new AppError("Tu cuenta está suspendida", 403);
+      if (bySub.role !== "CLIENTE") {
+        throw new AppError("Ese acceso es para clientes; el personal usa su acceso normal", 403);
+      }
+      return bySub;
+    }
+    const byEmail = await tx.orm.public.Actor.where({ email }).first();
+    if (byEmail) {
+      if (byEmail.role !== "CLIENTE") {
+        throw new AppError("Ese correo es de personal; usa tu acceso normal", 403);
+      }
+      if (byEmail.googleSub && byEmail.googleSub !== sub) {
+        throw new AppError("Ese correo ya está vinculado a otra cuenta de Google", 409);
+      }
+      await tx.orm.public.Actor.where({ id: byEmail.id }).update({ googleSub: sub });
+      await audit(tx, {
+        actorId: byEmail.id,
+        action: "auth.google.link",
+        entity: "Actor",
+        entityId: byEmail.id,
+        detail: { email },
+      });
+      return byEmail;
+    }
+    const created = await tx.orm.public.Actor.create({
+      displayName,
+      email,
+      googleSub: sub,
+      role: "CLIENTE",
+    });
+    await audit(tx, {
+      actorId: created.id,
+      action: "auth.google.create",
+      entity: "Actor",
+      entityId: created.id,
+      detail: { email },
+    });
+    return created;
+  });
+  await issueSession(c, actor.id, "GOOGLE");
+  return c.json({ actor: presentActor(actor, "GOOGLE") });
 });
 
 async function rejectRevokedPresentation(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], presentation: unknown) {
@@ -951,6 +1142,7 @@ app.get("/api/dashboard", async (c) => {
       .all(),
   ]);
   const caja = books.rows.find((row) => row.systemKey === "CAJA");
+  const reserva = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS");
   const today = mexicoDay();
   const profit = can(actor.role, "reports.profit")
     ? await profitReport({ from: today, to: today, groupBy: "product" })
@@ -961,6 +1153,8 @@ app.get("/api/dashboard", async (c) => {
     wasteCents: waste.reduce((sum, row) => sum + Math.round((row.qtyMilli * row.unitCostCents) / 1000), 0),
     producedUnits: batches.reduce((sum, row) => sum + row.qtyMilli / 1000, 0),
     cajaCents: caja?.balance ?? 0,
+    reservaCents: reserva?.balance ?? 0,
+    cashTotalCents: (caja?.balance ?? 0) + (reserva?.balance ?? 0),
     booksBalanced: books.balanced,
     profitCents: profit?.netProfitCents ?? null,
     grossProfitCents: profit?.grossProfitCents ?? null,
@@ -982,7 +1176,7 @@ app.get("/api/items", async (c) => {
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const [items, pictured, recipes, sales] = await Promise.all([
     db.orm.public.Item.orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "stockMilli", "minStockMilli", "active", "createdAt")
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
@@ -1048,6 +1242,7 @@ app.post("/api/items", async (c) => {
     const requested = typeof body.sku === "string" ? body.sku.trim() : "";
     const sku = requested ? cleanSku(requested) : await uniqueSku(tx, cleanSku(skuFromName(name)));
     if (requested && await tx.orm.public.Item.where({ sku }).first()) throw new AppError("Esa clave ya existe");
+    const basePrice = Math.max(0, assertInt(body.priceCents ?? 0, "Precio"));
     const created = await tx.orm.public.Item.create({
       sku,
       name,
@@ -1055,7 +1250,9 @@ app.post("/api/items", async (c) => {
       kind: kind as "INSUMO" | "PRODUCTO",
       unit: unit as "KG" | "G" | "L" | "ML" | "PZA",
       costCents: Math.max(0, assertInt(body.costCents ?? 0, "Costo")),
-      priceCents: Math.max(0, assertInt(body.priceCents ?? 0, "Precio")),
+      priceCents: basePrice,
+      deliveryPriceCents: Math.max(0, assertInt(body.deliveryPriceCents ?? basePrice, "Precio domicilio")),
+      uberPriceCents: Math.max(0, assertInt(body.uberPriceCents ?? basePrice, "Precio Uber Eats")),
       minStockMilli: Math.max(0, assertInt(body.minStockMilli ?? 0, "Mínimo")),
     });
     await audit(tx, { actorId: actor.id, action: "catalog.create", entity: "Item", entityId: created.id });
@@ -1072,6 +1269,8 @@ app.patch("/api/items/:id", async (c) => {
     sku?: string;
     name?: string;
     priceCents?: number;
+    deliveryPriceCents?: number;
+    uberPriceCents?: number;
     costCents?: number;
     unit?: "KG" | "G" | "L" | "ML" | "PZA";
     minStockMilli?: number;
@@ -1091,6 +1290,12 @@ app.patch("/api/items/:id", async (c) => {
   if (body.name !== undefined) data.name = text(body.name, "Nombre");
   if (body.sku !== undefined) data.sku = cleanSku(String(body.sku));
   if (body.priceCents !== undefined) data.priceCents = Math.max(0, assertInt(body.priceCents, "Precio"));
+  if (body.deliveryPriceCents !== undefined) {
+    data.deliveryPriceCents = Math.max(0, assertInt(body.deliveryPriceCents, "Precio domicilio"));
+  }
+  if (body.uberPriceCents !== undefined) {
+    data.uberPriceCents = Math.max(0, assertInt(body.uberPriceCents, "Precio Uber Eats"));
+  }
   if (body.costCents !== undefined) data.costCents = Math.max(0, assertInt(body.costCents, "Costo"));
   if (body.unit !== undefined) {
     const unit = text(body.unit, "Unidad");
@@ -1185,6 +1390,9 @@ app.get("/api/suppliers", async (c) => {
 app.get("/api/purchases/otros-insumo", async (c) => {
   await requireActor(c, "purchases.manage");
   const item = await ensureOtrosInsumo();
+  if (!item.active) {
+    throw new AppError("Los gastos sueltos se registran en Finanzas > Movimiento express > Gasto.");
+  }
   return c.json({ item: withoutImage(item) });
 });
 
@@ -1224,12 +1432,17 @@ app.get("/api/purchases", async (c) => {
     supplier.select("id", "name"),
   )
     .include("lines", (line) => line.include("item", (item) => item.select("id", "name", "sku", "unit")))
-    .orderBy((purchase) => purchase.orderedAt.desc())
+    .orderBy((purchase) => purchase.number.desc())
     .limit(40)
     .all();
   const books = await trialBalance();
   const balance = (key: string) => books.rows.find((row) => row.systemKey === key)?.balance ?? 0;
-  return c.json({ purchases, cajaCents: balance("CAJA"), bancoCents: balance("BANCO") });
+  return c.json({
+    purchases,
+    cajaCents: balance("CAJA"),
+    reservaCents: balance("CAJA_INSUMOS"),
+    bancoCents: balance("BANCO"),
+  });
 });
 
 app.post("/api/purchases", async (c) => {
@@ -1237,6 +1450,7 @@ app.post("/api/purchases", async (c) => {
   const body = await readJson(c);
   const payWith = text(body.payWith, "Forma de pago");
   if (!PAY_WITH.has(payWith)) throw new AppError("Forma de pago inválida");
+  const orderedAt = optionalDate(body.orderedAt, "La fecha y hora del pedido");
   const lines = parseBuyLines(body.lines);
   const purchase = await db.transaction(async (tx) => {
     const supplier = await tx.orm.public.Supplier.where({ id: text(body.supplierId, "Proveedor") }).first();
@@ -1246,8 +1460,9 @@ app.post("/api/purchases", async (c) => {
       number,
       supplierId: supplier.id,
       status: "ORDERED",
-      payWith: payWith as "CAJA" | "BANCO" | "CREDITO",
+      payWith: payWith as "CAJA" | "BANCO" | "CREDITO" | "RESERVA",
       createdById: actor.id,
+      ...(orderedAt ? { orderedAt } : {}),
       ...(optionalText(body.note) ? { note: optionalText(body.note) } : {}),
     });
     await insertBuyLines(tx, created.id, lines);
@@ -1262,6 +1477,7 @@ app.patch("/api/purchases/:id", async (c) => {
   const body = await readJson(c);
   const payWith = text(body.payWith, "Forma de pago");
   if (!PAY_WITH.has(payWith)) throw new AppError("Forma de pago inválida");
+  const orderedAt = optionalDate(body.orderedAt, "La fecha y hora del pedido");
   const lines = parseBuyLines(body.lines);
   const supplierId = text(body.supplierId, "Proveedor");
   await db.transaction(async (tx) => {
@@ -1272,7 +1488,8 @@ app.patch("/api/purchases/:id", async (c) => {
     if (!supplier || !supplier.active) throw new AppError("Proveedor no disponible");
     await tx.orm.public.Purchase.where({ id: purchase.id }).update({
       supplierId: supplier.id,
-      payWith: payWith as "CAJA" | "BANCO" | "CREDITO",
+      payWith: payWith as "CAJA" | "BANCO" | "CREDITO" | "RESERVA",
+      ...(orderedAt ? { orderedAt } : {}),
     });
     await tx.orm.public.PurchaseLine.where({ purchaseId: purchase.id }).deleteAll();
     await insertBuyLines(tx, purchase.id, lines);
@@ -1289,31 +1506,99 @@ app.patch("/api/purchases/:id", async (c) => {
 
 app.post("/api/purchases/:id/receive", async (c) => {
   const actor = await requireActor(c, "purchases.manage");
-  const result = await db.transaction((tx) => receivePurchase(tx, c.req.param("id"), actor.id));
+  const body = await readJson(c, true);
+  const receivedAt = optionalDate(body.receivedAt, "La fecha y hora de recepción");
+  const result = await db.transaction((tx) =>
+    receivePurchase(tx, c.req.param("id"), actor.id, receivedAt),
+  );
   return c.json(result);
 });
 
 app.post("/api/purchases/:id/cancel", async (c) => {
   const actor = await requireActor(c, "purchases.manage");
+  const result = await db.transaction((tx) =>
+    cancelPurchase(tx, { purchaseId: c.req.param("id"), actorId: actor.id }),
+  );
+  return c.json(result);
+});
+
+app.post("/api/purchases/:id/supplier", async (c) => {
+  const actor = await requireActor(c, "purchases.manage");
+  const body = await readJson(c);
+  const supplierId = text(body.supplierId, "Comercio");
   await db.transaction(async (tx) => {
     const purchase = await tx.orm.public.Purchase.where({ id: c.req.param("id") }).forUpdate().first();
     if (!purchase) throw new AppError("Compra no encontrada", 404);
-    if (purchase.status === "RECEIVED") throw new AppError("Ya no se puede cancelar");
-    await tx.orm.public.Purchase.where({ id: purchase.id }).update({ status: "CANCELLED" });
-    await audit(tx, { actorId: actor.id, action: "purchase.cancel", entity: "Purchase", entityId: purchase.id });
+    if (purchase.status === "CANCELLED") throw new AppError("La compra está cancelada");
+    const supplier = await tx.orm.public.Supplier.where({ id: supplierId }).first();
+    if (!supplier || !supplier.active) throw new AppError("Comercio no disponible");
+    if (purchase.supplierId === supplier.id) return;
+    await tx.orm.public.Purchase.where({ id: purchase.id }).update({ supplierId: supplier.id });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "purchase.supplier",
+      entity: "Purchase",
+      entityId: purchase.id,
+      detail: { from: purchase.supplierId, to: supplier.id },
+    });
   });
   return c.json({ ok: true });
 });
 
 function purseOf(value: unknown): Purse {
   const into = text(value, "Destino");
-  if (into !== "CAJA" && into !== "BANCO") throw new AppError("Elige caja o banco");
+  if (into !== "CAJA" && into !== "BANCO" && into !== "CAJA_INSUMOS") {
+    throw new AppError("Elige caja de cambio, reserva de insumos o banco");
+  }
   return into;
 }
 
 app.get("/api/finance", async (c) => {
   await requireActor(c, "ledger.read");
   return c.json(await financeView());
+});
+
+app.get("/api/finance/withdrawable", async (c) => {
+  await requireActor(c, "ledger.post");
+  return c.json(await withdrawableProfit());
+});
+
+app.get("/api/assets", async (c) => {
+  await requireActor(c, "assets.read");
+  return c.json(await assetsView());
+});
+
+app.post("/api/assets", async (c) => {
+  const actor = await requireActor(c, "assets.write");
+  const parsed = parseAssetPurchase(await readJson(c));
+  const entry = await db.transaction((tx) =>
+    registerAssetPurchase(tx, { actorId: actor.id, ...parsed }),
+  );
+  return c.json(entry, 201);
+});
+
+app.post("/api/assets/depreciate", async (c) => {
+  const actor = await requireActor(c, "assets.write");
+  const body = await readJson(c);
+  const month = typeof body.month === "string" && /^\d{4}-\d{2}$/.test(body.month)
+    ? body.month
+    : mexicoDay().slice(0, 7);
+  const result = await db.transaction((tx) => closeDepreciation(tx, { actorId: actor.id, month }));
+  return c.json(result);
+});
+
+app.post("/api/assets/:id/dispose", async (c) => {
+  const actor = await requireActor(c, "assets.write");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    disposeAsset(tx, { actorId: actor.id, assetId: c.req.param("id"), note: optionalText(body.note) }),
+  );
+  return c.json(result);
+});
+
+app.get("/api/reports/payback", async (c) => {
+  await requireActor(c, "reports.payback");
+  return c.json(await paybackReport());
 });
 
 app.post("/api/finance", async (c) => {
@@ -1323,14 +1608,26 @@ app.post("/api/finance", async (c) => {
   const into = purseOf(body.into);
   const amountCents = assertInt(body.amountCents, "Importe");
   const note = optionalText(body.note);
+  const category = optionalText(body.category);
+  const occurredAt = optionalDate(body.occurredAt, "La fecha y hora del movimiento");
   const run = {
     fund: fundShop,
     withdraw: withdrawShop,
+    profit: withdrawProfit,
     expense: recordExpense,
     income: recordIncome,
   }[kind];
   if (!run) throw new AppError("Ese movimiento no existe");
-  const entry = await db.transaction((tx) => run(tx, { actorId: actor.id, into, amountCents, ...(note ? { note } : {}) }));
+  const entry = await db.transaction((tx) =>
+    run(tx, {
+      actorId: actor.id,
+      into,
+      amountCents,
+      ...(note ? { note } : {}),
+      ...(category ? { category } : {}),
+      ...(occurredAt ? { postedAt: occurredAt } : {}),
+    }),
+  );
   return c.json(entry, 201);
 });
 
@@ -1340,13 +1637,46 @@ app.post("/api/finance/:id/undo", async (c) => {
   return c.json(entry);
 });
 
+app.post("/api/finance/transfer", async (c) => {
+  const actor = await requireActor(c, "ledger.post");
+  const body = await readJson(c);
+  const from = text(body.from, "Origen");
+  const to = text(body.to, "Destino");
+  if ((from !== "CAJA" && from !== "CAJA_INSUMOS") || (to !== "CAJA" && to !== "CAJA_INSUMOS")) {
+    throw new AppError("El traspaso es entre caja de cambio y reserva de insumos");
+  }
+  const amountCents = assertInt(body.amountCents, "Importe");
+  const note = optionalText(body.note);
+  const occurredAt = optionalDate(body.occurredAt, "La fecha y hora del traspaso");
+  const entry = await db.transaction((tx) =>
+    transferCash(tx, {
+      actorId: actor.id,
+      from: from as CashPurse,
+      to: to as CashPurse,
+      amountCents,
+      ...(note ? { note } : {}),
+      ...(occurredAt ? { postedAt: occurredAt } : {}),
+    }),
+  );
+  return c.json(entry, 201);
+});
+
 app.post("/api/funds", async (c) => {
   const actor = await requireActor(c, "ledger.post");
   const body = await readJson(c);
   const into = purseOf(body.into);
   const amountCents = assertInt(body.amountCents, "Importe");
   const note = optionalText(body.note);
-  const entry = await db.transaction((tx) => fundShop(tx, { actorId: actor.id, into, amountCents, ...(note ? { note } : {}) }));
+  const occurredAt = optionalDate(body.occurredAt, "La fecha y hora del movimiento");
+  const entry = await db.transaction((tx) =>
+    fundShop(tx, {
+      actorId: actor.id,
+      into,
+      amountCents,
+      ...(note ? { note } : {}),
+      ...(occurredAt ? { postedAt: occurredAt } : {}),
+    }),
+  );
   return c.json(entry, 201);
 });
 
@@ -1362,7 +1692,10 @@ app.post("/api/payments/supplier", async (c) => {
   const amount = assertInt(body.amountCents, "Importe");
   const from = text(body.from, "Origen");
   if (amount <= 0) throw new AppError("El importe debe ser mayor a cero");
-  if (from !== "CAJA" && from !== "BANCO") throw new AppError("Paga desde caja o banco");
+  if (from !== "CAJA" && from !== "BANCO" && from !== "CAJA_INSUMOS") {
+    throw new AppError("Paga desde caja de cambio, reserva de insumos o banco");
+  }
+  const occurredAt = optionalDate(body.occurredAt, "La fecha y hora del abono");
   const entry = await db.transaction(async (tx) => {
     const owed = await accountBalance(tx, "CXP");
     if (owed < amount) throw new AppError("El importe supera lo que se debe a proveedores");
@@ -1372,6 +1705,7 @@ app.post("/api/payments/supplier", async (c) => {
       description: optionalText(body.note) ?? "Pago a proveedores",
       sourceType: "PAYMENT",
       createdById: actor.id,
+      ...(occurredAt ? { postedAt: occurredAt } : {}),
       lines: [
         { systemKey: "CXP", debit: amount },
         { systemKey: from, credit: amount },
@@ -1464,12 +1798,57 @@ app.post("/api/waste", async (c) => {
   return c.json(result, 201);
 });
 
+app.patch("/api/waste/:id", async (c) => {
+  const actor = await requireActor(c, "waste.record");
+  const body = await readJson(c);
+  const reason = text(body.reason, "Motivo");
+  if (!isWasteReason(reason)) throw new AppError("Motivo de merma inválido");
+  const result = await db.transaction((tx) =>
+    updateWasteReason(tx, {
+      wasteId: entityId(c.req.param("id"), "Merma"),
+      reason,
+      note: optionalText(body.note),
+      actorId: actor.id,
+    }),
+  );
+  return c.json(result);
+});
+
+app.get("/api/inventory/adjustments", async (c) => {
+  await requireActor(c, "inventory.read");
+  const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50));
+  const adjustments = await db.orm.public.InventoryAdjustment.include("item", (item) =>
+    item.select("name", "sku", "unit"),
+  )
+    .orderBy((row) => row.createdAt.desc())
+    .limit(limit)
+    .all();
+  return c.json({ adjustments });
+});
+
+app.post("/api/inventory/adjust", async (c) => {
+  const actor = await requireActor(c, "inventory.adjust");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    adjustInventory(tx, {
+      itemId: entityId(body.itemId, "Artículo"),
+      countedMilli: assertInt(body.countedMilli, "Existencia contada"),
+      reason: text(body.reason, "Motivo"),
+      note: optionalText(body.note),
+      actorId: actor.id,
+    }),
+  );
+  return c.json(result, 201);
+});
+
 app.get("/api/shifts/current", async (c) => {
   const actor = await requirePosActor(c, "shift.manage");
   const shift = await db.orm.public.CashShift.where({ cashierId: actor.id, status: "OPEN" }).first();
   const books = await trialBalance();
   const cajaCents = books.rows.find((row) => row.systemKey === "CAJA")?.balance ?? 0;
-  return c.json({ shift, cajaCents });
+  const reservaCents = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS")?.balance ?? 0;
+  const expectedCents = shift ? await shiftExpectedCents(db, shift) : null;
+  return c.json({ shift, cajaCents, reservaCents, expectedCents });
 });
 
 app.post("/api/shifts/open", async (c) => {
@@ -1514,11 +1893,38 @@ async function profitRequest(c: Context) {
 
 app.get("/api/reports/profit", async (c) => c.json(await profitRequest(c)));
 
+app.get("/api/projection", async (c) => {
+  await requireActor(c, "reports.profit");
+  const from = c.req.query("from")?.trim();
+  const to = c.req.query("to")?.trim();
+  try {
+    return c.json(await projectionView({ from, to }));
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "No se pudo calcular el periodo", 400);
+  }
+});
+
 app.get("/api/reports/profit.csv", async (c) => {
   const report = await profitRequest(c);
   const esc = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows: (string | number)[][] = [
-    ["Fecha", "Ventas netas", "COGS", "Utilidad bruta", "Merma", "Gastos", "Otros ingresos", "Utilidad neta", "Margen %"],
+    [
+      "Fecha",
+      "Ventas netas",
+      "COGS",
+      "Utilidad bruta",
+      "Merma",
+      "Gastos del puesto",
+      "Faltante de caja",
+      "Comisiones",
+      "Ajuste inventario",
+      "Depreciación",
+      "Sobrante de caja",
+      "Otros ingresos",
+      "Cancelaciones",
+      "Utilidad neta",
+      "Margen %",
+    ],
   ];
   for (const day of report.byDay) {
     rows.push([
@@ -1527,8 +1933,14 @@ app.get("/api/reports/profit.csv", async (c) => {
       day.cogsCents / 100,
       day.grossProfitCents / 100,
       day.wasteCents / 100,
-      day.expensesCents / 100,
-      day.otherIncomeCents / 100,
+      day.operatingExpensesCents / 100,
+      day.shortageCents / 100,
+      day.commissionsCents / 100,
+      day.inventoryAdjustmentCents / 100,
+      day.depreciationCents / 100,
+      day.surplusCents / 100,
+      day.otherCents / 100,
+      day.cancellationIncomeCents / 100,
       day.netProfitCents / 100,
       day.marginPct,
     ]);
@@ -1539,8 +1951,14 @@ app.get("/api/reports/profit.csv", async (c) => {
     report.cogsCents / 100,
     report.grossProfitCents / 100,
     report.waste.totalCents / 100,
-    report.expensesCents / 100,
-    report.otherIncomeCents / 100,
+    report.expenses.operatingCents / 100,
+    report.expenses.shortageCents / 100,
+    report.expenses.commissionsCents / 100,
+    report.expenses.inventoryAdjustmentCents / 100,
+    report.depreciationCents / 100,
+    report.otherIncome.surplusCents / 100,
+    report.otherIncome.otherCents / 100,
+    report.otherIncome.cancellationCents / 100,
     report.netProfitCents / 100,
     report.netMarginPct,
   ]);
@@ -1613,7 +2031,11 @@ app.get("/api/sales", async (c) => {
       number: sale.number,
       status: sale.status,
       payMethod: sale.payMethod,
+      channel: sale.channel,
       totalCents: sale.totalCents,
+      feeCents: sale.feeCents,
+      netCents: sale.totalCents - sale.feeCents,
+      externalRef: sale.externalRef,
       createdAt: sale.createdAt,
       cashierName:
         (sale as typeof sale & { cashier?: { displayName: string } | null }).cashier?.displayName ?? null,
@@ -1640,6 +2062,10 @@ app.post("/api/sales", async (c) => {
   const body = await readJson(c);
   const payMethod = text(body.payMethod, "Pago");
   if (!PAY.has(payMethod)) throw new AppError("Forma de cobro inválida");
+  const channel = body.channel ?? "RUTA";
+  if (!isSalesChannel(channel) || channel === "UBER_EATS") {
+    throw new AppError("Canal inválido: Uber Eats se registra desde su propio módulo");
+  }
   const ticketLines = asRows(body.lines, "El ticket está vacío");
   const withoutGps = body.withoutGps === true;
   const sentGps = body.latitude != null || body.longitude != null;
@@ -1652,6 +2078,7 @@ app.post("/api/sales", async (c) => {
     sell(tx, {
       cashierId: actor.id,
       payMethod: payMethod as "CASH" | "CARD" | "TRANSFER",
+      channel,
       customerId: optionalText(body.customerId),
       latitude,
       longitude,
@@ -1661,6 +2088,29 @@ app.post("/api/sales", async (c) => {
         itemId: text(row.itemId, "Producto"),
         qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
       })),
+    }),
+  );
+  return c.json(result, 201);
+});
+
+app.post("/api/sales/external", async (c) => {
+  const actor = await requireActor(c, "sales.external");
+  const body = await readJson(c);
+  const lines = asRows(body.lines, "El ticket está vacío");
+  const feeCents = Math.max(0, assertInt(body.feeCents ?? 0, "Comisión"));
+  const externalRef = optionalText(body.externalRef);
+  const soldAt = body.soldAt == null ? undefined : new Date(text(body.soldAt, "Fecha"));
+  if (soldAt && Number.isNaN(soldAt.getTime())) throw new AppError("Fecha inválida");
+  const result = await db.transaction((tx) =>
+    recordExternalSale(tx, {
+      actorId: actor.id,
+      lines: lines.map((row) => ({
+        itemId: text(row.itemId, "Producto"),
+        qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+      })),
+      feeCents,
+      ...(externalRef ? { externalRef } : {}),
+      ...(soldAt ? { soldAt } : {}),
     }),
   );
   return c.json(result, 201);
@@ -2020,7 +2470,7 @@ async function menuItems() {
   const [items, pictured, promos] = await Promise.all([
     db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
       .orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents")
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents", "deliveryPriceCents", "uberPriceCents")
       .all(),
     picturedRevs(),
     activePromotionsByItem(db),
@@ -2043,6 +2493,8 @@ async function menuItems() {
       sodiumMg: item.sodiumMg,
       allergens: item.allergens,
       priceCents: unitPriceCents,
+      deliveryPriceCents: item.deliveryPriceCents,
+      uberPriceCents: item.uberPriceCents,
       listPriceCents: onPromo ? basePriceCents : null,
       promotion: promo ? presentPromotion(promo, basePriceCents) : null,
       hasImage: pictured.has(item.id),
@@ -2054,6 +2506,21 @@ async function menuItems() {
 app.get("/api/public/menu", async (c) => {
   const [items, promotions] = await Promise.all([menuItems(), livePromotionSummaries(db)]);
   return c.json({ items, promotions, loyalty: null });
+});
+
+// Configuración pública de la zona de entrega. Solo se expone si está configurada.
+app.get("/api/public/coverage", (c) => {
+  const { delivery } = env;
+  if (!delivery.configured || delivery.lat == null || delivery.lng == null) return c.json({ coverage: null });
+  return c.json({
+    coverage: {
+      center: { lat: delivery.lat, lng: delivery.lng },
+      radiusMeters: delivery.radiusMeters,
+      uberEatsUrl: delivery.uberEatsUrl,
+      orderUrl: delivery.orderUrl,
+      preview: delivery.preview,
+    },
+  });
 });
 
 app.get("/api/menu", async (c) => {
@@ -2074,6 +2541,162 @@ function visitWhen(date: Date) {
     hourCycle: "h23",
   }).format(date);
 }
+
+app.get("/api/me/checkout", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El checkout es de clientes", 403);
+  const addresses = await db.orm.public.CustomerAddress.where({ actorId: actor.id })
+    .orderBy((row) => row.createdAt.asc())
+    .all();
+  const delivery = env.delivery;
+  return c.json({
+    customer: {
+      id: actor.id,
+      displayName: actor.displayName,
+      email: actor.email,
+      phone: actor.phone,
+      did: actor.did,
+    },
+    addresses,
+    coverage:
+      delivery.configured && delivery.lat != null && delivery.lng != null
+        ? {
+            center: { lat: delivery.lat, lng: delivery.lng },
+            radiusMeters: delivery.radiusMeters,
+            preview: delivery.preview,
+            uberEatsUrl: delivery.uberEatsUrl,
+            orderUrl: delivery.orderUrl,
+          }
+        : null,
+  });
+});
+
+app.put("/api/me/checkout", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El checkout es de clientes", 403);
+  const body = await readJson(c);
+  const phone = phoneField(body.phone);
+  const email = emailField(body.email);
+  const taken = await db.orm.public.Actor.where({ email }).first();
+  if (taken && taken.id !== actor.id) throw new AppError("Ese correo ya está en otra cuenta");
+  const updated = await db.transaction(async (tx) => {
+    await tx.orm.public.Actor.where({ id: actor.id }).update({ phone, email });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "customer.checkout",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { phone, email },
+    });
+    return tx.orm.public.Actor.where({ id: actor.id }).first();
+  });
+  return c.json({ actor: presentActor(updated!) });
+});
+
+app.post("/api/me/addresses", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);
+  const body = await readJson(c);
+  const label = optionalText(body.label)?.slice(0, 40) || "Casa";
+  const address = addressField(body.address);
+  const latitude = optionalNumber(body.latitude);
+  const longitude = optionalNumber(body.longitude);
+  if (latitude !== null && (latitude < -90 || latitude > 90)) throw new AppError("Latitud inválida");
+  if (longitude !== null && (longitude < -180 || longitude > 180)) throw new AppError("Longitud inválida");
+  const existing = await db.orm.public.CustomerAddress.where({ actorId: actor.id }).all();
+  if (existing.length >= 10) throw new AppError("Máximo 10 direcciones guardadas");
+  const isDefault = body.isDefault === true || existing.length === 0;
+  const created = await db.transaction(async (tx) => {
+    if (isDefault) {
+      await tx.orm.public.CustomerAddress.where({ actorId: actor.id }).update({ isDefault: false });
+    }
+    const row = await tx.orm.public.CustomerAddress.create({
+      actorId: actor.id,
+      label,
+      address,
+      latitude,
+      longitude,
+      isDefault,
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "customer.address.create",
+      entity: "CustomerAddress",
+      entityId: row.id,
+      detail: { label, address, latitude, longitude, isDefault },
+    });
+    return row;
+  });
+  return c.json({ address: created }, 201);
+});
+
+app.patch("/api/me/addresses/:id", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);
+  const body = await readJson(c);
+  const id = entityId(c.req.param("id"), "Dirección");
+  const current = await db.orm.public.CustomerAddress.where({ id }).first();
+  if (!current || current.actorId !== actor.id) throw new AppError("Dirección no encontrada", 404);
+  const patch: {
+    label?: string;
+    address?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    isDefault?: boolean;
+  } = {};
+  if (body.label !== undefined) patch.label = optionalText(body.label)?.slice(0, 40) || "Casa";
+  if (body.address !== undefined) patch.address = addressField(body.address);
+  if (body.latitude !== undefined) {
+    const latitude = optionalNumber(body.latitude);
+    if (latitude !== null && (latitude < -90 || latitude > 90)) throw new AppError("Latitud inválida");
+    patch.latitude = latitude;
+  }
+  if (body.longitude !== undefined) {
+    const longitude = optionalNumber(body.longitude);
+    if (longitude !== null && (longitude < -180 || longitude > 180)) throw new AppError("Longitud inválida");
+    patch.longitude = longitude;
+  }
+  if (body.isDefault !== undefined) patch.isDefault = body.isDefault === true;
+  const updated = await db.transaction(async (tx) => {
+    if (patch.isDefault) {
+      await tx.orm.public.CustomerAddress.where({ actorId: actor.id }).update({ isDefault: false });
+    }
+    await tx.orm.public.CustomerAddress.where({ id }).update(patch);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "customer.address.update",
+      entity: "CustomerAddress",
+      entityId: id,
+      detail: patch,
+    });
+    return tx.orm.public.CustomerAddress.where({ id }).first();
+  });
+  return c.json({ address: updated });
+});
+
+app.delete("/api/me/addresses/:id", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Las direcciones son de clientes", 403);
+  const id = entityId(c.req.param("id"), "Dirección");
+  const current = await db.orm.public.CustomerAddress.where({ id }).first();
+  if (!current || current.actorId !== actor.id) throw new AppError("Dirección no encontrada", 404);
+  await db.transaction(async (tx) => {
+    await tx.orm.public.CustomerAddress.where({ id }).delete();
+    if (current.isDefault) {
+      const next = await tx.orm.public.CustomerAddress.where({ actorId: actor.id })
+        .orderBy((row) => row.createdAt.asc())
+        .first();
+      if (next) await tx.orm.public.CustomerAddress.where({ id: next.id }).update({ isDefault: true });
+    }
+    await audit(tx, {
+      actorId: actor.id,
+      action: "customer.address.delete",
+      entity: "CustomerAddress",
+      entityId: id,
+    });
+  });
+  return c.json({ ok: true });
+});
 
 app.get("/api/me/visits", async (c) => {
   const actor = await requireActor(c, "menu.read");
@@ -2430,6 +3053,353 @@ app.get("/api/shop/spei-qr", async (c) => {
   return c.json(bundle);
 });
 
+function orderLinesFromBody(value: unknown) {
+  if (!Array.isArray(value) || value.length === 0) throw new AppError("El carrito está vacío");
+  return value.map((row) => {
+    if (!row || typeof row !== "object") throw new AppError("Línea de pedido inválida");
+    const line = row as Record<string, unknown>;
+    return {
+      itemId: text(line.itemId, "Producto"),
+      qtyMilli: assertInt(line.qtyMilli, "Cantidad"),
+      ...(optionalText(line.notes) ? { notes: optionalText(line.notes) } : {}),
+    };
+  });
+}
+
+function optionalNumber(value: unknown) {
+  if (value === undefined || value === null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function telegramEscape(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function moneyText(cents: number): string {
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
+}
+
+function whatsappDigits(phone: string | null | undefined): string {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) return `52${digits}`;
+  if (digits.length === 13 && digits.startsWith("521")) return `52${digits.slice(3)}`;
+  return digits;
+}
+
+function whatsappLink(phone: string | null | undefined, text: string): string | null {
+  const digits = whatsappDigits(phone);
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
+}
+
+function orderNotificationWhen(value: string | null): string {
+  if (!value) return "sin hora";
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Mexico_City",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+async function notifyOrderEvent(
+  orderId: string,
+  event: "requested" | "quoted" | "accepted" | "paid" | "cancelled" | "fulfilled" | "status",
+  originOverride?: string,
+) {
+  try {
+    const view = await orderView(db, orderId);
+    const origin = originOverride || env.publicOrigin || "https://comida.peranto.app";
+    const title =
+      event === "requested"
+        ? "🛒 Nuevo pedido en línea"
+        : event === "quoted"
+          ? "📝 Cotización enviada"
+          : event === "accepted"
+            ? "✅ Cliente aceptó la cotización"
+            : event === "paid"
+              ? "💳 Pago de pedido"
+              : event === "cancelled"
+                ? "❌ Pedido cancelado"
+                : event === "fulfilled"
+                  ? "📦 Pedido entregado"
+                  : `🔄 Pedido ${view.status}`;
+    const items = view.lines
+      .map(
+        (line) =>
+          `• ${line.qtyMilli / 1000} × ${telegramEscape(line.name)} — ${moneyText(line.totalCents)}`,
+      )
+      .join("\n");
+    const fulfillment =
+      view.fulfillment === "DELIVERY"
+        ? `Entrega: ${telegramEscape(view.deliveryAddress || "sin dirección")}`
+        : "Recoger en el puesto";
+    const contactLines = [
+      `<b>Cliente:</b> ${telegramEscape(view.customer.name)}`,
+      view.customer.phone
+        ? `WhatsApp: ${telegramEscape(view.customer.phone)}`
+        : "WhatsApp: <b>sin dato</b>",
+      view.customer.email ? `Correo: ${telegramEscape(view.customer.email)}` : "Correo: <b>sin dato</b>",
+    ];
+    let action = "";
+    if (view.customer.phone && (event === "requested" || event === "quoted")) {
+      const text =
+        event === "quoted"
+          ? `Hola ${view.customer.name}, tu pedido #${view.number} está cotizado por ${moneyText(view.totalCents)}. Entra a ${origin}/pedir para revisarlo y aprobarlo.`
+          : `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en El Irlandés. Te avisamos cuando esté cotizado.`;
+      const link = whatsappLink(view.customer.phone, text);
+      if (link) action = `\n<a href="${telegramEscape(link)}">Mandar WhatsApp al cliente</a>`;
+    }
+    const message = [
+      `<b>${title}</b>`,
+      `Pedido <b>#${view.number}</b> · ${telegramEscape(view.serviceType)}`,
+      ...contactLines,
+      fulfillment,
+      `Hora: ${orderNotificationWhen(view.scheduledFor)}`,
+      "",
+      items,
+      "",
+      `Total: <b>${moneyText(view.totalCents)}</b> · Pagado: ${moneyText(view.paidCents)}`,
+      `Panel: ${origin}/pedidos`,
+      action,
+    ].join("\n");
+    await notify(message, "telegram");
+  } catch (error) {
+    console.error("No se pudo notificar el pedido", orderId, error);
+  }
+}
+
+app.get("/api/orders/catalog", async (c) => {
+  await requireActor(c, "menu.read");
+  const config = await orderConfig();
+  return c.json({
+    services: config.services.filter((service) => service.active),
+    settings: config.settings,
+  });
+});
+
+app.get("/api/orders/config", async (c) => {
+  await requireActor(c, "orders.settings");
+  return c.json(await orderConfig());
+});
+
+app.put("/api/orders/config", async (c) => {
+  const actor = await requireActor(c, "orders.settings");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    updateOrderConfig(tx, {
+      actorId: actor.id,
+      ...(body.settings && typeof body.settings === "object" ? { settings: body.settings as never } : {}),
+      ...(Array.isArray(body.services) ? { services: body.services as never } : {}),
+      ...(Array.isArray(body.rules) ? { rules: body.rules as never } : {}),
+    }),
+  );
+  return c.json(result);
+});
+
+app.get("/api/orders", async (c) => {
+  await requireActor(c, "orders.read");
+  await expireUnpaidOrders();
+  const status = c.req.query("status")?.trim();
+  return c.json({ orders: await ordersList(db, status) });
+});
+
+app.get("/api/orders/mine", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Ese historial es de clientes", 403);
+  await expireUnpaidOrders();
+  return c.json({ orders: await customerOrders(db, actor.id) });
+});
+
+app.get("/api/orders/:id", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  await expireUnpaidOrders();
+  const view = await orderView(db, c.req.param("id"));
+  if (actor.role === "CLIENTE" && view.customerId !== actor.id) throw new AppError("Pedido no encontrado", 404);
+  if (actor.role !== "CLIENTE" && !can(actor.role, "orders.read")) throw new AppError("No tienes permiso", 403);
+  return c.json(view);
+});
+
+app.post("/api/orders", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Los pedidos en línea son de clientes", 403);
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    createOrderRequest(tx, {
+      customerId: actor.id,
+      serviceType: optionalText(body.serviceType),
+      fulfillment: optionalText(body.fulfillment),
+      lines: orderLinesFromBody(body.lines),
+      scheduledFor: scheduledDate(body.scheduledFor, "La hora del pedido"),
+      deliveryAddress: optionalText(body.deliveryAddress),
+      latitude: optionalNumber(body.latitude),
+      longitude: optionalNumber(body.longitude),
+      notes: optionalText(body.notes),
+    }),
+  );
+  await notifyOrderEvent(result.id, "requested", requestOrigin(c));
+  return c.json(result, 201);
+});
+
+app.post("/api/orders/:id/quote", async (c) => {
+  const actor = await requireActor(c, "orders.manage");
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    quoteOrder(tx, {
+      orderId: c.req.param("id"),
+      actorId: actor.id,
+      ...(Array.isArray(body.lines) ? { lines: orderLinesFromBody(body.lines) } : {}),
+      ...(body.scheduledFor !== undefined ? { scheduledFor: scheduledDate(body.scheduledFor, "La hora del pedido") } : {}),
+      ...(body.deliveryFeeCents !== undefined ? { deliveryFeeCents: assertInt(body.deliveryFeeCents, "Envío") } : {}),
+      ...(body.notes !== undefined ? { notes: optionalText(body.notes) } : {}),
+    }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "quoted", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/accept", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Solo el cliente puede aceptar", 403);
+  const result = await db.transaction((tx) =>
+    acceptOrderQuote(tx, { orderId: c.req.param("id"), customerId: actor.id }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "accepted", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/payment-link", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  const view = await orderView(db, c.req.param("id"));
+  if (actor.role === "CLIENTE" && view.customerId !== actor.id) throw new AppError("Pedido no encontrado", 404);
+  if (actor.role !== "CLIENTE" && !can(actor.role, "orders.collect")) throw new AppError("No tienes permiso", 403);
+  const body = await readJson(c);
+  const kind = text(body.kind, "Tipo de cargo");
+  if (kind !== "DEPOSIT" && kind !== "BALANCE") throw new AppError("Tipo de cargo inválido");
+  const result = await db.transaction((tx) =>
+    createOrderPaymentLink(tx, { orderId: c.req.param("id"), kind, actorId: actor.id }),
+  );
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/payment-qr", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  const view = await orderView(db, c.req.param("id"));
+  if (actor.role === "CLIENTE" && view.customerId !== actor.id) throw new AppError("Pedido no encontrado", 404);
+  if (actor.role !== "CLIENTE" && !can(actor.role, "orders.collect")) throw new AppError("No tienes permiso", 403);
+  const body = await readJson(c);
+  const kind = text(body.kind, "Tipo de cargo");
+  if (kind !== "DEPOSIT" && kind !== "BALANCE") throw new AppError("Tipo de cargo inválido");
+  const result = await db.transaction((tx) =>
+    createOrderPaymentQr(tx, { orderId: c.req.param("id"), kind, actorId: actor.id }),
+  );
+  const qr = result.qrImage
+    ? `data:image/png;base64,${result.qrImage}`
+    : await codeImage(result.qrString);
+  return c.json({ ...result, qr });
+});
+
+app.post("/api/orders/:id/advance", async (c) => {
+  const actor = await requireActor(c, "orders.read");
+  if (!can(actor.role, "orders.kitchen") && !can(actor.role, "orders.manage")) {
+    throw new AppError("No tienes permiso para mover la cocina", 403);
+  }
+  const body = await readJson(c);
+  const status = text(body.status, "Estado");
+  if (status !== "IN_KITCHEN" && status !== "READY" && status !== "OUT_FOR_DELIVERY") {
+    throw new AppError("Estado inválido");
+  }
+  const result = await db.transaction((tx) =>
+    advanceOrder(tx, { orderId: c.req.param("id"), status, actorId: actor.id }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "status", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/fulfill", async (c) => {
+  const actor = await requireActor(c, "orders.read");
+  if (!can(actor.role, "orders.collect") && !can(actor.role, "orders.deliver")) {
+    throw new AppError("No tienes permiso para entregar", 403);
+  }
+  const result = await db.transaction((tx) =>
+    fulfillOrder(tx, { orderId: c.req.param("id"), actorId: actor.id }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "fulfilled", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/collect", async (c) => {
+  const actor = await requireActor(c, "orders.collect");
+  const body = await readJson(c);
+  const kind = text(body.kind, "Tipo de cargo");
+  if (kind !== "DEPOSIT" && kind !== "BALANCE") throw new AppError("Tipo de cargo inválido");
+  const result = await db.transaction((tx) =>
+    collectOrderCash(tx, { orderId: c.req.param("id"), kind, actorId: actor.id }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "paid", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/cancel", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  const view = await orderView(db, c.req.param("id"));
+  const customer = actor.role === "CLIENTE";
+  if (customer && view.customerId !== actor.id) throw new AppError("Pedido no encontrado", 404);
+  if (!customer && !can(actor.role, "orders.manage")) throw new AppError("No tienes permiso", 403);
+  const body = await readJson(c);
+  const result = await db.transaction((tx) =>
+    cancelOrder(tx, {
+      orderId: c.req.param("id"),
+      actorId: actor.id,
+      actor: customer ? "CUSTOMER" : actor.role === "ADMIN" ? "ADMIN" : "OPERATOR",
+      reason: optionalText(body.reason) ?? "",
+      ...(body.penaltyPct !== undefined ? { penaltyPctOverride: assertInt(body.penaltyPct, "Penalización") } : {}),
+    }),
+  );
+  await notifyOrderEvent(c.req.param("id"), "cancelled", requestOrigin(c));
+  return c.json(result);
+});
+
+app.get("/api/orders/charges", async (c) => {
+  await requireActor(c, "orders.manage");
+  const charges = await db.orm.public.CustomerCharge.where({ status: "PENDING" }).all();
+  const customers = await db.orm.public.Actor.where((row) => row.role.eq("CLIENTE")).all();
+  const names = new Map(customers.map((row) => [row.id, row.displayName]));
+  return c.json({
+    charges: charges.map((charge) => ({
+      ...charge,
+      customerName: names.get(charge.customerId) ?? "Cliente",
+    })),
+  });
+});
+
+app.post("/api/orders/:id/charges/:chargeId/waive", async (c) => {
+  const actor = await requireActor(c, "orders.manage");
+  const body = await readJson(c);
+  return c.json(
+    await db.transaction((tx) =>
+      waiveCustomerCharge(tx, {
+        chargeId: c.req.param("chargeId"),
+        actorId: actor.id,
+        note: optionalText(body.note),
+      }),
+    ),
+  );
+});
+
+function peyEventMetadata(event: Record<string, unknown>): Record<string, unknown> {
+  const raw = event.metadata;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const metadata = raw as Record<string, unknown>;
+  const external = metadata.externalMetadata;
+  return external && typeof external === "object" && !Array.isArray(external)
+    ? { ...metadata, ...(external as Record<string, unknown>) }
+    : metadata;
+}
+
 function peyAuditDetail(raw: string | null): Record<string, unknown> {
   if (!raw) return {};
   try {
@@ -2523,11 +3493,42 @@ app.post("/api/webhooks/pey", async (c) => {
   const event = JSON.parse(raw) as Record<string, unknown>;
   const type = String(event.type ?? "");
   const transactionId = String(event.transactionId ?? "");
+  const eventMeta = peyEventMetadata(event);
+  const eventEnvironment =
+    typeof eventMeta.environment === "string" ? eventMeta.environment.toLowerCase() : "";
+  if (env.isProduction && eventEnvironment && eventEnvironment !== "production") {
+    if (!env.peyForwardWebhookUrl) {
+      console.warn("Evento Pey de otro entorno sin URL de reenvío", eventEnvironment, type);
+      return c.json({ ok: true, ignored: true });
+    }
+    try {
+      const forwarded = await fetch(env.peyForwardWebhookUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": c.req.header("webhook-id") ?? "",
+          "webhook-timestamp": c.req.header("webhook-timestamp") ?? "",
+          "webhook-signature": c.req.header("webhook-signature") ?? "",
+        },
+        body: raw,
+        signal: AbortSignal.timeout(10_000),
+      });
+      return c.json({ ok: true, forwarded: forwarded.ok }, forwarded.ok ? 200 : 502);
+    } catch (error) {
+      console.error("No se pudo reenviar el webhook de Pey a ensayo", error);
+      return c.json({ ok: false, forwarded: false }, 502);
+    }
+  }
+  if (!env.isProduction && eventEnvironment === "production") {
+    return c.json({ ok: true, ignored: true });
+  }
   const seen = await db.orm.public.AuditLog.where({
     action: "pey.webhook",
     entityId: verified.id,
   }).first();
   if (seen) return c.json({ ok: true, duplicate: true });
+  let webhookFeeCents: number | undefined;
+  const settledOrderIds: string[] = [];
 
   await db.transaction(async (tx) => {
     await tx.orm.public.AuditLog.create({
@@ -2553,6 +3554,14 @@ app.post("/api/webhooks/pey", async (c) => {
         (sum, item) => sum + Math.round(Number((item as Record<string, unknown>).amount ?? 0) * 100),
         0,
       );
+      webhookFeeCents = transactions.reduce((sum, item) => {
+        const breakdown = (item as Record<string, unknown>).amountBreakdown;
+        const fee =
+          breakdown && typeof breakdown === "object"
+            ? Number((breakdown as Record<string, unknown>).fee ?? 0)
+            : 0;
+        return sum + Math.round(fee * 100);
+      }, 0);
       await tx.orm.public.AuditLog.create({
         actorId: null,
         action: "pey.link.paid",
@@ -2567,12 +3576,55 @@ app.post("/api/webhooks/pey", async (c) => {
         }),
       });
     }
+    const providerRef = String(event.paymentLinkId ?? event.codiQrId ?? "");
+    let payment = providerRef
+      ? await tx.orm.public.OrderPayment.where({ providerRef, status: "PENDING" }).first()
+      : null;
+    if (!payment) {
+      const orderId = String(eventMeta.orderId ?? "");
+      const paymentType = String(eventMeta.paymentType ?? "");
+      if (orderId && UUID_RE.test(orderId)) {
+        const pending = await tx.orm.public.OrderPayment.where({
+          orderId,
+          status: "PENDING",
+          method: "PEY",
+        }).all();
+        payment = pending.find((row) => !paymentType || row.kind === paymentType) ?? pending[0] ?? null;
+      }
+    }
+    if (payment && type === "codi.qr.payment_received") {
+      const amountCents = Math.round(Number(event.amount ?? 0) * 100);
+      if (amountCents > 0 && amountCents !== payment.amountCents) {
+        console.warn("Pago CoDi con monto distinto al cargo pendiente", {
+          paymentId: payment.id,
+          expected: payment.amountCents,
+          received: amountCents,
+          orderId: payment.orderId,
+        });
+        payment = null;
+      }
+    }
+    const feeCents = type === "codi.qr.payment_received" ? 0 : webhookFeeCents;
+    if (payment) {
+      const settled = await settleOrderPayment(tx, {
+        paymentId: payment.id,
+        transactionId,
+        ...(feeCents !== undefined ? { feeCents } : {}),
+      });
+      if (settled) settledOrderIds.push(settled.orderId);
+    }
   });
+
+  if (settledOrderIds.length) {
+    for (const orderId of new Set(settledOrderIds)) {
+      await notifyOrderEvent(orderId, "paid");
+    }
+  }
 
   const isPayment =
     type === "codi.qr.payment_received" ||
     (type === "payment_link.status_updated" && event.status === "PAID");
-  if (isPayment) {
+  if (isPayment && settledOrderIds.length === 0) {
     try {
       const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
       const amount = Number(event.amount ?? 0);
@@ -3196,7 +4248,7 @@ app.get("/api/crm", async (c) => {
         stars: stars.get(person.id) ?? 0,
         visits: visit.count,
         spentCents: visit.cents,
-        phone: own.find((row) => row.phone)?.phone ?? null,
+        phone: person.phone ?? own.find((row) => row.phone)?.phone ?? null,
         credentials: own.map((row) => ({
           id: row.id,
           credHash: row.credHash,
@@ -3331,10 +4383,15 @@ if (existsSync(dist)) {
 const port = env.port;
 await ensureChart();
 await ensureCounters();
+await ensureOrderDefaults();
 await ensureOtrosInsumo();
 const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
 if (!settings) await db.orm.public.ShopSettings.create({ id: "shop" });
 else maintenanceMode = env.maintenanceMode || settings.maintenanceMode;
+const expiryTimer = setInterval(() => {
+  expireUnpaidOrders().catch((error) => console.error("expire orders:", error));
+}, 30_000);
+expiryTimer.unref();
 serve({ fetch: app.fetch, hostname: env.host, port }, () => {
   console.log(`Comida by Peranto API http://${env.host}:${port}`);
 });

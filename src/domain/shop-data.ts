@@ -35,6 +35,7 @@ export async function shopBackup() {
     brand,
     counters,
     auditLog,
+    assets,
   ] = await Promise.all([
     db.orm.public.Actor.select("id", "displayName", "email", "did", "address", "role", "status", "createdAt").all(),
     db.orm.public.Account.all(),
@@ -59,6 +60,7 @@ export async function shopBackup() {
     db.orm.public.ShopBrand.all(),
     db.orm.public.Counter.all(),
     db.orm.public.AuditLog.all(),
+    db.orm.public.Asset.all(),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -85,10 +87,12 @@ export async function shopBackup() {
     brand,
     counters,
     auditLog,
+    assets,
   };
 }
 
 export async function emptyShop(tx: Tx, actorId: string) {
+  await tx.orm.public.Asset.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.LoyaltyRedemption.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.LoyaltyStamp.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.SaleLine.where((row) => row.id.isNotNull()).deleteAll();
@@ -198,10 +202,11 @@ const SHIFT_STATUS = ["OPEN", "CLOSED"] as const;
 const SALE_STATUS = ["PAID", "VOID"] as const;
 const PAY_METHOD = ["CASH", "CARD", "TRANSFER"] as const;
 const WASTE_REASON = WASTE_REASONS;
-const SOURCE_TYPE = ["OPENING", "PURCHASE", "PRODUCTION", "SALE", "WASTE", "MANUAL", "SHIFT", "PAYMENT", "FINANCE"] as const;
+const SOURCE_TYPE = ["OPENING", "PURCHASE", "PRODUCTION", "SALE", "WASTE", "MANUAL", "SHIFT", "PAYMENT", "FINANCE", "ASSET_PURCHASE", "DEPRECIATION", "ASSET_DISPOSAL"] as const;
 const ACCOUNT_KIND = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"] as const;
 
 async function clearOperations(tx: Tx) {
+  await tx.orm.public.Asset.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.LoyaltyRedemption.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.LoyaltyStamp.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.SaleLine.where((row) => row.id.isNotNull()).deleteAll();
@@ -237,6 +242,7 @@ export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
   const journalEntries = list(backup, "journalEntries");
   const journalLines = list(backup, "journalLines");
   const counters = list(backup, "counters");
+  const assets = list(backup, "assets");
 
   const staff = await tx.orm.public.Actor.select("id", "email").all();
   const staffByEmail = new Map(staff.flatMap((row) => (row.email ? [[row.email, row.id] as const] : [])));
@@ -349,6 +355,7 @@ export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
       id: textOf(line, "id"),
       purchaseId: textOf(line, "purchaseId"),
       itemId: textOf(line, "itemId"),
+      description: textOrNull(line, "description"),
       qtyMilli: intOf(line, "qtyMilli"),
       unitCostCents: intOf(line, "unitCostCents"),
       valueCents: intOr(line, "valueCents"),
@@ -468,6 +475,29 @@ export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
     await tx.orm.public.Counter.create({
       key: textOf(counter, "key"),
       value: intOf(counter, "value"),
+    });
+  }
+
+  const assetEntryIds = new Set(journalEntries.map((entry) => textOf(entry, "id")));
+  for (const asset of assets) {
+    const entryId = textOrNull(asset, "journalEntryId");
+    await tx.orm.public.Asset.create({
+      id: textOf(asset, "id"),
+      name: textOr(asset, "name", "Equipo"),
+      category: textOr(asset, "category", "OTRO"),
+      costCents: intOf(asset, "costCents"),
+      freightCents: intOr(asset, "freightCents"),
+      acquiredAt: when(asset.acquiredAt, "acquiredAt"),
+      usefulLifeMonths: intOr(asset, "usefulLifeMonths", 12),
+      salvageCents: intOr(asset, "salvageCents"),
+      status: oneOf(asset.status, ["ACTIVE", "DISPOSED"] as const, "status"),
+      fundedBy: oneOf(asset.fundedBy, ["CAPITAL", "CAJA", "BANCO"] as const, "fundedBy"),
+      note: textOrNull(asset, "note"),
+      journalEntryId: entryId && assetEntryIds.has(entryId) ? entryId : null,
+      createdById: actorOf(asset.createdById),
+      createdAt: when(asset.createdAt, "createdAt"),
+      disposedAt: whenOrNull(asset, "disposedAt"),
+      disposalNote: textOrNull(asset, "disposalNote"),
     });
   }
 

@@ -21,6 +21,7 @@ async function sendTelegram(
         text: message,
         parse_mode: "HTML",
       }),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       console.error("Telegram respondió", response.status);
@@ -53,6 +54,7 @@ async function sendResend(
         subject: "Comida by Peranto — aviso",
         text: message,
       }),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       console.error("Resend respondió", response.status);

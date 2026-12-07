@@ -9,6 +9,7 @@ import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
 import { useToast } from "./toast";
 import { Badge, Banner, EmptyState, Modal, mexicoTime } from "./ui";
+import { CASH_CUSHION_CENTS } from "../../src/domain/cash-policy.ts";
 
 type Ticket = {
   id: string;
@@ -22,6 +23,10 @@ type Ticket = {
 
 const PAY_NAME: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia" };
 
+function centsToPesos(cents: number) {
+  return (cents / 100).toFixed(2);
+}
+
 function ticketLabel(sale: Ticket) {
   const names = sale.lines.map((line) => `${qty(line.qtyMilli)} ${line.name}`).join(", ");
   return names || "Sin productos";
@@ -32,6 +37,8 @@ type Item = {
   name: string;
   kind: "INSUMO" | "PRODUCTO";
   priceCents: number;
+  deliveryPriceCents: number;
+  uberPriceCents: number;
   salePriceCents?: number;
   promotion?: { name: string; live: boolean } | null;
   stockMilli: number;
@@ -40,7 +47,10 @@ type Item = {
   imageRev: number;
 };
 
-function sellPriceCents(item: Item) {
+type SalesChannel = "RUTA" | "DOMICILIO";
+
+function sellPriceCents(item: Item, channel: SalesChannel = "RUTA") {
+  if (channel === "DOMICILIO" && item.deliveryPriceCents > 0) return item.deliveryPriceCents;
   return item.salePriceCents ?? item.priceCents;
 }
 
@@ -57,9 +67,13 @@ export function PosPage() {
   const toast = useToast();
   const [items, setItems] = useState<Item[]>([]);
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [channel, setChannel] = useState<SalesChannel>("RUTA");
   const [shiftId, setShiftId] = useState<string | null>(null);
   const [cajaCents, setCajaCents] = useState(0);
+  const [reservaCents, setReservaCents] = useState(0);
+  const [expectedCents, setExpectedCents] = useState<number | null>(null);
   const [floatPesos, setFloatPesos] = useState("0");
+  const [confirmFloat, setConfirmFloat] = useState(false);
   const [countPesos, setCountPesos] = useState("");
   const [confirmClose, setConfirmClose] = useState(false);
   const [shiftOpen, setShiftOpen] = useState(false);
@@ -89,7 +103,12 @@ export function PosPage() {
   async function load() {
     const [stock, shift] = await Promise.all([
       api<{ items: Item[] }>("/api/items"),
-      api<{ shift: { id: string } | null; cajaCents: number }>("/api/shifts/current"),
+      api<{
+        shift: { id: string } | null;
+        cajaCents: number;
+        reservaCents: number;
+        expectedCents: number | null;
+      }>("/api/shifts/current"),
     ]);
     const sold = shift.shift
       ? await api<{ sales: Ticket[] }>("/api/sales?scope=shift")
@@ -97,6 +116,8 @@ export function PosPage() {
     setItems(stock.items.filter((item) => item.kind === "PRODUCTO" && item.active));
     setShiftId(shift.shift?.id ?? null);
     setCajaCents(shift.cajaCents);
+    setReservaCents(shift.reservaCents);
+    setExpectedCents(shift.expectedCents);
     setTickets(sold.sales);
     if (!shift.shift) {
       clearOrder();
@@ -127,9 +148,9 @@ export function PosPage() {
     () =>
       Object.entries(cart).reduce((sum, [id, piecesCount]) => {
         const item = items.find((row) => row.id === id);
-        return sum + (item ? sellPriceCents(item) * piecesCount : 0);
+        return sum + (item ? sellPriceCents(item, channel) * piecesCount : 0);
       }, 0),
-    [cart, items],
+    [cart, items, channel],
   );
   const hasCart = useMemo(() => Object.values(cart).some((n) => n > 0), [cart]);
 
@@ -235,21 +256,53 @@ export function PosPage() {
       Object.entries(cart).flatMap(([id, piecesCount]) => {
         const item = items.find((row) => row.id === id);
         if (!item || piecesCount <= 0) return [];
-        return [{ item, piecesCount, lineCents: sellPriceCents(item) * piecesCount }];
+        return [{ item, piecesCount, lineCents: sellPriceCents(item, channel) * piecesCount }];
       }),
-    [cart, items],
+    [cart, items, channel],
   );
   const pieceCount = lines.reduce((sum, line) => sum + line.piecesCount, 0);
+  let declaredFloatCents: number | null = null;
+  try {
+    declaredFloatCents = pesosToCents(floatPesos);
+  } catch {
+    declaredFloatCents = null;
+  }
+  let countedCents: number | null = null;
+  try {
+    countedCents = countPesos.trim() ? pesosToCents(countPesos) : null;
+  } catch {
+    countedCents = null;
+  }
+  const floatDiffers = declaredFloatCents !== null && declaredFloatCents !== cajaCents;
+
+  function openShiftSheet() {
+    if (!shiftId) {
+      setFloatPesos(centsToPesos(Math.min(cajaCents, CASH_CUSHION_CENTS)));
+      setConfirmFloat(false);
+    }
+    setShiftOpen(true);
+  }
 
   async function openShift() {
+    if (declaredFloatCents === null) {
+      setError("El fondo no se pudo leer");
+      return;
+    }
+    // El fondo debe ser el efectivo que realmente hay en caja; abrir no mete dinero.
+    // Si difiere, se pide confirmación para no contabilizar un sobrante falso al cerrar.
+    if (floatDiffers && !confirmFloat) {
+      setConfirmFloat(true);
+      return;
+    }
     setError("");
     try {
       await api("/api/shifts/open", {
         method: "POST",
-        body: JSON.stringify({ openingFloatCents: pesosToCents(floatPesos) }),
+        body: JSON.stringify({ openingFloatCents: declaredFloatCents }),
       });
       await load();
       setShiftOpen(false);
+      setConfirmFloat(false);
       toast.ok("Turno abierto");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se abrió el turno");
@@ -259,14 +312,18 @@ export function PosPage() {
   async function closeShift() {
     if (!shiftId) return;
     setError("");
+    if (!countPesos.trim()) {
+      setError("Escribe el efectivo contado antes de cerrar el turno");
+      return;
+    }
     let counted = 0;
     try {
-      counted = pesosToCents(countPesos || "0");
+      counted = pesosToCents(countPesos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "El conteo no se pudo leer");
       return;
     }
-    if (counted !== cajaCents && !confirmClose) {
+    if (counted !== (expectedCents ?? cajaCents) && !confirmClose) {
       setConfirmClose(true);
       return;
     }
@@ -281,7 +338,11 @@ export function PosPage() {
           : result.difference < 0
             ? `Se anotó un faltante de ${money(-result.difference)}.`
             : `Se anotó un sobrante de ${money(result.difference)}.`;
-      toast.ok(`Turno cerrado. Caja ${money(result.counted)}. ${gap}`);
+      const sweep =
+        result.counted > CASH_CUSHION_CENTS
+          ? ` Deja ${money(CASH_CUSHION_CENTS)} en caja y mueve ${money(result.counted - CASH_CUSHION_CENTS)} a la reserva.`
+          : "";
+      toast.ok(`Turno cerrado. Caja ${money(result.counted)}. ${gap}${sweep}`);
       setShiftId(null);
       setConfirmClose(false);
       setCountPesos("");
@@ -322,7 +383,7 @@ export function PosPage() {
 
   function openCheckout() {
     if (!shiftId) {
-      setShiftOpen(true);
+      openShiftSheet();
       return;
     }
     setOrderOpen(true);
@@ -331,7 +392,7 @@ export function PosPage() {
   async function charge(payMethod: "CASH" | "CARD" | "TRANSFER") {
     setError("");
     if (!shiftId) {
-      setShiftOpen(true);
+      openShiftSheet();
       return;
     }
     if (!withoutGps) setLocating(true);
@@ -350,6 +411,7 @@ export function PosPage() {
         method: "POST",
         body: JSON.stringify({
           payMethod,
+          channel,
           customerId: customer?.id,
           ...(gps
             ? { latitude: gps.latitude, longitude: gps.longitude, accuracyMeters: gps.accuracyMeters }
@@ -418,7 +480,7 @@ export function PosPage() {
         }
         action={
           <div className="flex gap-1">
-            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setShiftOpen(true)}>
+            <Button variant="secondary" className="px-3 py-1 text-xs" onClick={openShiftSheet}>
               Turno
             </Button>
             {shiftId && allowed(actor, "pos.void") ? (
@@ -435,8 +497,10 @@ export function PosPage() {
           role="status"
           className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
         >
-          <span>Abre un turno para poder cobrar.</span>
-          <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setShiftOpen(true)}>
+          <span>
+            Abre un turno para poder cobrar. Caja de cambio: {money(cajaCents)} · Reserva: {money(reservaCents)}.
+          </span>
+          <Button variant="secondary" className="px-3 py-1 text-xs" onClick={openShiftSheet}>
             Abrir turno
           </Button>
         </div>
@@ -524,22 +588,49 @@ export function PosPage() {
           {!shiftId ? (
             <>
               <label className="block text-sm">
-                Fondo con el que abres
+                Fondo de cambio al abrir
                 <input
                   className="mt-1 w-full rounded-xl border border-line px-3 py-2"
                   value={floatPesos}
-                  onChange={(e) => setFloatPesos(e.target.value)}
+                  onChange={(e) => {
+                    setFloatPesos(e.target.value);
+                    setConfirmFloat(false);
+                  }}
                 />
-                <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)} (no mete dinero).</span>
+                <span className="mt-1 block text-xs text-ink/60">
+                  Caja de cambio: {money(cajaCents)} · Reserva de insumos: {money(reservaCents)} (no se cuenta en el
+                  turno).{" "}
+                  <button
+                    type="button"
+                    className="text-pine underline"
+                    onClick={() => {
+                      setFloatPesos(centsToPesos(cajaCents));
+                      setConfirmFloat(false);
+                    }}
+                  >
+                    Usar caja de cambio
+                  </button>
+                </span>
+                <span className="mt-1 block text-xs text-ink/50">
+                  La caja puede abrir con {money(CASH_CUSHION_CENTS)} o menos. Abre con el efectivo que realmente hay.
+                  Si hay más, primero mueve el excedente a la reserva de insumos.
+                </span>
+                {floatDiffers ? (
+                  <span className="mt-1 block text-xs text-brick">
+                    {declaredFloatCents! < cajaCents
+                      ? `Hay ${money(cajaCents)} en caja de cambio. Para abrir con ${money(declaredFloatCents!)} sin arrastrar el excedente, mueve ${money(cajaCents - declaredFloatCents!)} a la reserva antes de abrir.`
+                      : `El fondo declarado (${money(declaredFloatCents!)}) es mayor que la caja de cambio (${money(cajaCents)}).`}
+                  </span>
+                ) : null}
               </label>
               <Button variant="accent" className="mt-3 w-full" onClick={() => void openShift()}>
-                Abrir turno
+                {confirmFloat ? "Sí, abrir con este fondo" : floatDiffers ? "Abrir con otro fondo" : "Abrir turno"}
               </Button>
             </>
           ) : (
             <>
               <label className="block text-sm">
-                Efectivo contado
+                Efectivo contado en la caja de cambio
                 <input
                   className="mt-1 w-full rounded-xl border border-line px-3 py-2"
                   value={countPesos}
@@ -548,10 +639,34 @@ export function PosPage() {
                     setConfirmClose(false);
                   }}
                 />
-                <span className="mt-1 block text-xs text-ink/60">En caja hay {money(cajaCents)}.</span>
+                <span className="mt-1 block text-xs text-ink/60">
+                  Esperado en caja de cambio: {money(expectedCents ?? cajaCents)} (fondo inicial + ventas en efectivo
+                  del turno) · Reserva de insumos: {money(reservaCents)}.
+                </span>
+                {countedCents !== null && expectedCents !== null && countedCents !== expectedCents ? (
+                  <span className="mt-1 block text-xs font-semibold text-brick">
+                    {countedCents > expectedCents ? "Sobrante" : "Faltante"} de{" "}
+                    {money(Math.abs(countedCents - expectedCents))}.
+                  </span>
+                ) : countedCents === null ? (
+                  <span className="mt-1 block text-xs text-ink/50">
+                    Escribe el efectivo que contaste para compararlo con el esperado.
+                  </span>
+                ) : null}
+                {countedCents !== null && countedCents > CASH_CUSHION_CENTS ? (
+                  <span className="mt-1 block text-xs text-ink/60">
+                    Deja {money(CASH_CUSHION_CENTS)} en caja y mueve{" "}
+                    {money(countedCents - CASH_CUSHION_CENTS)} a la reserva de insumos.
+                  </span>
+                ) : null}
               </label>
-              <Button variant="secondary" className="mt-3 w-full" onClick={() => void closeShift()}>
-                {confirmClose ? "Sí, cerrar con este conteo" : "Cerrar turno"}
+              <Button
+                variant="secondary"
+                className="mt-3 w-full"
+                disabled={countedCents === null}
+                onClick={() => void closeShift()}
+              >
+                {countedCents === null ? "Escribe el efectivo contado" : confirmClose ? "Sí, cerrar con este conteo" : "Cerrar turno"}
               </Button>
             </>
           )}
@@ -686,6 +801,17 @@ export function PosPage() {
             </ul>
           )}
           <p className="numeric mt-3 text-right font-display text-2xl text-copper">{money(total)}</p>
+          <div className="mt-3">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink/50">Canal de venta</p>
+            <Segmented
+              options={[
+                { id: "RUTA", label: "Ruta y locales" },
+                { id: "DOMICILIO", label: "Domicilio en radio" },
+              ]}
+              value={channel}
+              onChange={(id) => setChannel(id as SalesChannel)}
+            />
+          </div>
           {shiftId ? (
             <label className="mt-2 flex items-start gap-2 text-sm">
               <input type="checkbox" checked={withoutGps} onChange={(e) => chooseGps(e.target.checked)} />

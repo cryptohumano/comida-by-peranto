@@ -1,0 +1,52 @@
+[
+  {
+    "id": "dropConstraint.Asset.Asset_journalEntryId_key",
+    "label": "Drop constraint \"Asset_journalEntryId_key\" on \"Asset\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Asset_journalEntryId_key",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Asset_journalEntryId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_journalEntryId_key",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Asset_journalEntryId_key\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Asset_journalEntryId_key\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" DROP CONSTRAINT \"Asset_journalEntryId_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Asset_journalEntryId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_journalEntryId_key",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Asset_journalEntryId_key\" on \"Asset\""
+        }
+      }
+    ]
+  }
+]

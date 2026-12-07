@@ -1,0 +1,444 @@
+[
+  {
+    "id": "dropCheckConstraint.JournalEntry.JournalEntry_sourceType_check_5f442d3b",
+    "label": "Drop check constraint \"JournalEntry_sourceType_check_5f442d3b\" on \"JournalEntry\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "JournalEntry_sourceType_check_5f442d3b",
+        "table": "JournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"JournalEntry_sourceType_check_5f442d3b\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JournalEntry_sourceType_check_5f442d3b",
+          "public",
+          "\"public\".\"JournalEntry\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"JournalEntry_sourceType_check_5f442d3b\" on \"JournalEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"JournalEntry_sourceType_check_5f442d3b\"",
+        "sql": "ALTER TABLE \"public\".\"JournalEntry\" DROP CONSTRAINT \"JournalEntry_sourceType_check_5f442d3b\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"JournalEntry_sourceType_check_5f442d3b\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JournalEntry_sourceType_check_5f442d3b",
+          "public",
+          "\"public\".\"JournalEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"JournalEntry_sourceType_check_5f442d3b\" on \"JournalEntry\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.InventoryAdjustment",
+    "label": "Create table \"InventoryAdjustment\"",
+    "summary": "Creates table \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"InventoryAdjustment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"InventoryAdjustment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"InventoryAdjustment\"",
+        "sql": "CREATE TABLE \"public\".\"InventoryAdjustment\" (\n  \"beforeMilli\" int4 NOT NULL,\n  \"countedMilli\" int4 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdById\" uuid NOT NULL,\n  \"deltaMilli\" int4 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"itemId\" uuid NOT NULL,\n  \"note\" text,\n  \"number\" int4 NOT NULL,\n  \"reason\" text NOT NULL,\n  \"unitCostCents\" int4 NOT NULL,\n  \"valueCents\" int4 DEFAULT 0 NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"InventoryAdjustment_before_nonnegative_fac7c02d\" CHECK (\"beforeMilli\" >= 0),\n  CONSTRAINT \"InventoryAdjustment_cost_nonnegative_ab5581eb\" CHECK (\"unitCostCents\" >= 0),\n  CONSTRAINT \"InventoryAdjustment_counted_nonnegative_0cc4dc6c\" CHECK (\"countedMilli\" >= 0),\n  CONSTRAINT \"InventoryAdjustment_value_nonnegative_da65568a\" CHECK (\"valueCents\" >= 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"InventoryAdjustment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"InventoryAdjustment\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.InventoryAdjustment.InventoryAdjustment_number_key",
+    "label": "Add unique constraint on \"InventoryAdjustment\" (number)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "InventoryAdjustment_number_key",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"InventoryAdjustment_number_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_number_key",
+          "public",
+          "\"public\".\"InventoryAdjustment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"InventoryAdjustment_number_key\" on \"InventoryAdjustment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"InventoryAdjustment_number_key\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryAdjustment\" ADD CONSTRAINT \"InventoryAdjustment_number_key\" UNIQUE (\"number\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"InventoryAdjustment_number_key\" exists on (number)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_number_key",
+          "public",
+          "\"public\".\"InventoryAdjustment\"",
+          "u",
+          "[\"number\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.JournalEntry.JournalEntry_sourceType_check_2e73ded3",
+    "label": "Add check constraint \"JournalEntry_sourceType_check_2e73ded3\" on \"JournalEntry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "JournalEntry_sourceType_check_2e73ded3",
+        "table": "JournalEntry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"JournalEntry_sourceType_check_2e73ded3\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "JournalEntry_sourceType_check_2e73ded3",
+          "public",
+          "\"public\".\"JournalEntry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"JournalEntry_sourceType_check_2e73ded3\" on \"JournalEntry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"JournalEntry_sourceType_check_2e73ded3\"",
+        "sql": "ALTER TABLE \"public\".\"JournalEntry\" ADD CONSTRAINT \"JournalEntry_sourceType_check_2e73ded3\" CHECK (\"sourceType\" IN ('OPENING', 'PURCHASE', 'PRODUCTION', 'SALE', 'WASTE', 'INVENTORY_ADJUSTMENT', 'MANUAL', 'SHIFT', 'PAYMENT', 'FINANCE', 'ASSET_PURCHASE', 'DEPRECIATION', 'ASSET_DISPOSAL'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"JournalEntry_sourceType_check_2e73ded3\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "JournalEntry_sourceType_check_2e73ded3",
+          "public",
+          "\"public\".\"JournalEntry\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.InventoryAdjustment.InventoryAdjustment_createdAt_idx_9575dbd7",
+    "label": "Create index \"InventoryAdjustment_createdAt_idx_9575dbd7\" on \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "InventoryAdjustment_createdAt_idx_9575dbd7",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"InventoryAdjustment_createdAt_idx_9575dbd7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_createdAt_idx_9575dbd7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"InventoryAdjustment_createdAt_idx_9575dbd7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"InventoryAdjustment_createdAt_idx_9575dbd7\"",
+        "sql": "CREATE INDEX \"InventoryAdjustment_createdAt_idx_9575dbd7\" ON \"public\".\"InventoryAdjustment\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"InventoryAdjustment_createdAt_idx_9575dbd7\" exists on \"InventoryAdjustment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_createdAt_idx_9575dbd7\"",
+          "i",
+          "I",
+          "\"public\".\"InventoryAdjustment\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.InventoryAdjustment.InventoryAdjustment_createdById_idx_8bf640ed",
+    "label": "Create index \"InventoryAdjustment_createdById_idx_8bf640ed\" on \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "InventoryAdjustment_createdById_idx_8bf640ed",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"InventoryAdjustment_createdById_idx_8bf640ed\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_createdById_idx_8bf640ed\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"InventoryAdjustment_createdById_idx_8bf640ed\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"InventoryAdjustment_createdById_idx_8bf640ed\"",
+        "sql": "CREATE INDEX \"InventoryAdjustment_createdById_idx_8bf640ed\" ON \"public\".\"InventoryAdjustment\" (\"createdById\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"InventoryAdjustment_createdById_idx_8bf640ed\" exists on \"InventoryAdjustment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_createdById_idx_8bf640ed\"",
+          "i",
+          "I",
+          "\"public\".\"InventoryAdjustment\"",
+          "btree",
+          "[\"createdById\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.InventoryAdjustment.InventoryAdjustment_itemId_idx_41357140",
+    "label": "Create index \"InventoryAdjustment_itemId_idx_41357140\" on \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "InventoryAdjustment_itemId_idx_41357140",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"InventoryAdjustment_itemId_idx_41357140\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_itemId_idx_41357140\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"InventoryAdjustment_itemId_idx_41357140\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"InventoryAdjustment_itemId_idx_41357140\"",
+        "sql": "CREATE INDEX \"InventoryAdjustment_itemId_idx_41357140\" ON \"public\".\"InventoryAdjustment\" (\"itemId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"InventoryAdjustment_itemId_idx_41357140\" exists on \"InventoryAdjustment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"InventoryAdjustment_itemId_idx_41357140\"",
+          "i",
+          "I",
+          "\"public\".\"InventoryAdjustment\"",
+          "btree",
+          "[\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InventoryAdjustment.InventoryAdjustment_itemId_fkey",
+    "label": "Add foreign key \"InventoryAdjustment_itemId_fkey\" on \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InventoryAdjustment_itemId_fkey",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InventoryAdjustment_itemId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_itemId_fkey",
+          "public",
+          "\"public\".\"InventoryAdjustment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InventoryAdjustment_itemId_fkey\" on \"InventoryAdjustment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InventoryAdjustment_itemId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryAdjustment\"\nADD CONSTRAINT \"InventoryAdjustment_itemId_fkey\"\nFOREIGN KEY (\"itemId\")\nREFERENCES \"public\".\"Item\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InventoryAdjustment_itemId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_itemId_fkey",
+          "public",
+          "\"public\".\"InventoryAdjustment\"",
+          "f",
+          "[\"itemId\"]",
+          "\"public\".\"Item\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.InventoryAdjustment.InventoryAdjustment_createdById_fkey",
+    "label": "Add foreign key \"InventoryAdjustment_createdById_fkey\" on \"InventoryAdjustment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "InventoryAdjustment_createdById_fkey",
+        "table": "InventoryAdjustment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"InventoryAdjustment_createdById_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_createdById_fkey",
+          "public",
+          "\"public\".\"InventoryAdjustment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"InventoryAdjustment_createdById_fkey\" on \"InventoryAdjustment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"InventoryAdjustment_createdById_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"InventoryAdjustment\"\nADD CONSTRAINT \"InventoryAdjustment_createdById_fkey\"\nFOREIGN KEY (\"createdById\")\nREFERENCES \"public\".\"Actor\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"InventoryAdjustment_createdById_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "InventoryAdjustment_createdById_fkey",
+          "public",
+          "\"public\".\"InventoryAdjustment\"",
+          "f",
+          "[\"createdById\"]",
+          "\"public\".\"Actor\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

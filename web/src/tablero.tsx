@@ -12,6 +12,8 @@ export function TableroPage() {
     wasteCents: number;
     producedUnits: number;
     cajaCents: number;
+    reservaCents: number;
+    cashTotalCents: number;
     profitCents: number | null;
     grossProfitCents: number | null;
     booksBalanced: boolean;
@@ -46,7 +48,11 @@ export function TableroPage() {
         <StatCard title="Ventas" value={money(data.salesCents)} note={`${data.salesCount} tickets`} />
         <StatCard title="Producción" value={String(data.producedUnits)} note="piezas" />
         <StatCard title="Merma" value={money(data.wasteCents)} />
-        <StatCard title="Caja" value={money(data.cajaCents)} />
+        <StatCard
+          title="Efectivo"
+          value={money(data.cashTotalCents)}
+          note={`Cambio ${money(data.cajaCents)} · Reserva ${money(data.reservaCents)}`}
+        />
         {data.profitCents !== null ? (
           <StatCard title="Utilidad hoy" value={money(data.profitCents)} note={`Bruta ${money(data.grossProfitCents ?? 0)}`} />
         ) : null}

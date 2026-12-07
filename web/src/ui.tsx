@@ -242,6 +242,42 @@ export function mexicoTime(value: string | Date) {
   }).format(new Date(value));
 }
 
+export function mexicoDateTime(value: string | Date) {
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Mexico_City",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+}
+
+/** Valor para un input datetime-local en hora de la Ciudad de México. */
+export function mexicoDateTimeInput(value: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(value);
+  const part = (type: string) => parts.find((row) => row.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
+/** Convierte un datetime-local de México a ISO UTC. */
+export function mexicoInputToIso(value: string) {
+  if (!value.trim()) throw new Error("Fecha y hora obligatorias");
+  const withSeconds = value.length === 16 ? `${value}:00` : value;
+  const date = new Date(`${withSeconds}-06:00`);
+  if (Number.isNaN(date.getTime())) throw new Error("Fecha y hora inválidas");
+  return date.toISOString();
+}
+
 export function monthTitle(day: string) {
   const label = new Intl.DateTimeFormat("es-MX", {
     month: "long",

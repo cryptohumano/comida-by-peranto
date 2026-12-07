@@ -8,6 +8,16 @@ declare module "qrcode" {
         width?: number;
       },
     ): Promise<string>;
+    toFile(
+      path: string,
+      text: string,
+      options?: {
+        errorCorrectionLevel?: "L" | "M" | "Q" | "H";
+        margin?: number;
+        width?: number;
+        color?: { dark?: string; light?: string };
+      },
+    ): Promise<void>;
   };
   export default QRCode;
 }

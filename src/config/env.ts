@@ -51,6 +51,47 @@ if (!process.env.TZ) process.env.TZ = "America/Mexico_City";
 const bodyLimit = Number(process.env.BODY_LIMIT ?? 1024 * 1024);
 if (!Number.isInteger(bodyLimit) || bodyLimit < 1024) throw new Error("BODY_LIMIT no es válido");
 
+function optionalCoordinate(name: string, min: number, max: number): number | null {
+  const raw = process.env[name]?.trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || value > max) throw new Error(`${name} no es válido`);
+  return value;
+}
+
+function optionalHttpsUrl(name: string): string {
+  const raw = process.env[name]?.trim() ?? "";
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") throw new Error("protocolo");
+    return url.toString();
+  } catch {
+    throw new Error(`${name} debe ser una URL https://`);
+  }
+}
+
+// Zona de entrega a pie del QR de la colonia. Sin coordenadas el bloque no se muestra.
+const deliveryLat = optionalCoordinate("DELIVERY_LAT", -90, 90);
+const deliveryLng = optionalCoordinate("DELIVERY_LNG", -180, 180);
+if ((deliveryLat === null) !== (deliveryLng === null)) {
+  throw new Error("DELIVERY_LAT y DELIVERY_LNG deben definirse juntas");
+}
+const deliveryRadiusMeters = Number(process.env.DELIVERY_RADIUS_METERS?.trim() || "1000");
+if (!Number.isFinite(deliveryRadiusMeters) || deliveryRadiusMeters <= 0 || deliveryRadiusMeters > 50_000) {
+  throw new Error("DELIVERY_RADIUS_METERS debe estar entre 1 y 50000");
+}
+const uberEatsUrlConfigured = optionalHttpsUrl("UBER_EATS_URL");
+const orderUrlConfigured = optionalHttpsUrl("ORDER_WHATSAPP_URL");
+// En desarrollo se puede ensayar la comprobación con enlaces de ejemplo; producción exige los reales.
+const deliveryPreview = appEnv !== "production" && deliveryLat !== null && (!uberEatsUrlConfigured || !orderUrlConfigured);
+const uberEatsUrl = uberEatsUrlConfigured || (deliveryPreview ? "https://example.com/uber-eats" : "");
+const orderUrl = orderUrlConfigured || (deliveryPreview ? "https://example.com/pedido" : "");
+const deliveryConfigured = deliveryLat !== null && deliveryLng !== null && !!uberEatsUrl && !!orderUrl;
+if (deliveryLat !== null && !deliveryConfigured) {
+  console.warn("[coverage] Falta UBER_EATS_URL u ORDER_WHATSAPP_URL: el bloque de entrega no se mostrará.");
+}
+
 export const env = {
   appEnv,
   isProduction: appEnv === "production",
@@ -66,6 +107,15 @@ export const env = {
   ),
   maintenanceMode: truthy("MAINTENANCE_MODE", false),
   timeZone: process.env.TZ,
+  delivery: {
+    configured: deliveryConfigured,
+    preview: deliveryPreview,
+    lat: deliveryLat,
+    lng: deliveryLng,
+    radiusMeters: deliveryRadiusMeters,
+    uberEatsUrl,
+    orderUrl,
+  },
   bodyLimit,
   notifyChannel: (process.env.NOTIFY_CHANNEL ?? "none").trim() || "none",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "",
@@ -78,6 +128,8 @@ export const env = {
   peyBankAccountId: process.env.PEY_BANK_ACCOUNT_ID?.trim() ?? "",
   peySuccessUrl: process.env.PEY_SUCCESS_URL?.trim() ?? "",
   peyBackUrl: process.env.PEY_BACK_URL?.trim() ?? "",
+  peyForwardWebhookUrl: process.env.PEY_FORWARD_WEBHOOK_URL?.trim() ?? "",
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() ?? "",
   closeTime: process.env.CLOSE_TIME?.trim() || "21:00",
   backupDir: process.env.BACKUP_DIR?.trim() || "/home/usuario/backups/el-irlandes",
 };

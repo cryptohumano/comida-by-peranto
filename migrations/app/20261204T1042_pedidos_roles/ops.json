@@ -1,0 +1,99 @@
+[
+  {
+    "id": "dropCheckConstraint.Actor.Actor_role_check_a14a5ab9",
+    "label": "Drop check constraint \"Actor_role_check_a14a5ab9\" on \"Actor\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Actor_role_check_a14a5ab9",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Actor_role_check_a14a5ab9\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Actor_role_check_a14a5ab9",
+          "public",
+          "\"public\".\"Actor\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Actor_role_check_a14a5ab9\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Actor_role_check_a14a5ab9\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" DROP CONSTRAINT \"Actor_role_check_a14a5ab9\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Actor_role_check_a14a5ab9\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Actor_role_check_a14a5ab9",
+          "public",
+          "\"public\".\"Actor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Actor_role_check_a14a5ab9\" on \"Actor\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Actor.Actor_role_check_5f466bfc",
+    "label": "Add check constraint \"Actor_role_check_5f466bfc\" on \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Actor_role_check_5f466bfc",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Actor_role_check_5f466bfc\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Actor_role_check_5f466bfc",
+          "public",
+          "\"public\".\"Actor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Actor_role_check_5f466bfc\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Actor_role_check_5f466bfc\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD CONSTRAINT \"Actor_role_check_5f466bfc\" CHECK (\"role\" IN ('ADMIN', 'CONTADOR', 'OPERADOR', 'CAJERO', 'PEDIDOS', 'REPARTIDOR', 'CLIENTE'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Actor_role_check_5f466bfc\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Actor_role_check_5f466bfc",
+          "public",
+          "\"public\".\"Actor\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

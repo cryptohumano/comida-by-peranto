@@ -4,19 +4,28 @@ import { AppError } from "./errors.ts";
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const CHART = [
-  { code: "1100", name: "Caja", kind: "ASSET", systemKey: "CAJA" },
+  { code: "1100", name: "Caja de cambio", kind: "ASSET", systemKey: "CAJA" },
   { code: "1110", name: "Banco", kind: "ASSET", systemKey: "BANCO" },
+  { code: "1115", name: "Reserva de insumos", kind: "ASSET", systemKey: "CAJA_INSUMOS" },
   { code: "1200", name: "Inventario de insumos", kind: "ASSET", systemKey: "INV_INSUMOS" },
   { code: "1210", name: "Inventario de producto terminado", kind: "ASSET", systemKey: "INV_PT" },
+  { code: "1300", name: "Equipo y mobiliario", kind: "ASSET", systemKey: "ACTIVO_FIJO" },
+  { code: "1310", name: "Depreciación acumulada", kind: "ASSET", systemKey: "DEPREC_ACUM" },
   { code: "2100", name: "Proveedores", kind: "LIABILITY", systemKey: "CXP" },
+  { code: "2110", name: "Anticipos de clientes", kind: "LIABILITY", systemKey: "ANTICIPOS_CLIENTES" },
   { code: "3100", name: "Capital", kind: "EQUITY", systemKey: "CAPITAL" },
+  { code: "3200", name: "Retiros de utilidad", kind: "EQUITY", systemKey: "RETIROS_UTILIDAD" },
   { code: "4100", name: "Ventas", kind: "INCOME", systemKey: "VENTAS" },
   { code: "4200", name: "Sobrante de caja", kind: "INCOME", systemKey: "SOBRANTE" },
   { code: "4300", name: "Otros ingresos", kind: "INCOME", systemKey: "OTROS_INGRESOS" },
+  { code: "4400", name: "Ingresos por cancelación", kind: "INCOME", systemKey: "INGRESOS_CANCELACION" },
   { code: "5100", name: "Costo de ventas", kind: "EXPENSE", systemKey: "COGS" },
   { code: "5200", name: "Merma", kind: "EXPENSE", systemKey: "MERMA" },
+  { code: "5250", name: "Ajuste de inventario", kind: "EXPENSE", systemKey: "AJUSTE_INVENTARIO" },
   { code: "5300", name: "Faltante de caja", kind: "EXPENSE", systemKey: "FALTANTE" },
   { code: "5400", name: "Gastos del puesto", kind: "EXPENSE", systemKey: "GASTOS" },
+  { code: "5500", name: "Comisiones de plataformas", kind: "EXPENSE", systemKey: "COMISIONES" },
+  { code: "5600", name: "Depreciación de equipo", kind: "EXPENSE", systemKey: "DEPRECIACION" },
 ] as const;
 
 export type SystemKey = (typeof CHART)[number]["systemKey"];
@@ -27,10 +36,14 @@ export type SourceType =
   | "PRODUCTION"
   | "SALE"
   | "WASTE"
+  | "INVENTORY_ADJUSTMENT"
   | "MANUAL"
   | "SHIFT"
   | "PAYMENT"
-  | "FINANCE";
+  | "FINANCE"
+  | "ASSET_PURCHASE"
+  | "DEPRECIATION"
+  | "ASSET_DISPOSAL";
 
 export type DraftLine = {
   systemKey?: SystemKey;
@@ -63,8 +76,14 @@ async function counterFloor(tx: Tx, key: string): Promise<number> {
       return top(tx.orm.public.Purchase.orderBy((row) => row.number.desc()).select("number").first());
     case "sale":
       return top(tx.orm.public.Sale.orderBy((row) => row.number.desc()).select("number").first());
+    case "order":
+      return top(tx.orm.public.Order.orderBy((row) => row.number.desc()).select("number").first());
     case "waste":
       return top(tx.orm.public.WasteRecord.orderBy((row) => row.number.desc()).select("number").first());
+    case "inventory_adjustment":
+      return top(
+        tx.orm.public.InventoryAdjustment.orderBy((row) => row.number.desc()).select("number").first(),
+      );
     default:
       return 0;
   }
@@ -93,10 +112,12 @@ export async function postJournal(
     description: string;
     sourceType: SourceType;
     sourceId?: string | null;
+    category?: string | null;
     createdById: string;
     lines: DraftLine[];
     reversesId?: string | null;
     shiftId?: string | null;
+    postedAt?: Date;
   },
 ) {
   const accounts = (await tx.orm.public.Account.all()) as AccountRow[];
@@ -130,9 +151,11 @@ export async function postJournal(
     description: input.description.trim(),
     sourceType: input.sourceType,
     sourceId: input.sourceId ?? null,
+    category: input.category ?? null,
     shiftId: input.shiftId ?? null,
     createdById: input.createdById,
     reversesId: input.reversesId ?? null,
+    ...(input.postedAt ? { postedAt: input.postedAt } : {}),
   });
   for (const line of lines) {
     await tx.orm.public.JournalLine.create({
@@ -179,9 +202,20 @@ export async function ensureCounters() {
         (await db.orm.public.Sale.orderBy((row) => row.number.desc()).select("number").first())?.number ?? 0,
     },
     {
+      key: "order",
+      max: async () =>
+        (await db.orm.public.Order.orderBy((row) => row.number.desc()).select("number").first())?.number ?? 0,
+    },
+    {
       key: "waste",
       max: async () =>
         (await db.orm.public.WasteRecord.orderBy((row) => row.number.desc()).select("number").first())?.number ?? 0,
+    },
+    {
+      key: "inventory_adjustment",
+      max: async () =>
+        (await db.orm.public.InventoryAdjustment.orderBy((row) => row.number.desc()).select("number").first())
+          ?.number ?? 0,
     },
   ];
   for (const { key, max } of specs) {

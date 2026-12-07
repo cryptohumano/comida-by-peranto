@@ -1,0 +1,207 @@
+[
+  {
+    "id": "dropCheckConstraint.Session.Session_authMethod_check_69a16ae1",
+    "label": "Drop check constraint \"Session_authMethod_check_69a16ae1\" on \"Session\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Session_authMethod_check_69a16ae1",
+        "table": "Session"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Session_authMethod_check_69a16ae1\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Session_authMethod_check_69a16ae1",
+          "public",
+          "\"public\".\"Session\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Session_authMethod_check_69a16ae1\" on \"Session\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Session_authMethod_check_69a16ae1\"",
+        "sql": "ALTER TABLE \"public\".\"Session\" DROP CONSTRAINT \"Session_authMethod_check_69a16ae1\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Session_authMethod_check_69a16ae1\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Session_authMethod_check_69a16ae1",
+          "public",
+          "\"public\".\"Session\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Session_authMethod_check_69a16ae1\" on \"Session\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.googleSub",
+    "label": "Add column \"googleSub\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "googleSub",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"googleSub\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleSub"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"googleSub\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"googleSub\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"googleSub\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"googleSub\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleSub"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"googleSub\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"googleSub\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleSub",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Actor.Actor_googleSub_key",
+    "label": "Add unique constraint on \"Actor\" (googleSub)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Actor_googleSub_key",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Actor_googleSub_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Actor_googleSub_key",
+          "public",
+          "\"public\".\"Actor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Actor_googleSub_key\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Actor_googleSub_key\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD CONSTRAINT \"Actor_googleSub_key\" UNIQUE (\"googleSub\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Actor_googleSub_key\" exists on (googleSub)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Actor_googleSub_key",
+          "public",
+          "\"public\".\"Actor\"",
+          "u",
+          "[\"googleSub\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Session.Session_authMethod_check_a2dd6fc0",
+    "label": "Add check constraint \"Session_authMethod_check_a2dd6fc0\" on \"Session\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Session_authMethod_check_a2dd6fc0",
+        "table": "Session"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Session_authMethod_check_a2dd6fc0\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Session_authMethod_check_a2dd6fc0",
+          "public",
+          "\"public\".\"Session\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Session_authMethod_check_a2dd6fc0\" on \"Session\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Session_authMethod_check_a2dd6fc0\"",
+        "sql": "ALTER TABLE \"public\".\"Session\" ADD CONSTRAINT \"Session_authMethod_check_a2dd6fc0\" CHECK (\"authMethod\" IN ('PASSWORD', 'DID', 'GOOGLE'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Session_authMethod_check_a2dd6fc0\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Session_authMethod_check_a2dd6fc0",
+          "public",
+          "\"public\".\"Session\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

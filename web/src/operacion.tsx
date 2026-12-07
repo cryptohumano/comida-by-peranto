@@ -8,10 +8,19 @@ import {
   PageHeader,
   QtyStepper,
   Segmented,
+  Sheet,
   StockMeter,
   isLowStock,
 } from "./components";
-import { money, pieces, qty, stockLabel, unitChoice, unitsToMilli } from "./format";
+import {
+  money,
+  pieces,
+  qty,
+  stockLabel,
+  unitChoice,
+  unitsToMilli,
+  unitsToMilliAllowZero,
+} from "./format";
 import { allowed, useSession } from "./session";
 import { useToast } from "./toast";
 import { useShop } from "./shop";
@@ -49,8 +58,36 @@ type WasteRow = {
   itemId: string;
   qtyMilli: number;
   reason: string;
+  note: string | null;
   createdAt: string;
   item: { name: string; sku: string; unit: string };
+};
+
+type AdjustmentRow = {
+  id: string;
+  number: number;
+  beforeMilli: number;
+  countedMilli: number;
+  deltaMilli: number;
+  valueCents: number;
+  reason: string;
+  note: string | null;
+  createdAt: string;
+  item: { name: string; sku: string; unit: string };
+};
+
+const ADJUST_REASONS = [
+  { id: "COUNT", label: "Conteo físico" },
+  { id: "CAPTURE", label: "Error de captura" },
+  { id: "UNREGISTERED", label: "Producto no registrado" },
+  { id: "OTHER", label: "Otro" },
+] as const;
+
+const ADJUST_NAME: Record<string, string> = {
+  COUNT: "Conteo físico",
+  CAPTURE: "Error de captura",
+  UNREGISTERED: "Producto no registrado",
+  OTHER: "Otro",
 };
 
 type RecipePreviewLine = {
@@ -160,13 +197,26 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   const [wasteReason, setWasteReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("SPOILAGE");
   const [wasteNote, setWasteNote] = useState("");
   const [wasteQty, setWasteQty] = useState("1");
+  const [editWaste, setEditWaste] = useState<WasteRow | null>(null);
+  const [editReason, setEditReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("SPOILAGE");
+  const [editNote, setEditNote] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
 
   const [stockFilter, setStockFilter] = useState<"TODOS" | "BAJO">("TODOS");
   const [stockSearch, setStockSearch] = useState("");
   const [wasteSearch, setWasteSearch] = useState("");
 
+  const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustId, setAdjustId] = useState("");
+  const [adjustQty, setAdjustQty] = useState("");
+  const [adjustReason, setAdjustReason] = useState<(typeof ADJUST_REASONS)[number]["id"]>("COUNT");
+  const [adjustNote, setAdjustNote] = useState("");
+  const [adjustBusy, setAdjustBusy] = useState(false);
+
   const canProduce = allowed(actor, "production.run");
   const canWaste = allowed(actor, "waste.record");
+  const canAdjust = allowed(actor, "inventory.adjust");
   const canCatalog = allowed(actor, "catalog.manage");
   const canPurchases = allowed(actor, "purchases.manage");
 
@@ -196,6 +246,13 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
     if (canWaste) {
       tasks.push(api<{ records: WasteRow[] }>("/api/waste").then((r) => setWastes(r.records)));
     }
+    if (canAdjust) {
+      tasks.push(
+        api<{ adjustments: AdjustmentRow[] }>("/api/inventory/adjustments").then((r) =>
+          setAdjustments(r.adjustments),
+        ),
+      );
+    }
     await Promise.all(tasks);
     } finally {
       setLoading(false);
@@ -204,7 +261,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
 
   useEffect(() => {
     load().catch((err: Error) => setError(err.message));
-  }, [canProduce, canWaste]);
+  }, [canProduce, canWaste, canAdjust]);
 
   const products = useMemo(
     () => items.filter((item) => item.kind === "PRODUCTO" && item.active),
@@ -377,6 +434,96 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
       setError(err instanceof Error ? err.message : "No se registró merma");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function openWasteEdit(row: WasteRow) {
+    setEditWaste(row);
+    setEditReason(row.reason as (typeof WASTE_REASONS)[number]["id"]);
+    setEditNote(row.note ?? "");
+    setError("");
+  }
+
+  async function saveWasteEdit() {
+    if (!editWaste) return;
+    setEditBusy(true);
+    setError("");
+    try {
+      await api(`/api/waste/${editWaste.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ reason: editReason, note: editNote.trim() || undefined }),
+      });
+      toast.ok(`Merma #${editWaste.number} corregida`);
+      setEditWaste(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se corrigió la merma");
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  const adjustItem = items.find((item) => item.id === adjustId);
+  let adjustCountedMilli: number | null = null;
+  try {
+    if (adjustItem && adjustQty.trim()) {
+      adjustCountedMilli =
+        adjustItem.unit === "PZA"
+          ? (() => {
+              const amount = Number(adjustQty);
+              if (!Number.isInteger(amount) || amount < 0) throw new Error("Usa piezas enteras");
+              return amount * 1000;
+            })()
+          : unitsToMilliAllowZero(adjustQty);
+    }
+  } catch {
+    adjustCountedMilli = null;
+  }
+  const adjustDeltaMilli =
+    adjustItem && adjustCountedMilli !== null ? adjustCountedMilli - adjustItem.stockMilli : 0;
+  const adjustValueCents =
+    adjustItem && adjustCountedMilli !== null
+      ? Math.round((Math.abs(adjustDeltaMilli) * adjustItem.costCents) / 1000)
+      : 0;
+
+  function openAdjust(item: Item) {
+    setAdjustId(item.id);
+    setAdjustQty(stockAsInput(item.stockMilli, item.unit));
+    setAdjustReason("COUNT");
+    setAdjustNote("");
+    setError("");
+    setAdjustOpen(true);
+  }
+
+  async function submitAdjust() {
+    if (!adjustItem) return;
+    if (adjustCountedMilli === null) {
+      setError("Escribe una existencia contada válida");
+      return;
+    }
+    if (adjustDeltaMilli === 0) {
+      setError("La existencia contada coincide con el sistema");
+      return;
+    }
+    setAdjustBusy(true);
+    setError("");
+    try {
+      await api("/api/inventory/adjust", {
+        method: "POST",
+        body: JSON.stringify({
+          itemId: adjustItem.id,
+          countedMilli: adjustCountedMilli,
+          reason: adjustReason,
+          note: adjustNote.trim() || undefined,
+        }),
+      });
+      toast.ok(`Existencia de ${adjustItem.name} ajustada`);
+      setAdjustOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se ajustó la existencia");
+    } finally {
+      setAdjustBusy(false);
     }
   }
 
@@ -682,9 +829,20 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                               <span className="numeric">{stockLabel(row.qtyMilli, row.item.unit)}</span> · {mexicoTime(row.createdAt)}
                             </p>
                           </div>
-                          <Badge tone={WASTE_TONE[row.reason] ?? "mute"}>
-                            {WASTE_NAME[row.reason] ?? row.reason}
-                          </Badge>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <Badge tone={WASTE_TONE[row.reason] ?? "mute"}>
+                              {WASTE_NAME[row.reason] ?? row.reason}
+                            </Badge>
+                            {canWaste ? (
+                              <button
+                                type="button"
+                                className="text-[11px] font-semibold text-pine underline"
+                                onClick={() => openWasteEdit(row)}
+                              >
+                                Corregir
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
                     </li>
@@ -780,17 +938,63 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                     <div className="mt-1.5">
                       <StockMeter item={item} />
                     </div>
-                    {isLowStock(item) && canPurchases ? (
-                      <Link className="mt-1 inline-block text-xs font-semibold text-copper underline" to="/compras">
-                        Reponer
-                      </Link>
-                    ) : null}
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      {isLowStock(item) && canPurchases ? (
+                        <Link className="text-xs font-semibold text-copper underline" to="/compras">
+                          Reponer
+                        </Link>
+                      ) : null}
+                      {canAdjust ? (
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-pine underline"
+                          onClick={() => openAdjust(item)}
+                        >
+                          Ajustar existencia
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 </li>
               ))}
             </ul>
             {stockRows.length === 0 ? (
               <EmptyState>Nada que mostrar con este filtro.</EmptyState>
+            ) : null}
+
+            {adjustments.length > 0 ? (
+              <section className="rounded-2xl border border-line bg-card p-4 shadow-sm">
+                <h2 className="text-sm font-bold text-ink">Últimos ajustes de existencia</h2>
+                <p className="mt-0.5 text-xs text-ink/55">
+                  No son compras: la diferencia se registra en la cuenta Ajuste de inventario.
+                </p>
+                <ul className="mt-2 divide-y divide-line/70 text-xs">
+                  {adjustments.map((row) => (
+                    <li key={row.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm text-ink">
+                          <span className="font-mono text-ink/45">#{row.number}</span> {row.item.name}
+                        </p>
+                        <p className="text-ink/55">
+                          {stockLabel(row.beforeMilli, row.item.unit)} → {stockLabel(row.countedMilli, row.item.unit)}
+                          {" · "}
+                          {ADJUST_NAME[row.reason] ?? row.reason}
+                          {row.note ? ` · ${row.note}` : ""}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className={`font-semibold tabular-nums ${row.deltaMilli > 0 ? "text-moss" : "text-brick"}`}>
+                          {row.deltaMilli > 0 ? "+" : "−"}
+                          {stockLabel(Math.abs(row.deltaMilli), row.item.unit)}
+                        </p>
+                        <p className="text-ink/45">
+                          {money(row.valueCents)} · {mexicoTime(row.createdAt)}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
           </div>
         ) : null}
@@ -812,6 +1016,121 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
           busy={busy}
           onClick={() => void submitWaste()}
         />
+      ) : null}
+
+      {editWaste ? (
+        <Sheet title={`Corregir merma #${editWaste.number}`} onClose={() => setEditWaste(null)}>
+          <p className="text-sm text-ink/70">
+            {editWaste.item.name} ·{" "}
+            <span className="numeric">{stockLabel(editWaste.qtyMilli, editWaste.item.unit)}</span>
+          </p>
+          <p className="mt-1 text-xs text-ink/50">
+            Solo cambia el motivo y la nota. La cantidad, el costo y el asiento contable no se modifican.
+          </p>
+          <div className="mt-3">
+            <ChipRow
+              label="Motivo"
+              value={editReason}
+              onChange={setEditReason}
+              options={WASTE_REASONS.map((r) => ({ id: r.id, label: r.label }))}
+            />
+          </div>
+          <label className="mt-3 block text-sm">
+            Nota
+            <input
+              className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2"
+              placeholder="Opcional"
+              value={editNote}
+              onChange={(event) => setEditNote(event.target.value)}
+              maxLength={240}
+            />
+          </label>
+          <Banner error={error} />
+          <button
+            type="button"
+            className="mt-3 w-full rounded-xl bg-pine px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={editBusy}
+            onClick={() => void saveWasteEdit()}
+          >
+            {editBusy ? "Guardando…" : "Guardar corrección"}
+          </button>
+        </Sheet>
+      ) : null}
+
+      {adjustOpen && adjustItem ? (
+        <Sheet title={`Ajustar existencia · ${adjustItem.name}`} onClose={() => setAdjustOpen(false)}>
+          <p className="text-xs text-ink/55">
+            En el sistema: <strong>{stockLabel(adjustItem.stockMilli, adjustItem.unit)}</strong>. Escribe lo que
+            realmente contaste. Esto no registra una compra.
+          </p>
+          <label className="mt-3 block text-sm">
+            Existencia contada
+            <input
+              className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-lg"
+              inputMode="decimal"
+              value={adjustQty}
+              onChange={(event) => setAdjustQty(event.target.value)}
+            />
+            <span className="mt-1 block text-xs text-ink/50">
+              Unidad: {unitChoice(adjustItem.unit).short}
+            </span>
+          </label>
+          <label className="mt-3 block text-sm">
+            Motivo
+            <select
+              className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2"
+              value={adjustReason}
+              onChange={(event) =>
+                setAdjustReason(event.target.value as (typeof ADJUST_REASONS)[number]["id"])
+              }
+            >
+              {ADJUST_REASONS.map((reason) => (
+                <option key={reason.id} value={reason.id}>
+                  {reason.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mt-3 block text-sm">
+            Nota
+            <input
+              className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2"
+              placeholder="Opcional"
+              value={adjustNote}
+              onChange={(event) => setAdjustNote(event.target.value)}
+            />
+          </label>
+          <div className="mt-3 rounded-xl bg-paper px-3 py-2 text-sm">
+            <div className="flex justify-between">
+              <span>Diferencia</span>
+              <span
+                className={`font-semibold tabular-nums ${
+                  adjustDeltaMilli > 0 ? "text-moss" : adjustDeltaMilli < 0 ? "text-brick" : "text-ink/50"
+                }`}
+              >
+                {adjustDeltaMilli === 0
+                  ? "Sin diferencia"
+                  : `${adjustDeltaMilli > 0 ? "+" : "−"}${stockLabel(Math.abs(adjustDeltaMilli), adjustItem.unit)}`}
+              </span>
+            </div>
+            <div className="flex justify-between text-ink/60">
+              <span>Valor del ajuste</span>
+              <span className="tabular-nums">{money(adjustValueCents)}</span>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-ink/50">
+            Si sobra, entra a inventario contra Ajuste de inventario. Si falta, se carga a Ajuste de inventario.
+          </p>
+          <Banner error={error} />
+          <button
+            type="button"
+            className="mt-3 w-full rounded-xl bg-pine px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={adjustBusy || adjustCountedMilli === null || adjustDeltaMilli === 0}
+            onClick={() => void submitAdjust()}
+          >
+            {adjustBusy ? "Guardando…" : "Guardar ajuste"}
+          </button>
+        </Sheet>
       ) : null}
     </div>
   );

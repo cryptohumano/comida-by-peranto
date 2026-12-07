@@ -198,7 +198,10 @@ export async function signDid(
   });
 }
 
-export async function presentCredential(onWaiting?: AuraWaitCallback) {
+async function requestMemberCredential(
+  purpose: "login" | "link",
+  onWaiting?: AuraWaitCallback,
+) {
   return withAuraFlowLock(async () => {
     const provider = await auraProvider();
     await requestSession(provider, onWaiting);
@@ -207,7 +210,7 @@ export async function presentCredential(onWaiting?: AuraWaitCallback) {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ purpose: "login" }),
+      body: JSON.stringify({ purpose }),
     }).then(async (res) => {
       const data = (await res.json()) as { error?: string; challengeId: string; nonce: string };
       if (!res.ok) throw new Error(data.error || "No se pudo pedir el reto");
@@ -237,8 +240,16 @@ export async function presentCredential(onWaiting?: AuraWaitCallback) {
         onWaiting
       );
     }
-    return { challengeId: challenge.challengeId, presentation };
+    return { challengeId: challenge.challengeId, presentation, purpose };
   });
+}
+
+export async function presentCredential(onWaiting?: AuraWaitCallback) {
+  return requestMemberCredential("login", onWaiting);
+}
+
+export async function presentCredentialForLink(onWaiting?: AuraWaitCallback) {
+  return requestMemberCredential("link", onWaiting);
 }
 
 export async function holderDid(network: string) {

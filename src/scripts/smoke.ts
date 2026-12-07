@@ -1,11 +1,13 @@
 import "../config/env.ts";
 import { db } from "../prisma/db.ts";
-import { trialBalance } from "../domain/ledger.ts";
+import { ensureChart, trialBalance } from "../domain/ledger.ts";
+import { closeDepreciation, paybackReport, registerAssetPurchase } from "../domain/assets.ts";
+import { mexicoDay } from "../domain/stats.ts";
 import { openShift, produce, recordWaste, sell } from "../domain/ops.ts";
 
 const admin = await db.orm.public.Actor.where({ email: "admin@elirlandes.mx" }).first();
-const clasica = await db.orm.public.Item.where({ sku: "CLASICA" }).first();
-const sal = await db.orm.public.Item.where({ sku: "SAL" }).first();
+const clasica = await db.orm.public.Item.where({ kind: "PRODUCTO", active: true }).first();
+const sal = await db.orm.public.Item.where({ kind: "INSUMO", active: true }).first();
 if (!admin || !clasica || !sal) {
   throw new Error("Faltan datos. Corre npm run seed");
 }
@@ -37,11 +39,28 @@ const movement = await db.transaction(async (tx) => {
   return { batch: batch.number, sale: sale.number, waste: waste.number };
 });
 
+await ensureChart();
+const asset = await db.transaction(async (tx) =>
+  registerAssetPurchase(tx, {
+    actorId: admin.id,
+    lines: [{ name: "Activo smoke", category: "OTRO", costCents: 10_000, usefulLifeMonths: 12 }],
+    freightCents: 100,
+    acquiredAt: new Date(`${mexicoDay()}T00:00:00-06:00`),
+    fundedBy: "CAPITAL",
+  }),
+);
+const depreciation = await db.transaction(async (tx) =>
+  closeDepreciation(tx, { actorId: admin.id, month: mexicoDay().slice(0, 7) }),
+);
+const payback = await paybackReport();
+
 const books = await trialBalance();
 if (!books.balanced || books.debit !== books.credit) {
   throw new Error(`Libros descuadrados: cargo ${books.debit} abono ${books.credit}`);
 }
 
 console.log("Ciclo correcto", movement);
+console.log("Activo correcto", { asiento: asset.number, depreciacion: depreciation.totalCents });
+console.log(`Recuperación ${payback.cashProgressPct}% de ${payback.investedCents}`);
 console.log(`Balanza ${books.debit} = ${books.credit}`);
 await db.close();

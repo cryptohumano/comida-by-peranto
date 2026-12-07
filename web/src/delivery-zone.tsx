@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import { distanceMeters, formatDistance, type LatLng } from "../../src/domain/coverage.ts";
+import { api } from "./api";
+import { useShop } from "./shop";
+
+type Coverage = {
+  center: LatLng;
+  radiusMeters: number;
+  uberEatsUrl: string;
+  orderUrl: string;
+  preview: boolean;
+};
+
+type Check =
+  | { kind: "idle" }
+  | { kind: "locating" }
+  | { kind: "done"; inside: boolean; point: LatLng; distance: number; accuracy: number }
+  | { kind: "error"; message: string };
+
+/** Bloque del QR de la colonia: comprueba la zona de entrega a pie y ofrece la salida correcta. */
+export function DeliveryZoneCheck() {
+  const { shop } = useShop();
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [check, setCheck] = useState<Check>({ kind: "idle" });
+  const mapNode = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api<{ coverage: Coverage | null }>("/api/public/coverage")
+      .then((data) => {
+        if (active) setCoverage(data.coverage);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!coverage || check.kind !== "done" || !mapNode.current) return;
+    const map = L.map(mapNode.current, { scrollWheelZoom: false }).setView(
+      [coverage.center.lat, coverage.center.lng],
+      15,
+    );
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19,
+    }).addTo(map);
+    const zone = L.circle([coverage.center.lat, coverage.center.lng], {
+      radius: coverage.radiusMeters,
+      color: "#134e3f",
+      weight: 2,
+      fillColor: "#134e3f",
+      fillOpacity: 0.08,
+    }).addTo(map);
+    L.marker([coverage.center.lat, coverage.center.lng]).addTo(map).bindPopup(shop.name);
+    const point = L.latLng(check.point.lat, check.point.lng);
+    const markerColor = check.inside ? "#059669" : "#be3a3a";
+    L.circleMarker(point, {
+      radius: 7,
+      color: markerColor,
+      fillColor: markerColor,
+      fillOpacity: 1,
+    })
+      .addTo(map)
+      .bindPopup("Tu ubicación");
+    map.fitBounds(zone.getBounds().extend(point), { padding: [24, 24] });
+    return () => {
+      map.remove();
+    };
+  }, [coverage, check, shop.name]);
+
+  if (!coverage) return null;
+
+  function locate() {
+    if (!coverage) return;
+    if (!navigator.geolocation) {
+      setCheck({ kind: "error", message: "Este dispositivo no comparte su ubicación." });
+      return;
+    }
+    setCheck({ kind: "locating" });
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        const distance = distanceMeters(point, coverage.center);
+        setCheck({
+          kind: "done",
+          inside: distance <= coverage.radiusMeters,
+          point,
+          distance,
+          accuracy: Math.round(position.coords.accuracy),
+        });
+      },
+      (error) => {
+        setCheck({
+          kind: "error",
+          message:
+            error.code === error.PERMISSION_DENIED
+              ? "No permitiste la ubicación. Puedes pedir por Uber Eats o escribirnos de todos modos."
+              : "No pudimos ubicarte. Revisa tu señal o pide por Uber Eats.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
+    );
+  }
+
+  const primary = check.kind === "done" && check.inside ? coverage.orderUrl : coverage.uberEatsUrl;
+  const primaryLabel = check.kind === "done" && check.inside ? "Pedir por WhatsApp" : "Pedir por Uber Eats";
+  const secondary = check.kind === "done" && check.inside ? coverage.uberEatsUrl : coverage.orderUrl;
+  const secondaryLabel = check.kind === "done" && check.inside ? "¿Estás lejos? Usa Uber Eats" : "¿Estás cerca? Escríbenos";
+
+  return (
+    <section className="rounded-[2rem] border border-line bg-card p-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs tracking-[0.14em] text-copper uppercase">Entrega a pie</p>
+        {coverage.preview ? (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-900">Modo ensayo</span>
+        ) : null}
+      </div>
+      <h2 className="type-h2 mt-1 text-pine">¿Estás en nuestra zona?</h2>
+      <p className="mt-2 text-sm leading-relaxed text-ink/75">
+        Llevamos personalmente hasta {formatDistance(coverage.radiusMeters)} a la redonda del puesto. Si estás más
+        lejos, pide por Uber Eats.
+      </p>
+      {coverage.preview ? (
+        <p className="mt-2 text-xs text-amber-900">Enlaces de ejemplo: faltan las URLs reales de pedido.</p>
+      ) : null}
+
+      {check.kind === "idle" || check.kind === "locating" || check.kind === "error" ? (
+        <button
+          type="button"
+          className="mt-4 rounded-xl bg-pine px-4 py-2 text-sm text-white disabled:opacity-60"
+          disabled={check.kind === "locating"}
+          onClick={locate}
+        >
+          {check.kind === "locating" ? "Buscando tu ubicación…" : "Comprobar mi zona"}
+        </button>
+      ) : null}
+
+      {check.kind === "error" ? <p role="alert" className="mt-3 text-sm text-brick">{check.message}</p> : null}
+
+      {check.kind === "done" ? (
+        <div className="mt-4 space-y-3">
+          <p className={check.inside ? "text-sm text-moss" : "text-sm text-brick"}>
+            {check.inside
+              ? `¡Sí! Estás a ${formatDistance(check.distance)} del puesto, te llevamos.`
+              : `Estás a ${formatDistance(check.distance)} del puesto: fuera de la zona a pie.`}
+            <span className="text-ink/60"> Precisión ±{formatDistance(check.accuracy)}.</span>
+          </p>
+          {check.distance > coverage.radiusMeters - check.accuracy &&
+          check.distance < coverage.radiusMeters + check.accuracy ? (
+            <p className="text-xs text-ink/60">Estás cerca del límite: escríbenos igual y lo vemos.</p>
+          ) : null}
+          <a href={primary} target="_blank" rel="noreferrer" className="inline-block rounded-xl bg-pine px-4 py-2 text-sm text-white">
+            {primaryLabel}
+          </a>
+          <p className="text-xs">
+            <a href={secondary} target="_blank" rel="noreferrer" className="text-pine underline">
+              {secondaryLabel}
+            </a>
+          </p>
+          <div ref={mapNode} className="h-56 w-full overflow-hidden rounded-2xl border border-line" />
+          <button type="button" className="text-xs text-pine underline" onClick={locate}>
+            Comprobar de nuevo
+          </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-ink/60">
+          Solo usamos tu ubicación en este momento para decidir si te llevamos a pie. No la guardamos.
+        </p>
+      )}
+    </section>
+  );
+}

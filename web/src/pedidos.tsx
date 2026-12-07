@@ -1,0 +1,740 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "./api";
+import { PageHeader } from "./components";
+import { money, pesosToCents } from "./format";
+import { allowed, useSession } from "./session";
+import { useToast } from "./toast";
+import {
+  Banner,
+  Modal,
+  mexicoDateTime,
+  mexicoDateTimeInput,
+  mexicoInputToIso,
+} from "./ui";
+
+type OrderRow = {
+  id: string;
+  number: number;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  serviceType: string;
+  fulfillment: "DELIVERY" | "PICKUP";
+  status: string;
+  scheduledFor: string | null;
+  totalCents: number;
+  deliveryFeeCents: number;
+  depositCents: number;
+  balanceCents: number;
+  paidCents: number;
+  pendingCents: number;
+  notes: string | null;
+  cancelReason: string | null;
+  paymentDueAt: string | null;
+  kitchenRequiredCents: number;
+  canSendToKitchen: boolean;
+  paymentHoldExpired: boolean;
+  createdAt: string;
+};
+
+type OrderLine = {
+  itemId: string;
+  name: string;
+  qtyMilli: number;
+  unitPriceCents: number;
+  totalCents: number;
+  notes: string | null;
+};
+
+type OrderDetail = OrderRow & {
+  customer: { id: string; name: string; email: string | null; phone: string | null };
+  lines: OrderLine[];
+  payments: { id: string; kind: string; method: string; status: string; amountCents: number; feeCents: number }[];
+  charges: { id: string; amountCents: number; status: string; note: string | null }[];
+};
+
+type Charge = {
+  id: string;
+  customerName: string;
+  orderId: string | null;
+  amountCents: number;
+  status: string;
+  note: string | null;
+  createdAt: string;
+};
+
+type OrderConfig = {
+  services: {
+    id: string;
+    name: string;
+    depositPct: number;
+    pickupEnabled: boolean;
+    deliveryEnabled: boolean;
+    pickupMinOrderCents: number;
+    deliveryMinOrderCents: number;
+    deliveryFeeCents: number;
+    freeDeliveryAboveCents: number;
+    pickupSlotMinutes: number;
+    pickupSlotCapacity: number;
+    deliverySlotMinutes: number;
+    deliverySlotCapacity: number;
+    leadTimeMinutes: number;
+    maxDaysAhead: number;
+    active: boolean;
+  }[];
+  rules: {
+    id: string;
+    serviceType: string;
+    actor: string;
+    priority: number;
+    minMinutes: number | null;
+    maxMinutes: number | null;
+    minDaysBefore: number | null;
+    maxDaysBefore: number | null;
+    kitchenStarted: boolean | null;
+    penaltyPct: number;
+    refundPct: number;
+    label: string;
+    active: boolean;
+  }[];
+  settings: {
+    enabled: boolean;
+    soundEnabled: boolean;
+    peyFeeCents: number;
+    maxActive: number;
+    maxPerDay: number;
+  };
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  REQUESTED: "Solicitud",
+  QUOTED: "Cotizado",
+  ACCEPTED: "Aceptado",
+  PENDING_DEPOSIT: "Esperando anticipo",
+  CONFIRMED: "Confirmado",
+  IN_KITCHEN: "En cocina",
+  READY: "Listo",
+  OUT_FOR_DELIVERY: "En camino",
+  DELIVERED: "Entregado",
+  PICKED_UP: "Recogido",
+  CLOSED: "Cerrado",
+  CANCELLED: "Cancelado",
+  EXPIRED: "Expirado",
+  NO_SHOW: "No llegó",
+};
+
+const FILTERS = [
+  { id: "active", label: "Activos" },
+  { id: "REQUESTED", label: "Solicitudes" },
+  { id: "CONFIRMED", label: "Confirmados" },
+  { id: "IN_KITCHEN", label: "Cocina" },
+  { id: "READY", label: "Listos" },
+  { id: "OUT_FOR_DELIVERY", label: "En camino" },
+  { id: "CANCELLED", label: "Cancelados" },
+  { id: "all", label: "Todos" },
+];
+
+const ACTIVE = new Set([
+  "REQUESTED",
+  "QUOTED",
+  "ACCEPTED",
+  "PENDING_DEPOSIT",
+  "CONFIRMED",
+  "IN_KITCHEN",
+  "READY",
+  "OUT_FOR_DELIVERY",
+]);
+
+function whatsappHref(phone: string | null) {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (!digits) return null;
+  const full = digits.length === 10 ? `52${digits}` : digits;
+  return `https://wa.me/${full}`;
+}
+
+function statusClass(status: string) {
+  if (["CANCELLED", "EXPIRED", "NO_SHOW"].includes(status)) return "bg-[#ffdad6] text-[#93000a]";
+  if (["DELIVERED", "PICKED_UP", "CLOSED"].includes(status)) return "bg-[#e7f2ea] text-moss";
+  if (status === "REQUESTED" || status === "QUOTED") return "bg-[#fff3d6] text-[#8a5a00]";
+  return "bg-paper text-ink/70";
+}
+
+function chime(ctx: AudioContext) {
+  const now = ctx.currentTime;
+  [880, 1174.66].forEach((freq, index) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = freq;
+    const at = now + index * 0.18;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start(at);
+    oscillator.stop(at + 0.18);
+  });
+}
+
+export function PedidosPage() {
+  const { actor } = useSession();
+  const toast = useToast();
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [config, setConfig] = useState<OrderConfig | null>(null);
+  const [charges, setCharges] = useState<Charge[]>([]);
+  const [filter, setFilter] = useState("active");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [soundOn, setSoundOn] = useState(false);
+  const [quote, setQuote] = useState<{
+    detail: OrderDetail;
+    lines: { itemId: string; name: string; qty: string; notes: string }[];
+    scheduledFor: string;
+    deliveryFee: string;
+    notes: string;
+  } | null>(null);
+  const [cancel, setCancel] = useState<{ order: OrderRow; reason: string; penalty: string } | null>(null);
+  const audioRef = useRef<AudioContext | null>(null);
+  const seenRef = useRef<Set<string> | null>(null);
+  const soundRef = useRef(false);
+  soundRef.current = soundOn;
+
+  async function load() {
+    const [list, cfg, chargeRows] = await Promise.all([
+      api<{ orders: OrderRow[] }>("/api/orders"),
+      allowed(actor, "orders.settings")
+        ? api<OrderConfig>("/api/orders/config").catch(() => null)
+        : Promise.resolve(null),
+      allowed(actor, "orders.manage")
+        ? api<{ charges: Charge[] }>("/api/orders/charges").catch(() => ({ charges: [] }))
+        : Promise.resolve({ charges: [] }),
+    ]);
+    setOrders(list.orders);
+    if (cfg) setConfig(cfg);
+    setCharges(chargeRows.charges);
+    const current = new Set(list.orders.map((order) => order.id));
+    if (seenRef.current === null) {
+      seenRef.current = current;
+    } else {
+      const fresh = list.orders.some(
+        (order) => order.status === "REQUESTED" && !seenRef.current!.has(order.id),
+      );
+      if (fresh && soundRef.current && audioRef.current) chime(audioRef.current);
+      for (const id of current) seenRef.current.add(id);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    const run = () => {
+      load().catch((err: Error) => {
+        if (active) setError(err.message);
+      });
+    };
+    run();
+    const timer = setInterval(run, 8_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [actor]);
+
+  function enableSound() {
+    try {
+      const ctx = new AudioContext();
+      audioRef.current = ctx;
+      void ctx.resume();
+      setSoundOn(true);
+      chime(ctx);
+    } catch {
+      setError("El navegador no permitió el sonido");
+    }
+  }
+
+  async function run(path: string, body?: Record<string, unknown>) {
+    setBusy(path);
+    setError("");
+    try {
+      await api(path, {
+        method: "POST",
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo guardar";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function openQuote(order: OrderRow) {
+    try {
+      const detail = await api<OrderDetail>(`/api/orders/${order.id}`);
+      setQuote({
+        detail,
+        lines: detail.lines.map((line) => ({
+          itemId: line.itemId,
+          name: line.name,
+          qty: String(line.qtyMilli / 1000),
+          notes: line.notes ?? "",
+        })),
+        scheduledFor: mexicoDateTimeInput(
+          detail.scheduledFor ? new Date(detail.scheduledFor) : new Date(Date.now() + 30 * 60_000),
+        ),
+        deliveryFee: ((detail.deliveryFeeCents ?? 0) / 100).toFixed(2),
+        notes: detail.notes ?? "",
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo abrir el pedido");
+    }
+  }
+
+  async function sendQuote() {
+    if (!quote) return;
+    const lines = quote.lines
+      .filter((line) => Number(line.qty.replace(",", ".")) > 0)
+      .map((line) => ({
+        itemId: line.itemId,
+        qtyMilli: Math.round(Number(line.qty.replace(",", ".")) * 1000),
+        ...(line.notes.trim() ? { notes: line.notes.trim() } : {}),
+      }));
+    if (!lines.length) {
+      setError("Deja al menos un producto");
+      return;
+    }
+    setBusy("quote");
+    try {
+      await api(`/api/orders/${quote.detail.id}/quote`, {
+        method: "POST",
+        body: JSON.stringify({
+          lines,
+          scheduledFor: mexicoInputToIso(quote.scheduledFor),
+          ...(quote.detail.fulfillment === "DELIVERY"
+            ? { deliveryFeeCents: pesosToCents(quote.deliveryFee || "0") }
+            : {}),
+          notes: quote.notes.trim(),
+        }),
+      });
+      toast.ok("Cotización enviada");
+      setQuote(null);
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo cotizar";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function sendCancel() {
+    if (!cancel) return;
+    if (!cancel.reason.trim()) {
+      setError("Escribe el motivo");
+      return;
+    }
+    setBusy("cancel");
+    try {
+      await api(`/api/orders/${cancel.order.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({
+          reason: cancel.reason.trim(),
+          ...(cancel.penalty.trim() ? { penaltyPct: Number(cancel.penalty) } : {}),
+        }),
+      });
+      toast.ok("Pedido cancelado");
+      setCancel(null);
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo cancelar";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function paymentLink(order: OrderRow, kind: "DEPOSIT" | "BALANCE") {
+    setBusy(`pay-${order.id}`);
+    try {
+      const result = await api<{ url: string }>(`/api/orders/${order.id}/payment-link`, {
+        method: "POST",
+        body: JSON.stringify({ kind }),
+      });
+      window.open(result.url, "_blank", "noopener,noreferrer");
+      toast.ok("Link de pago creado");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo crear el link";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const visible = orders.filter((order) => {
+    if (filter === "all") return true;
+    if (filter === "active") return ACTIVE.has(order.status);
+    return order.status === filter;
+  });
+
+  const canManage = allowed(actor, "orders.manage");
+  const canKitchen = allowed(actor, "orders.kitchen");
+  const canCollect = allowed(actor, "orders.collect");
+  const canDeliver = allowed(actor, "orders.deliver");
+  const canSettings = allowed(actor, "orders.settings");
+
+  return (
+    <div className="space-y-3">
+      <PageHeader
+        title="Pedidos"
+        subtitle="Solicitudes, cotizaciones, cocina y entrega"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`rounded-xl px-3 py-2 text-sm font-semibold ${soundOn ? "bg-pine text-white" : "border border-pine text-pine"}`}
+              onClick={enableSound}
+            >
+              {soundOn ? "Sonido activo" : "Activar sonido"}
+            </button>
+            {canSettings ? (
+              <Link className="rounded-xl border border-line px-3 py-2 text-sm text-ink/70" to="/pedidos/config">
+                Configuración
+              </Link>
+            ) : null}
+          </div>
+        }
+      />
+      <Banner error={error} />
+
+      <div className="flex flex-wrap gap-1.5">
+        {FILTERS.map((row) => (
+          <button
+            key={row.id}
+            type="button"
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
+              filter === row.id ? "bg-pine text-white" : "bg-card text-ink/60"
+            }`}
+            onClick={() => setFilter(row.id)}
+          >
+            {row.label}
+          </button>
+        ))}
+        <span className="ml-auto self-center text-[11px] text-ink/50">
+          {visible.length} pedidos · actualiza cada 8 s
+        </span>
+      </div>
+
+      {canManage && charges.length > 0 ? (
+        <section className="rounded-2xl border border-brick/40 bg-[#fff7f5] p-4 shadow-sm">
+          <h2 className="text-sm font-bold text-brick">Cargos pendientes</h2>
+          <p className="mt-0.5 text-xs text-ink/60">El cliente no puede pedir hasta pagar o que los perdones.</p>
+          <ul className="mt-2 space-y-2">
+            {charges.map((charge) => (
+              <li key={charge.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <strong>{charge.customerName}</strong> · {money(charge.amountCents)}
+                  {charge.note ? <span className="text-ink/55"> · {charge.note}</span> : null}
+                </span>
+                <button
+                  type="button"
+                  className="rounded-lg border border-brick px-2.5 py-1.5 text-[11px] font-semibold text-brick"
+                  onClick={() =>
+                    void run(`/api/orders/${charge.orderId}/charges/${charge.id}/waive`, {
+                      note: "Perdonado por admin",
+                    })
+                  }
+                >
+                  Perdonar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {visible.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-card px-4 py-10 text-center text-sm text-ink/55">
+          No hay pedidos en este filtro.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {visible.map((order) => {
+            const pending = order.totalCents - order.paidCents;
+            const canPay = canCollect && pending > 0;
+            const canFulfill =
+              (canDeliver || canCollect) &&
+              ["READY", "OUT_FOR_DELIVERY"].includes(order.status) &&
+              pending <= 0;
+            return (
+              <article key={order.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs text-ink/50">#{order.number}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusClass(order.status)}`}>
+                        {STATUS_LABEL[order.status] ?? order.status}
+                      </span>
+                      <span className="rounded-full bg-paper px-2 py-0.5 text-[10px] text-ink/55">
+                        {order.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
+                      </span>
+                      <span className="rounded-full bg-paper px-2 py-0.5 text-[10px] text-ink/55">
+                        {order.serviceType === "EVENT" ? "Evento" : "Normal"}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-sm font-semibold text-ink">{order.customerName}</p>
+                    {order.customerPhone ? (
+                      <a
+                        className="text-[11px] font-semibold text-pine underline"
+                        href={whatsappHref(order.customerPhone) ?? undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        WhatsApp {order.customerPhone}
+                      </a>
+                    ) : (
+                      <p className="text-[11px] text-brick">Sin WhatsApp</p>
+                    )}
+                    <p className="text-xs text-ink/55">
+                      {order.scheduledFor ? mexicoDateTime(order.scheduledFor) : "Sin hora"}
+                      {" · "}
+                      Total {money(order.totalCents)}
+                      {" · "}
+                      Pagado {money(order.paidCents)}
+                      {pending > 0 ? ` · Faltan ${money(pending)}` : ""}
+                    </p>
+                    {pending > 0 && order.kitchenRequiredCents > 0 ? (
+                      <p className={`mt-1 text-xs ${order.paymentHoldExpired ? "text-brick" : "text-copper"}`}>
+                        Para cocina faltan {money(Math.max(0, order.kitchenRequiredCents - order.paidCents))}
+                        {order.paymentDueAt && !order.paymentHoldExpired
+                          ? ` · pago hasta ${mexicoDateTime(order.paymentDueAt)}`
+                          : order.paymentHoldExpired
+                            ? " · hora liberada"
+                            : ""}
+                      </p>
+                    ) : null}
+                    {order.notes ? <p className="mt-1 text-xs text-ink/60">{order.notes}</p> : null}
+                    {order.cancelReason ? <p className="mt-1 text-xs text-brick">Motivo: {order.cancelReason}</p> : null}
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    {canManage && ["REQUESTED", "QUOTED"].includes(order.status) ? (
+                      <button
+                        type="button"
+                        className="rounded-lg bg-pine px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        onClick={() => void openQuote(order)}
+                      >
+                        Cotizar
+                      </button>
+                    ) : null}
+                    {(canKitchen || canManage) && order.status === "CONFIRMED" && order.canSendToKitchen ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold"
+                        onClick={() => void run(`/api/orders/${order.id}/advance`, { status: "IN_KITCHEN" })}
+                      >
+                        A cocina
+                      </button>
+                    ) : null}
+                    {(canKitchen || canManage) && order.status === "CONFIRMED" && !order.canSendToKitchen ? (
+                      <span className="self-center rounded-lg bg-[#ffdad6] px-2 py-1 text-[10px] font-semibold text-[#93000a]">
+                        Falta pago
+                      </span>
+                    ) : null}
+                    {(canKitchen || canManage) && order.status === "IN_KITCHEN" ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold"
+                        onClick={() => void run(`/api/orders/${order.id}/advance`, { status: "READY" })}
+                      >
+                        Listo
+                      </button>
+                    ) : null}
+                    {(canDeliver || canManage) && order.status === "READY" && order.fulfillment === "DELIVERY" ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold"
+                        onClick={() => void run(`/api/orders/${order.id}/advance`, { status: "OUT_FOR_DELIVERY" })}
+                      >
+                        En camino
+                      </button>
+                    ) : null}
+                    {canPay ? (
+                      <>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-pine px-2.5 py-1.5 text-[11px] font-semibold text-pine"
+                          onClick={() => void paymentLink(order, order.depositCents > order.paidCents ? "DEPOSIT" : "BALANCE")}
+                        >
+                          Link de pago
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold"
+                          onClick={() =>
+                            void run(`/api/orders/${order.id}/collect`, {
+                              kind: order.depositCents > order.paidCents ? "DEPOSIT" : "BALANCE",
+                            })
+                          }
+                        >
+                          Cobrar efectivo
+                        </button>
+                      </>
+                    ) : null}
+                    {canFulfill ? (
+                      <button
+                        type="button"
+                        className="rounded-lg bg-moss px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        onClick={() => void run(`/api/orders/${order.id}/fulfill`)}
+                      >
+                        {order.fulfillment === "DELIVERY" ? "Entregar" : "Recoger"}
+                      </button>
+                    ) : null}
+                    {canManage && !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(order.status) ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-brick px-2.5 py-1.5 text-[11px] font-semibold text-brick"
+                        onClick={() => setCancel({ order, reason: "", penalty: "" })}
+                      >
+                        Cancelar
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {quote ? (
+        <Modal title={`Cotizar pedido #${quote.detail.number}`} onClose={() => setQuote(null)}>
+          <div className="space-y-3">
+            <p className="text-sm text-ink/65">
+              {quote.detail.customer.name} · {quote.detail.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
+            </p>
+            <div className="space-y-2">
+              {quote.lines.map((line, index) => (
+                <div key={`${line.itemId}-${index}`} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm">{line.name}</span>
+                  <input
+                    inputMode="decimal"
+                    className="w-20 rounded-xl border border-line bg-card px-2 py-1.5 text-sm"
+                    value={line.qty}
+                    onChange={(event) =>
+                      setQuote((current) =>
+                        current
+                          ? {
+                              ...current,
+                              lines: current.lines.map((row, rowIndex) =>
+                                rowIndex === index ? { ...row, qty: event.target.value } : row,
+                              ),
+                            }
+                          : current,
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="text-xs text-brick"
+                    onClick={() =>
+                      setQuote((current) =>
+                        current
+                          ? { ...current, lines: current.lines.filter((_, rowIndex) => rowIndex !== index) }
+                          : current,
+                      )
+                    }
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
+            </div>
+            <label className="block text-xs font-medium text-ink/60">
+              Hora prometida
+              <input
+                type="datetime-local"
+                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                value={quote.scheduledFor}
+                onChange={(event) => setQuote((current) => (current ? { ...current, scheduledFor: event.target.value } : current))}
+              />
+            </label>
+            {quote.detail.fulfillment === "DELIVERY" ? (
+              <label className="block text-xs font-medium text-ink/60">
+                Envío
+                <input
+                  inputMode="decimal"
+                  className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                  value={quote.deliveryFee}
+                  onChange={(event) => setQuote((current) => (current ? { ...current, deliveryFee: event.target.value } : current))}
+                />
+              </label>
+            ) : null}
+            <label className="block text-xs font-medium text-ink/60">
+              Nota para el cliente
+              <input
+                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                value={quote.notes}
+                onChange={(event) => setQuote((current) => (current ? { ...current, notes: event.target.value } : current))}
+              />
+            </label>
+            <Banner error={error} />
+            <button
+              type="button"
+              className="w-full rounded-xl bg-pine px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={busy === "quote"}
+              onClick={() => void sendQuote()}
+            >
+              {busy === "quote" ? "Enviando…" : "Enviar cotización"}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {cancel ? (
+        <Modal title={`Cancelar pedido #${cancel.order.number}`} onClose={() => setCancel(null)}>
+          <div className="space-y-3">
+            <p className="text-sm text-ink/65">
+              Total {money(cancel.order.totalCents)} · pagado {money(cancel.order.paidCents)}
+            </p>
+            <label className="block text-xs font-medium text-ink/60">
+              Motivo
+              <input
+                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                value={cancel.reason}
+                onChange={(event) => setCancel((current) => (current ? { ...current, reason: event.target.value } : current))}
+              />
+            </label>
+            <label className="block text-xs font-medium text-ink/60">
+              Penalización % (opcional, admin/operador)
+              <input
+                inputMode="decimal"
+                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                value={cancel.penalty}
+                onChange={(event) => setCancel((current) => (current ? { ...current, penalty: event.target.value } : current))}
+              />
+            </label>
+            <Banner error={error} />
+            <button
+              type="button"
+              className="w-full rounded-xl bg-brick px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={busy === "cancel"}
+              onClick={() => void sendCancel()}
+            >
+              {busy === "cancel" ? "Cancelando…" : "Cancelar pedido"}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {config ? (
+        <p className="text-[11px] text-ink/45">
+          Pedidos {config.settings.enabled ? "activos" : "desactivados"} · comisión PEY {money(config.settings.peyFeeCents)} por cargo.
+        </p>
+      ) : null}
+    </div>
+  );
+}

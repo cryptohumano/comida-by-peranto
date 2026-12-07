@@ -5,7 +5,7 @@ import { money, pesosToCents } from "./format";
 import { allowed, useSession } from "./session";
 import { useToast } from "./toast";
 import { Button, PageHeader, Segmented, Sheet } from "./components";
-import { Badge, Banner, mexicoTime, mexicoToday, monthTitle } from "./ui";
+import { Badge, Banner, mexicoDateTime, mexicoTime, mexicoToday, monthTitle } from "./ui";
 
 type Trial = {
   balanced: boolean;
@@ -242,7 +242,7 @@ export function ContabilidadPage() {
       ) : null}
       {open ? (
         <Sheet title={`#${open.number} ${open.description}`} onClose={() => setOpen(null)}>
-          <p className="text-sm text-ink/60">{mexicoTime(open.postedAt)} · {SOURCE[open.sourceType] ?? open.sourceType} · {open.createdBy}</p>
+          <p className="text-sm text-ink/60">{mexicoDateTime(open.postedAt)} · {SOURCE[open.sourceType] ?? open.sourceType} · {open.createdBy}</p>
           <ul className="mt-3 space-y-2 text-sm">
             {open.lines.map((line, index) => (
               <li key={index} className="flex justify-between gap-3">

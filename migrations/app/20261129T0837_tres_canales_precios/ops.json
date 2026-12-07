@@ -1,0 +1,578 @@
+[
+  {
+    "id": "column.public.Item.deliveryPriceCents",
+    "label": "Add column \"deliveryPriceCents\" to \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deliveryPriceCents",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deliveryPriceCents\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "deliveryPriceCents"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deliveryPriceCents\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deliveryPriceCents\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"deliveryPriceCents\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deliveryPriceCents\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "deliveryPriceCents"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deliveryPriceCents\" on \"Item\""
+        }
+      },
+      {
+        "description": "verify column \"deliveryPriceCents\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "deliveryPriceCents",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"deliveryPriceCents\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "deliveryPriceCents",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Item.uberPriceCents",
+    "label": "Add column \"uberPriceCents\" to \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "uberPriceCents",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"uberPriceCents\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "uberPriceCents"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"uberPriceCents\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"uberPriceCents\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"uberPriceCents\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"uberPriceCents\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "uberPriceCents"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"uberPriceCents\" on \"Item\""
+        }
+      },
+      {
+        "description": "verify column \"uberPriceCents\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "uberPriceCents",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"uberPriceCents\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "uberPriceCents",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Sale.channel",
+    "label": "Add column \"channel\" to \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "channel",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"channel\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "channel"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"channel\" on \"Sale\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"channel\"",
+        "sql": "ALTER TABLE \"public\".\"Sale\" ADD COLUMN \"channel\" text DEFAULT 'RUTA' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"channel\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "channel"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"channel\" on \"Sale\""
+        }
+      },
+      {
+        "description": "verify column \"channel\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "channel",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"channel\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "channel",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Sale.externalRef",
+    "label": "Add column \"externalRef\" to \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "externalRef",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"externalRef\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "externalRef"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"externalRef\" on \"Sale\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"externalRef\"",
+        "sql": "ALTER TABLE \"public\".\"Sale\" ADD COLUMN \"externalRef\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"externalRef\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "externalRef"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"externalRef\" on \"Sale\""
+        }
+      },
+      {
+        "description": "verify column \"externalRef\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "externalRef",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Sale.feeCents",
+    "label": "Add column \"feeCents\" to \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "feeCents",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"feeCents\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "feeCents"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"feeCents\" on \"Sale\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"feeCents\"",
+        "sql": "ALTER TABLE \"public\".\"Sale\" ADD COLUMN \"feeCents\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"feeCents\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "feeCents"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"feeCents\" on \"Sale\""
+        }
+      },
+      {
+        "description": "verify column \"feeCents\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "feeCents",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"feeCents\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Sale",
+          "feeCents",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Item.Item_delivery_price_nonnegative_7ea32150",
+    "label": "Add check constraint \"Item_delivery_price_nonnegative_7ea32150\" on \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Item_delivery_price_nonnegative_7ea32150",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Item_delivery_price_nonnegative_7ea32150\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Item_delivery_price_nonnegative_7ea32150",
+          "public",
+          "\"public\".\"Item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Item_delivery_price_nonnegative_7ea32150\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Item_delivery_price_nonnegative_7ea32150\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD CONSTRAINT \"Item_delivery_price_nonnegative_7ea32150\" CHECK (\"deliveryPriceCents\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Item_delivery_price_nonnegative_7ea32150\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Item_delivery_price_nonnegative_7ea32150",
+          "public",
+          "\"public\".\"Item\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Item.Item_uber_price_nonnegative_b0300d6c",
+    "label": "Add check constraint \"Item_uber_price_nonnegative_b0300d6c\" on \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Item_uber_price_nonnegative_b0300d6c",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Item_uber_price_nonnegative_b0300d6c\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Item_uber_price_nonnegative_b0300d6c",
+          "public",
+          "\"public\".\"Item\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Item_uber_price_nonnegative_b0300d6c\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Item_uber_price_nonnegative_b0300d6c\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD CONSTRAINT \"Item_uber_price_nonnegative_b0300d6c\" CHECK (\"uberPriceCents\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Item_uber_price_nonnegative_b0300d6c\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Item_uber_price_nonnegative_b0300d6c",
+          "public",
+          "\"public\".\"Item\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Sale.Sale_channel_check_ce2253cf",
+    "label": "Add check constraint \"Sale_channel_check_ce2253cf\" on \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Sale_channel_check_ce2253cf",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Sale_channel_check_ce2253cf\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Sale_channel_check_ce2253cf",
+          "public",
+          "\"public\".\"Sale\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Sale_channel_check_ce2253cf\" on \"Sale\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Sale_channel_check_ce2253cf\"",
+        "sql": "ALTER TABLE \"public\".\"Sale\" ADD CONSTRAINT \"Sale_channel_check_ce2253cf\" CHECK (\"channel\" IN ('RUTA', 'DOMICILIO', 'UBER_EATS'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Sale_channel_check_ce2253cf\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Sale_channel_check_ce2253cf",
+          "public",
+          "\"public\".\"Sale\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Sale.Sale_fee_nonnegative_04d8bbc6",
+    "label": "Add check constraint \"Sale_fee_nonnegative_04d8bbc6\" on \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Sale_fee_nonnegative_04d8bbc6",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Sale_fee_nonnegative_04d8bbc6\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Sale_fee_nonnegative_04d8bbc6",
+          "public",
+          "\"public\".\"Sale\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Sale_fee_nonnegative_04d8bbc6\" on \"Sale\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Sale_fee_nonnegative_04d8bbc6\"",
+        "sql": "ALTER TABLE \"public\".\"Sale\" ADD CONSTRAINT \"Sale_fee_nonnegative_04d8bbc6\" CHECK (\"feeCents\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Sale_fee_nonnegative_04d8bbc6\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Sale_fee_nonnegative_04d8bbc6",
+          "public",
+          "\"public\".\"Sale\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Sale.Sale_channel_idx_6b06af25",
+    "label": "Create index \"Sale_channel_idx_6b06af25\" on \"Sale\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Sale_channel_idx_6b06af25",
+        "table": "Sale"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Sale_channel_idx_6b06af25\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Sale_channel_idx_6b06af25\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Sale_channel_idx_6b06af25\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Sale_channel_idx_6b06af25\"",
+        "sql": "CREATE INDEX \"Sale_channel_idx_6b06af25\" ON \"public\".\"Sale\" (\"channel\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Sale_channel_idx_6b06af25\" exists on \"Sale\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Sale_channel_idx_6b06af25\"",
+          "i",
+          "I",
+          "\"public\".\"Sale\"",
+          "btree",
+          "[\"channel\"]"
+        ]
+      }
+    ]
+  }
+]

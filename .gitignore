@@ -14,3 +14,4 @@ el-irlandes-*.json
 *.dump.age
 *.sql.gz
 well-known/*.local.json
+_local/

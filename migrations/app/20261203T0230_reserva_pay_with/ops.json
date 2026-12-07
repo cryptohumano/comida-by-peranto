@@ -1,0 +1,99 @@
+[
+  {
+    "id": "dropCheckConstraint.Purchase.Purchase_payWith_check_1abbb550",
+    "label": "Drop check constraint \"Purchase_payWith_check_1abbb550\" on \"Purchase\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Purchase_payWith_check_1abbb550",
+        "table": "Purchase"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Purchase_payWith_check_1abbb550\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Purchase_payWith_check_1abbb550",
+          "public",
+          "\"public\".\"Purchase\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Purchase_payWith_check_1abbb550\" on \"Purchase\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Purchase_payWith_check_1abbb550\"",
+        "sql": "ALTER TABLE \"public\".\"Purchase\" DROP CONSTRAINT \"Purchase_payWith_check_1abbb550\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Purchase_payWith_check_1abbb550\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Purchase_payWith_check_1abbb550",
+          "public",
+          "\"public\".\"Purchase\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Purchase_payWith_check_1abbb550\" on \"Purchase\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Purchase.Purchase_payWith_check_88188e1a",
+    "label": "Add check constraint \"Purchase_payWith_check_88188e1a\" on \"Purchase\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Purchase_payWith_check_88188e1a",
+        "table": "Purchase"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Purchase_payWith_check_88188e1a\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Purchase_payWith_check_88188e1a",
+          "public",
+          "\"public\".\"Purchase\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Purchase_payWith_check_88188e1a\" on \"Purchase\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Purchase_payWith_check_88188e1a\"",
+        "sql": "ALTER TABLE \"public\".\"Purchase\" ADD CONSTRAINT \"Purchase_payWith_check_88188e1a\" CHECK (\"payWith\" IN ('CAJA', 'BANCO', 'CREDITO', 'RESERVA'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Purchase_payWith_check_88188e1a\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Purchase_payWith_check_88188e1a",
+          "public",
+          "\"public\".\"Purchase\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

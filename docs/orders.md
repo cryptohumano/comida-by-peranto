@@ -376,6 +376,18 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Acceso con Google en móvil
+
+- En navegadores dentro de WhatsApp, Instagram u otras apps se muestra un aviso
+  para abrir la página en Chrome o Safari; Google no permite el acceso ahí.
+- Para móviles se puede activar el modo redirección de Google, más estable que
+  la ventana emergente. Requiere registrar estas URLs como **Authorized redirect
+  URIs** en el cliente OAuth de Google Cloud:
+  - `https://comida.peranto.app/api/auth/google/redirect`
+  - `https://ensayo.example.com/api/auth/google/redirect`
+- Después de registrarlas, activar `GOOGLE_REDIRECT_LOGIN=1` y redeploy.
+- Sin ese registro, el modo redirección falla con `redirect_uri_mismatch`.
+
 ## Nombre y metadata
 
 - El título de la página y la meta descripción se toman del nombre configurado

@@ -247,29 +247,40 @@ type GoogleIdentity = {
         client_id: string;
         callback: (response: GoogleCredentialResponse) => void;
         ux_mode?: "popup" | "redirect";
+        login_uri?: string;
       }) => void;
       renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
     };
   };
 };
 
+function inAppBrowser() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /(FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|Snapchat|Pinterest|MicroMessenger|LinkedIn|TikTok)/i.test(ua);
+}
+
 function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) => void; flat?: boolean }) {
-  const [config, setConfig] = useState<{ enabled: boolean; clientId: string | null } | null>(null);
+  const [config, setConfig] = useState<{ enabled: boolean; clientId: string | null; redirectLogin?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   const onEnterRef = useRef(onEnter);
   onEnterRef.current = onEnter;
+  const blocked = inAppBrowser();
 
   useEffect(() => {
-    api<{ enabled: boolean; clientId: string | null }>("/api/auth/google/config")
+    api<{ enabled: boolean; clientId: string | null; redirectLogin?: boolean }>("/api/auth/google/config")
       .then(setConfig)
       .catch(() => setConfig({ enabled: false, clientId: null }));
   }, []);
 
   useEffect(() => {
-    if (!config?.enabled || !config.clientId) return;
+    if (blocked || !config?.enabled || !config.clientId) return;
     const container = document.getElementById("google-signin");
     if (!container) return;
+    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const redirect = Boolean(config.redirectLogin) && mobile;
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
@@ -282,8 +293,10 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
       }
       google.accounts.id.initialize({
         client_id: config.clientId!,
-        ux_mode: "popup",
+        ux_mode: redirect ? "redirect" : "popup",
+        ...(redirect ? { login_uri: `${window.location.origin}/api/auth/google/redirect` } : {}),
         callback: (response) => {
+          if (redirect) return;
           if (!response.credential) {
             setError("Google no devolvió credencial.");
             return;
@@ -314,7 +327,30 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
       script.remove();
       container.innerHTML = "";
     };
-  }, [config]);
+  }, [blocked, config]);
+
+  if (blocked) {
+    return (
+      <div className={flat ? "" : "rounded-3xl border border-line bg-card p-6 shadow-sm"}>
+        <h2 className="type-h2">Abre esta página en tu navegador</h2>
+        <p className="mt-1 text-sm text-ink/60">
+          Google no permite iniciar sesión dentro de WhatsApp, Instagram u otra app. Abre el enlace en Chrome o Safari
+          para entrar con Google.
+        </p>
+        <button
+          type="button"
+          className="mt-3 rounded-xl border border-pine px-4 py-2 text-sm font-semibold text-pine"
+          onClick={() => {
+            void navigator.clipboard?.writeText(window.location.href);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+          }}
+        >
+          {copied ? "Enlace copiado" : "Copiar enlace"}
+        </button>
+      </div>
+    );
+  }
 
   if (!config?.enabled) return null;
 
@@ -348,6 +384,14 @@ function LoginPage() {
   const auraBusyRef = useRef(false);
   const { shop } = useShop();
   const toast = useToast();
+  useEffect(() => {
+    const google = new URLSearchParams(window.location.search).get("google");
+    if (google === "csrf") {
+      setError("No pudimos validar el acceso con Google. Intenta de nuevo.");
+    } else if (google === "error") {
+      setError("No se pudo entrar con Google. Intenta de nuevo o usa otro método.");
+    }
+  }, []);
   if (!loading && actor) return <Navigate to={actor.role === "CLIENTE" ? "/menu" : "/tablero"} replace />;
 
   async function enter(next: Actor) {

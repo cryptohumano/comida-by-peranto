@@ -133,6 +133,7 @@ export const env = {
   peyBackUrl: process.env.PEY_BACK_URL?.trim() ?? "",
   peyForwardWebhookUrl: process.env.PEY_FORWARD_WEBHOOK_URL?.trim() ?? "",
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() ?? "",
+  googleRedirectLogin: truthy("GOOGLE_REDIRECT_LOGIN", false),
   closeTime: process.env.CLOSE_TIME?.trim() || "21:00",
   backupDir: process.env.BACKUP_DIR?.trim() || "/home/usuario/backups/el-irlandes",
 };

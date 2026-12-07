@@ -1125,18 +1125,16 @@ app.get("/api/auth/google/config", (c) =>
   c.json({
     enabled: Boolean(env.googleClientId),
     clientId: env.googleClientId || null,
+    redirectLogin: env.googleRedirectLogin,
   }),
 );
 
-app.post("/api/auth/google", async (c) => {
+async function googleActorFromCredential(credential: string, ip: string | null) {
   const clientId = env.googleClientId;
   if (!clientId) throw new AppError("Google no está configurado", 503);
-  const ip = clientIp(c);
   if (ip && (await tooManyAttempts(`google:${ip}`))) {
     throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
   }
-  const body = await readJson(c);
-  const credential = text(body.credential, "Credencial de Google");
   let payload: TokenPayload | undefined;
   try {
     const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: clientId });
@@ -1152,7 +1150,7 @@ app.post("/api/auth/google", async (c) => {
   const email = payload.email.toLowerCase();
   const sub = payload.sub;
   const displayName = payload.name?.trim() || email.split("@")[0] || "Cliente";
-  const actor = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
     if (bySub) {
       if (bySub.status !== "ACTIVE") throw new AppError("Tu cuenta está suspendida", 403);
@@ -1194,8 +1192,35 @@ app.post("/api/auth/google", async (c) => {
     });
     return created;
   });
+}
+
+app.post("/api/auth/google", async (c) => {
+  const body = await readJson(c);
+  const actor = await googleActorFromCredential(text(body.credential, "Credencial de Google"), clientIp(c));
   await issueSession(c, actor.id, "GOOGLE");
   return c.json({ actor: presentActor(actor, "GOOGLE") });
+});
+
+app.post("/api/auth/google/redirect", async (c) => {
+  const contentType = c.req.header("content-type") ?? "";
+  if (!contentType.includes("application/x-www-form-urlencoded")) {
+    return c.redirect("/login?google=error");
+  }
+  const form = await c.req.parseBody();
+  const credential = typeof form.credential === "string" ? form.credential : "";
+  const bodyToken = typeof form.g_csrf_token === "string" ? form.g_csrf_token : "";
+  const cookieToken = getCookie(c, "g_csrf_token") ?? "";
+  if (!credential || !bodyToken || !cookieToken || bodyToken !== cookieToken) {
+    return c.redirect("/login?google=csrf");
+  }
+  try {
+    const actor = await googleActorFromCredential(credential, clientIp(c));
+    await issueSession(c, actor.id, "GOOGLE");
+    return c.redirect("/pedir");
+  } catch (error) {
+    console.error("google redirect login", error);
+    return c.redirect("/login?google=error");
+  }
 });
 
 async function rejectRevokedPresentation(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], presentation: unknown) {

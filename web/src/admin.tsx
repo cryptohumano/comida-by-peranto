@@ -358,6 +358,112 @@ function BetaPanel({ onError }: { onError: (message: string) => void }) {
   );
 }
 
+type AdminReview = {
+  id: string;
+  itemId: string;
+  itemName: string;
+  itemSku: string;
+  orderId: string;
+  customerName: string;
+  customerEmail: string | null;
+  rating: number;
+  comment: string;
+  status: string;
+  createdAt: string;
+};
+
+function ReviewsPanel({ onError }: { onError: (message: string) => void }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<AdminReview[]>([]);
+
+  function load() {
+    api<{ reviews: AdminReview[] }>("/api/admin/reviews")
+      .then((data) => setRows(data.reviews))
+      .catch((err: Error) => onError(err.message));
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function setStatus(id: string, status: "PUBLISHED" | "HIDDEN") {
+    try {
+      await api(`/api/admin/reviews/${id}/status`, { method: "POST", body: JSON.stringify({ status }) });
+      toast.ok(status === "HIDDEN" ? "Reseña oculta" : "Reseña publicada");
+      load();
+    } catch (err) {
+      onError((err as Error).message);
+    }
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm("¿Eliminar esta reseña?")) return;
+    try {
+      await api(`/api/admin/reviews/${id}`, { method: "DELETE" });
+      toast.ok("Reseña eliminada");
+      load();
+    } catch (err) {
+      onError((err as Error).message);
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-pine">Reseñas de productos</h2>
+          <p className="text-xs text-ink/55">{rows.length} reseñas. Las ocultas no se muestran al público.</p>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-card px-4 py-6 text-sm text-ink/55">
+          Todavía no hay reseñas.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((row) => (
+            <li key={row.id} className="rounded-2xl border border-line bg-card px-4 py-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">
+                    {row.itemName}{" "}
+                    <span className="font-mono text-[11px] text-ink/45">{row.itemSku}</span>
+                  </p>
+                  <p className="text-xs text-ink/55">
+                    {row.customerName}
+                    {row.customerEmail ? ` · ${row.customerEmail}` : ""} · {mexicoDateTime(row.createdAt)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-copper">
+                    {"★".repeat(row.rating)}
+                    {"☆".repeat(5 - row.rating)}
+                  </span>
+                  <Badge tone={row.status === "PUBLISHED" ? "ok" : "mute"}>
+                    {row.status === "PUBLISHED" ? "Publicada" : "Oculta"}
+                  </Badge>
+                </div>
+              </div>
+              {row.comment ? <p className="mt-2 text-sm text-ink/75">{row.comment}</p> : null}
+              <div className="mt-2 flex gap-3 text-xs">
+                <button
+                  className="text-pine underline"
+                  onClick={() => void setStatus(row.id, row.status === "PUBLISHED" ? "HIDDEN" : "PUBLISHED")}
+                >
+                  {row.status === "PUBLISHED" ? "Ocultar" : "Publicar"}
+                </button>
+                <button className="text-brick underline" onClick={() => void remove(row.id)}>
+                  Eliminar
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function shrinkPageLogo(file: File): Promise<string> {
   return shrinkJpeg(file, 480, 0.82, 120_000, "El logo de la página tiene que ser un JPEG de menos de 120 KB");
 }
@@ -1646,6 +1752,7 @@ export function AdminPage() {
           { id: "personal", label: "Personal" },
           { id: "catalogo", label: "Catálogo" },
           { id: "clientes", label: "Clientes" },
+          { id: "resenas", label: "Reseñas" },
           { id: "config", label: "Configuración" },
         ]}
         value={tab}
@@ -1841,6 +1948,7 @@ export function AdminPage() {
           <BetaPanel onError={setError} />
         </div>
       ) : null}
+      {tab === "resenas" ? <ReviewsPanel onError={setError} /> : null}
       {tab === "config" ? (
         <>
           <SettingsPanel onError={setError} />

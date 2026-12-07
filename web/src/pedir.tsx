@@ -24,6 +24,8 @@ type MenuItem = {
   deliveryPriceCents: number | null;
   uberPriceCents: number;
   seasonal: boolean;
+  ratingCount: number;
+  ratingAvg: number;
   hasImage: boolean;
   imageRev: number;
 };
@@ -105,6 +107,7 @@ type OrderDetail = OrderRow & {
   lines: { itemId: string; name: string; qtyMilli: number; unitPriceCents: number; totalCents: number; notes: string | null }[];
   payments: { id: string; kind: string; method: string; status: string; amountCents: number; feeCents: number }[];
   charges: { id: string; amountCents: number; status: string; note: string | null }[];
+  reviews?: { id: string; itemId: string; rating: number; comment: string; status: string; createdAt: string; updatedAt: string }[];
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -185,6 +188,10 @@ export function PedirPage() {
   const [consentEmail, setConsentEmail] = useState(false);
   const [consentWhatsapp, setConsentWhatsapp] = useState(false);
   const [cancel, setCancel] = useState<{ order: OrderDetail; reason: string } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<OrderDetail["lines"][number] | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [payment, setPayment] = useState<{ kind: "DEPOSIT" | "BALANCE" } | null>(null);
   const [payQr, setPayQr] = useState<string | null>(null);
   const [payQrExpiresAt, setPayQrExpiresAt] = useState<number | null>(null);
@@ -230,6 +237,42 @@ export function PedirPage() {
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo abrir el pedido");
+    }
+  }
+
+  function openReview(line: OrderDetail["lines"][number]) {
+    const existing = activeOrder?.reviews?.find((review) => review.itemId === line.itemId);
+    setReviewRating(existing?.rating ?? 5);
+    setReviewComment(existing?.comment ?? "");
+    setReviewTarget(line);
+  }
+
+  async function submitReview() {
+    if (!activeOrder || !reviewTarget) return;
+    setReviewBusy(true);
+    try {
+      const result = await api<{
+        review: { id: string; itemId: string; rating: number; comment: string; status: string; createdAt: string; updatedAt: string };
+      }>(`/api/orders/${activeOrder.id}/items/${reviewTarget.itemId}/review`, {
+        method: "POST",
+        body: JSON.stringify({ rating: reviewRating, comment: reviewComment }),
+      });
+      setActiveOrder((current) =>
+        current
+          ? {
+              ...current,
+              reviews: [...(current.reviews ?? []).filter((row) => row.itemId !== result.review.itemId), result.review],
+            }
+          : current,
+      );
+      setReviewTarget(null);
+      toast.ok("Gracias por tu reseña");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo guardar la reseña";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -872,6 +915,12 @@ export function PedirPage() {
                           <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-ink/60">
                             {item.description || "Hecha al momento."}
                           </p>
+                          {item.ratingCount > 0 ? (
+                            <p className="mt-1 text-[11px] text-copper">
+                              ★ {item.ratingAvg.toFixed(1)} · {item.ratingCount}{" "}
+                              {item.ratingCount === 1 ? "reseña" : "reseñas"}
+                            </p>
+                          ) : null}
                           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink/45">
                             <span>Ruta {money(item.priceCents)}</span>
                             <span>Entrega {money(item.deliveryPriceCents ?? item.priceCents)}</span>
@@ -1421,12 +1470,40 @@ export function PedirPage() {
               </p>
             </div>
             <ul className="divide-y divide-line text-sm">
-              {activeOrder.lines.map((line) => (
-                <li key={`${line.itemId}-${line.name}`} className="flex justify-between gap-2 py-1.5">
-                  <span className="min-w-0 truncate">{line.qtyMilli / 1000} × {line.name}</span>
-                  <span className="shrink-0 tabular-nums">{money(line.totalCents)}</span>
-                </li>
-              ))}
+              {activeOrder.lines.map((line) => {
+                const review = activeOrder.reviews?.find((row) => row.itemId === line.itemId);
+                const canReview = ["DELIVERED", "PICKED_UP", "CLOSED"].includes(activeOrder.status);
+                return (
+                  <li key={`${line.itemId}-${line.name}`} className="py-2">
+                    <div className="flex justify-between gap-2">
+                      <span className="min-w-0 truncate">{line.qtyMilli / 1000} × {line.name}</span>
+                      <span className="shrink-0 tabular-nums">{money(line.totalCents)}</span>
+                    </div>
+                    {canReview ? (
+                      review ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink/55">
+                          <span className="text-copper">
+                            {"★".repeat(review.rating)}
+                            {"☆".repeat(5 - review.rating)}
+                          </span>
+                          <span>Tu reseña</span>
+                          <button type="button" className="text-pine underline" onClick={() => openReview(line)}>
+                            Editar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="mt-1 text-[11px] font-semibold text-pine underline"
+                          onClick={() => openReview(line)}
+                        >
+                          Calificar
+                        </button>
+                      )
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             <div className="rounded-xl bg-paper px-3 py-2 text-sm">
               <div className="flex justify-between"><span>Total</span><span className="tabular-nums">{money(activeOrder.totalCents)}</span></div>
@@ -1654,6 +1731,51 @@ export function PedirPage() {
             ) : null}
 
             <Banner error={payError} />
+          </div>
+        </Modal>
+      ) : null}
+
+      {reviewTarget ? (
+        <Modal title={`Calificar ${reviewTarget.name}`} onClose={() => setReviewTarget(null)}>
+          <div className="space-y-3">
+            <p className="text-sm text-ink/60">¿Cómo estuvo? Tu reseña se publica con tu primer nombre.</p>
+            <div className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`text-3xl ${n <= reviewRating ? "text-copper" : "text-ink/20"}`}
+                  onClick={() => setReviewRating(n)}
+                  aria-label={`${n} estrellas`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <label className="block text-xs font-medium text-ink/60">
+              Comentario (opcional)
+              <textarea
+                rows={3}
+                maxLength={1000}
+                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+                value={reviewComment}
+                onChange={(event) => setReviewComment(event.target.value)}
+                placeholder="¿Qué te pareció?"
+              />
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="rounded-xl bg-pine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={reviewBusy}
+                onClick={() => void submitReview()}
+              >
+                {reviewBusy ? "Guardando…" : "Publicar reseña"}
+              </button>
+              <button type="button" className="rounded-xl border border-line px-4 py-2 text-sm" onClick={() => setReviewTarget(null)}>
+                Cancelar
+              </button>
+            </div>
           </div>
         </Modal>
       ) : null}

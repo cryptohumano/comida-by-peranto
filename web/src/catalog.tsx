@@ -573,7 +573,7 @@ export function CatalogBoard({
                   <p className="mt-1 text-xs text-ink/50">Lo que cuesta producirla. Si luego cargas la receta, el escandallo calcula el costo.</p>
                 </Field>
                 <Field label="Texto en el menú">
-                  <textarea className="w-full rounded-xl border border-line px-3 py-2" rows={3} value={blurb} onChange={(event) => setBlurb(event.target.value)} placeholder="La frase que ve el cliente bajo el nombre" />
+                  <textarea className="w-full rounded-xl border border-line px-3 py-2" rows={3} maxLength={2000} value={blurb} onChange={(event) => setBlurb(event.target.value)} placeholder="La frase que ve el cliente bajo el nombre" />
                 </Field>
               </div>
             ) : (
@@ -635,7 +635,8 @@ export function CatalogBoard({
                   <p className="mt-1 text-xs text-ink/50">Costo en almacén. El horno lo actualiza al producir, y el escandallo muestra el de la receta.</p>
                 </Field>
                 <Field label="Texto en el menú">
-                  <textarea name="description" rows={3} className="w-full rounded-xl border border-line px-3 py-2" defaultValue={editing.description} placeholder="La frase que ve el cliente bajo el nombre" />
+                  <textarea name="description" rows={4} maxLength={2000} className="w-full rounded-xl border border-line px-3 py-2" defaultValue={editing.description} placeholder="La frase que ve el cliente bajo el nombre" />
+                  <p className="mt-1 text-xs text-ink/50">Hasta 2000 caracteres.</p>
                 </Field>
                 <fieldset className="rounded-2xl border border-line p-3">
                   <legend className="px-1 text-sm font-semibold">Ficha nutrimental</legend>

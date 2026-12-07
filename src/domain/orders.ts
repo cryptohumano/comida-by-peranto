@@ -1300,6 +1300,7 @@ export async function orderView(client: Tx | typeof db, orderId: string) {
     .include("payments")
     .include("events")
     .include("cancellations")
+    .include("reviews")
     .first();
   if (!order) throw new AppError("Pedido no encontrado", 404);
   const [customer, charges, service] = await Promise.all([
@@ -1340,6 +1341,15 @@ export async function orderView(client: Tx | typeof db, orderId: string) {
     })),
     events: order.events,
     cancellations: order.cancellations,
+    reviews: order.reviews.map((review) => ({
+      id: review.id,
+      itemId: review.itemId,
+      rating: review.rating,
+      comment: review.comment,
+      status: review.status,
+      createdAt: review.createdAt.toISOString(),
+      updatedAt: review.updatedAt.toISOString(),
+    })),
     charges,
   };
 }

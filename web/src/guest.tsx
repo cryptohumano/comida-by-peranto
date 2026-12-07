@@ -52,6 +52,8 @@ type MenuItem = {
   deliveryPriceCents: number;
   uberPriceCents: number;
   seasonal: boolean;
+  ratingCount: number;
+  ratingAvg: number;
   listPriceCents?: number | null;
   promotion?: (Partial<LivePromotion> & { name: string; live: boolean }) | null;
   hasImage: boolean;
@@ -68,6 +70,24 @@ function menuPrice(item: MenuItem) {
     );
   }
   return money(item.priceCents);
+}
+
+type ItemReviews = {
+  summary: { count: number; average: number };
+  reviews: { id: string; rating: number; comment: string; reviewer: string; createdAt: string }[];
+};
+
+function RatingStars({ value, className = "" }: { value: number; className?: string }) {
+  const rounded = Math.round(value);
+  return (
+    <span aria-label={`${value} de 5 estrellas`} className={className}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className={n <= rounded ? "text-copper" : "text-ink/20"}>
+          ★
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function sheetGrams(deci: number) {
@@ -380,6 +400,24 @@ export function MenuPage() {
   const livePromotions = useMemo(() => mergeLivePromotions(promotions, items), [promotions, items]);
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<MenuItem | null>(null);
+  const [itemReviews, setItemReviews] = useState<ItemReviews | null>(null);
+
+  useEffect(() => {
+    if (!photo) {
+      setItemReviews(null);
+      return;
+    }
+    let active = true;
+    setItemReviews(null);
+    api<ItemReviews>(`/api/public/items/${photo.id}/reviews`)
+      .then((data) => {
+        if (active) setItemReviews(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [photo?.id]);
 
   useEffect(() => {
     api<{ items: MenuItem[]; loyalty: LoyaltyCard | null; promotions?: LivePromotion[] }>(
@@ -629,6 +667,15 @@ export function MenuPage() {
                         <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/65">
                           {item.description || story.line}
                         </p>
+                        {item.ratingCount > 0 ? (
+                          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink/55">
+                            <RatingStars value={item.ratingAvg} className="text-xs" />
+                            <span>
+                              {item.ratingAvg.toFixed(1)} · {item.ratingCount}{" "}
+                              {item.ratingCount === 1 ? "reseña" : "reseñas"}
+                            </span>
+                          </p>
+                        ) : null}
                         {item.promotion?.live ? (
                           <p className="mt-2 text-xs font-semibold text-copper">{item.promotion.name}</p>
                         ) : null}
@@ -820,6 +867,35 @@ export function MenuPage() {
                 </table>
               ) : null}
               {photo.allergens ? <p className="mt-3 text-sm">Alérgenos: {photo.allergens}</p> : null}
+              <div className="mt-4 border-t border-line pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold tracking-wide text-ink/50 uppercase">Reseñas</h3>
+                  {itemReviews && itemReviews.summary.count > 0 ? (
+                    <span className="flex items-center gap-1 text-xs text-ink/60">
+                      <RatingStars value={itemReviews.summary.average} className="text-xs" />
+                      {itemReviews.summary.average.toFixed(1)} · {itemReviews.summary.count}
+                    </span>
+                  ) : null}
+                </div>
+                {!itemReviews ? (
+                  <p className="mt-2 text-sm text-ink/50">Cargando reseñas…</p>
+                ) : itemReviews.reviews.length === 0 ? (
+                  <p className="mt-2 text-sm text-ink/55">Todavía no hay reseñas. Pide y califica este producto.</p>
+                ) : (
+                  <ul className="mt-2 space-y-3">
+                    {itemReviews.reviews.slice(0, 6).map((review) => (
+                      <li key={review.id} className="rounded-xl bg-paper px-3 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium">{review.reviewer}</span>
+                          <RatingStars value={review.rating} className="text-xs" />
+                        </div>
+                        {review.comment ? <p className="mt-1 text-sm text-ink/75">{review.comment}</p> : null}
+                        <p className="mt-1 text-[11px] text-ink/40">{mexicoDateTime(review.createdAt)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <Button variant="secondary" className="mt-4" onClick={() => setPhoto(null)}>
                 Cerrar
               </Button>

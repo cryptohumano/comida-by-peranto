@@ -447,7 +447,7 @@ function sheetFrom(body: Record<string, unknown>) {
     carbsDg?: number;
     sodiumMg?: number;
   } = {};
-  if (body.description !== undefined) data.description = noteField(body.description, "Descripción", 400);
+  if (body.description !== undefined) data.description = noteField(body.description, "Descripción", 2000);
   if (body.portion !== undefined) data.portion = noteField(body.portion, "Porción", 80);
   if (body.allergens !== undefined) data.allergens = noteField(body.allergens, "Alérgenos", 200);
   if (body.kcal !== undefined) data.kcal = sheetInt(body.kcal, "Energía", 5000);
@@ -2535,13 +2535,78 @@ app.get("/api/admin/beta-interest", async (c) => {
   });
 });
 
+app.get("/api/admin/reviews", async (c) => {
+  await requireActor(c, "users.manage");
+  const rows = await db.orm.public.ItemReview
+    .include("item", (item) => item.select("name", "sku"))
+    .include("customer", (customer) => customer.select("displayName", "email"))
+    .orderBy((row) => row.createdAt.desc())
+    .limit(300)
+    .all();
+  return c.json({
+    total: rows.length,
+    reviews: rows.map((row) => ({
+      id: row.id,
+      itemId: row.itemId,
+      itemName: row.item?.name ?? "Producto",
+      itemSku: row.item?.sku ?? "",
+      orderId: row.orderId,
+      customerName: row.customer?.displayName ?? "Cliente",
+      customerEmail: row.customer?.email ?? null,
+      rating: row.rating,
+      comment: row.comment,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })),
+  });
+});
+
+app.post("/api/admin/reviews/:id/status", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = entityId(c.req.param("id"), "Reseña");
+  const body = await readJson(c);
+  const status = body.status === "HIDDEN" ? "HIDDEN" : body.status === "PUBLISHED" ? "PUBLISHED" : null;
+  if (!status) throw new AppError("Estado de reseña inválido");
+  await db.transaction(async (tx) => {
+    const row = await tx.orm.public.ItemReview.where({ id }).update({ status });
+    if (!row) throw new AppError("Reseña no encontrada", 404);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "review.status",
+      entity: "ItemReview",
+      entityId: id,
+      detail: { status },
+    });
+  });
+  return c.json({ ok: true });
+});
+
+app.delete("/api/admin/reviews/:id", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = entityId(c.req.param("id"), "Reseña");
+  await db.transaction(async (tx) => {
+    const row = await tx.orm.public.ItemReview.where({ id }).first();
+    if (!row) throw new AppError("Reseña no encontrada", 404);
+    await tx.orm.public.ItemReview.where({ id }).delete();
+    await audit(tx, {
+      actorId: actor.id,
+      action: "review.delete",
+      entity: "ItemReview",
+      entityId: id,
+      detail: { itemId: row.itemId, orderId: row.orderId, rating: row.rating },
+    });
+  });
+  return c.json({ ok: true });
+});
+
 app.get("/api/permissions", async (c) => {
   await requireActor(c, "users.manage");
   return c.json({ matrix: permissionMatrix() });
 });
 
 async function menuItems() {
-  const [items, pictured, promos] = await Promise.all([
+  const [items, pictured, promos, reviewRows] = await Promise.all([
     db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
       .orderBy((item) => item.sortOrder.asc())
       .orderBy((item) => item.name.asc())
@@ -2549,12 +2614,21 @@ async function menuItems() {
       .all(),
     picturedRevs(),
     activePromotionsByItem(db),
+    db.orm.public.ItemReview.where({ status: "PUBLISHED" }).select("itemId", "rating").all(),
   ]);
+  const ratings = new Map<string, { sum: number; count: number }>();
+  for (const row of reviewRows) {
+    const current = ratings.get(row.itemId) ?? { sum: 0, count: 0 };
+    current.sum += row.rating;
+    current.count += 1;
+    ratings.set(row.itemId, current);
+  }
   return items.map((item) => {
     const promo = promos.get(item.id);
     const basePriceCents = item.priceCents;
     const unitPriceCents = promo ? effectiveUnitPriceCents(basePriceCents, promo) : basePriceCents;
     const onPromo = promo && unitPriceCents < basePriceCents;
+    const rating = ratings.get(item.id);
     return {
       id: item.id,
       sku: item.sku,
@@ -2571,6 +2645,8 @@ async function menuItems() {
       deliveryPriceCents: item.deliveryPriceCents,
       uberPriceCents: item.uberPriceCents,
       seasonal: item.seasonal,
+      ratingCount: rating?.count ?? 0,
+      ratingAvg: rating ? Math.round((rating.sum / rating.count) * 10) / 10 : 0,
       listPriceCents: onPromo ? basePriceCents : null,
       promotion: promo ? presentPromotion(promo, basePriceCents) : null,
       hasImage: pictured.has(item.id),
@@ -2582,6 +2658,30 @@ async function menuItems() {
 app.get("/api/public/menu", async (c) => {
   const [items, promotions] = await Promise.all([menuItems(), livePromotionSummaries(db)]);
   return c.json({ items, promotions, loyalty: null });
+});
+
+app.get("/api/public/items/:itemId/reviews", async (c) => {
+  const itemId = entityId(c.req.param("itemId"), "Producto");
+  const [reviews, ratings] = await Promise.all([
+    db.orm.public.ItemReview.where({ itemId, status: "PUBLISHED" })
+      .include("customer", (customer) => customer.select("displayName"))
+      .orderBy((row) => row.createdAt.desc())
+      .limit(50)
+      .all(),
+    db.orm.public.ItemReview.where({ itemId, status: "PUBLISHED" }).select("rating").all(),
+  ]);
+  const count = ratings.length;
+  const average = count ? Math.round((ratings.reduce((sum, row) => sum + row.rating, 0) / count) * 10) / 10 : 0;
+  return c.json({
+    summary: { count, average },
+    reviews: reviews.map((review) => ({
+      id: review.id,
+      rating: review.rating,
+      comment: review.comment,
+      reviewer: (review.customer?.displayName ?? "Cliente").split(/\s+/)[0],
+      createdAt: review.createdAt.toISOString(),
+    })),
+  });
 });
 
 // Configuración pública de la zona de entrega. Solo se expone si está configurada.
@@ -3472,6 +3572,50 @@ app.post("/api/orders/:id/accept", async (c) => {
   );
   await notifyOrderEvent(c.req.param("id"), "accepted", requestOrigin(c));
   return c.json(result);
+});
+
+app.post("/api/orders/:id/items/:itemId/review", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("Solo el cliente puede calificar", 403);
+  const orderId = entityId(c.req.param("id"), "Pedido");
+  const itemId = entityId(c.req.param("itemId"), "Producto");
+  const order = await db.orm.public.Order.where({ id: orderId, customerId: actor.id }).first();
+  if (!order) throw new AppError("Pedido no encontrado", 404);
+  if (!["DELIVERED", "PICKED_UP", "CLOSED"].includes(order.status)) {
+    throw new AppError("Solo puedes calificar pedidos entregados o recogidos");
+  }
+  const line = await db.orm.public.OrderLine.where({ orderId, itemId }).first();
+  if (!line) throw new AppError("Ese producto no está en el pedido");
+  const body = await readJson(c);
+  const rating = assertInt(body.rating, "Calificación");
+  if (rating < 1 || rating > 5) throw new AppError("La calificación va de 1 a 5");
+  const comment = noteField(body.comment ?? "", "Comentario", 1000);
+  const review = await db.transaction(async (tx) => {
+    const existing = await tx.orm.public.ItemReview.where({ orderId, itemId }).first();
+    const row = existing
+      ? await tx.orm.public.ItemReview.where({ id: existing.id }).update({ rating, comment, status: "PUBLISHED" })
+      : await tx.orm.public.ItemReview.create({ itemId, orderId, customerId: actor.id, rating, comment });
+    if (!row) throw new AppError("No se pudo guardar la reseña", 500);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "review.save",
+      entity: "ItemReview",
+      entityId: row.id,
+      detail: { orderId, itemId, rating },
+    });
+    return row;
+  });
+  return c.json({
+    review: {
+      id: review.id,
+      itemId: review.itemId,
+      rating: review.rating,
+      comment: review.comment,
+      status: review.status,
+      createdAt: review.createdAt.toISOString(),
+      updatedAt: review.updatedAt.toISOString(),
+    },
+  });
 });
 
 app.post("/api/orders/:id/payment-link", async (c) => {

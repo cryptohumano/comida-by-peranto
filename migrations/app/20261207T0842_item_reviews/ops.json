@@ -1,0 +1,447 @@
+[
+  {
+    "id": "table.ItemReview",
+    "label": "Create table \"ItemReview\"",
+    "summary": "Creates table \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ItemReview\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ItemReview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ItemReview\"",
+        "sql": "CREATE TABLE \"public\".\"ItemReview\" (\n  \"comment\" text DEFAULT '' NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"customerId\" uuid NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"itemId\" uuid NOT NULL,\n  \"orderId\" uuid NOT NULL,\n  \"rating\" int4 NOT NULL,\n  \"status\" text DEFAULT 'PUBLISHED' NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ItemReview_rating_range_aa71e2ac\" CHECK (\"rating\" >= 1 AND \"rating\" <= 5),\n  CONSTRAINT \"ItemReview_status_check_03567b26\" CHECK (\"status\" IN ('PUBLISHED', 'HIDDEN'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ItemReview\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ItemReview\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.ItemReview.ItemReview_orderId_itemId_key",
+    "label": "Add unique constraint on \"ItemReview\" (orderId, itemId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ItemReview_orderId_itemId_key",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ItemReview_orderId_itemId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemReview_orderId_itemId_key",
+          "public",
+          "\"public\".\"ItemReview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ItemReview_orderId_itemId_key\" on \"ItemReview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ItemReview_orderId_itemId_key\"",
+        "sql": "ALTER TABLE \"public\".\"ItemReview\" ADD CONSTRAINT \"ItemReview_orderId_itemId_key\" UNIQUE (\"orderId\", \"itemId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ItemReview_orderId_itemId_key\" exists on (orderId, itemId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ItemReview_orderId_itemId_key",
+          "public",
+          "\"public\".\"ItemReview\"",
+          "u",
+          "[\"orderId\",\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ItemReview.ItemReview_customerId_idx_b2a8a46c",
+    "label": "Create index \"ItemReview_customerId_idx_b2a8a46c\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ItemReview_customerId_idx_b2a8a46c",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ItemReview_customerId_idx_b2a8a46c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_customerId_idx_b2a8a46c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ItemReview_customerId_idx_b2a8a46c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ItemReview_customerId_idx_b2a8a46c\"",
+        "sql": "CREATE INDEX \"ItemReview_customerId_idx_b2a8a46c\" ON \"public\".\"ItemReview\" (\"customerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ItemReview_customerId_idx_b2a8a46c\" exists on \"ItemReview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_customerId_idx_b2a8a46c\"",
+          "i",
+          "I",
+          "\"public\".\"ItemReview\"",
+          "btree",
+          "[\"customerId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ItemReview.ItemReview_itemId_idx_41357140",
+    "label": "Create index \"ItemReview_itemId_idx_41357140\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ItemReview_itemId_idx_41357140",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ItemReview_itemId_idx_41357140\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_itemId_idx_41357140\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ItemReview_itemId_idx_41357140\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ItemReview_itemId_idx_41357140\"",
+        "sql": "CREATE INDEX \"ItemReview_itemId_idx_41357140\" ON \"public\".\"ItemReview\" (\"itemId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ItemReview_itemId_idx_41357140\" exists on \"ItemReview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_itemId_idx_41357140\"",
+          "i",
+          "I",
+          "\"public\".\"ItemReview\"",
+          "btree",
+          "[\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ItemReview.ItemReview_itemId_status_idx_a31c6f32",
+    "label": "Create index \"ItemReview_itemId_status_idx_a31c6f32\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ItemReview_itemId_status_idx_a31c6f32",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ItemReview_itemId_status_idx_a31c6f32\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_itemId_status_idx_a31c6f32\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ItemReview_itemId_status_idx_a31c6f32\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ItemReview_itemId_status_idx_a31c6f32\"",
+        "sql": "CREATE INDEX \"ItemReview_itemId_status_idx_a31c6f32\" ON \"public\".\"ItemReview\" (\"itemId\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ItemReview_itemId_status_idx_a31c6f32\" exists on \"ItemReview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_itemId_status_idx_a31c6f32\"",
+          "i",
+          "I",
+          "\"public\".\"ItemReview\"",
+          "btree",
+          "[\"itemId\",\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ItemReview.ItemReview_orderId_idx_d284871b",
+    "label": "Create index \"ItemReview_orderId_idx_d284871b\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ItemReview_orderId_idx_d284871b",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ItemReview_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_orderId_idx_d284871b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ItemReview_orderId_idx_d284871b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ItemReview_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"ItemReview_orderId_idx_d284871b\" ON \"public\".\"ItemReview\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ItemReview_orderId_idx_d284871b\" exists on \"ItemReview\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemReview_orderId_idx_d284871b\"",
+          "i",
+          "I",
+          "\"public\".\"ItemReview\"",
+          "btree",
+          "[\"orderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ItemReview.ItemReview_itemId_fkey",
+    "label": "Add foreign key \"ItemReview_itemId_fkey\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ItemReview_itemId_fkey",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ItemReview_itemId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemReview_itemId_fkey",
+          "public",
+          "\"public\".\"ItemReview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ItemReview_itemId_fkey\" on \"ItemReview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ItemReview_itemId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ItemReview\"\nADD CONSTRAINT \"ItemReview_itemId_fkey\"\nFOREIGN KEY (\"itemId\")\nREFERENCES \"public\".\"Item\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ItemReview_itemId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ItemReview_itemId_fkey",
+          "public",
+          "\"public\".\"ItemReview\"",
+          "f",
+          "[\"itemId\"]",
+          "\"public\".\"Item\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ItemReview.ItemReview_orderId_fkey",
+    "label": "Add foreign key \"ItemReview_orderId_fkey\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ItemReview_orderId_fkey",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ItemReview_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemReview_orderId_fkey",
+          "public",
+          "\"public\".\"ItemReview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ItemReview_orderId_fkey\" on \"ItemReview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ItemReview_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ItemReview\"\nADD CONSTRAINT \"ItemReview_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ItemReview_orderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ItemReview_orderId_fkey",
+          "public",
+          "\"public\".\"ItemReview\"",
+          "f",
+          "[\"orderId\"]",
+          "\"public\".\"Order\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ItemReview.ItemReview_customerId_fkey",
+    "label": "Add foreign key \"ItemReview_customerId_fkey\" on \"ItemReview\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ItemReview_customerId_fkey",
+        "table": "ItemReview"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ItemReview_customerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemReview_customerId_fkey",
+          "public",
+          "\"public\".\"ItemReview\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ItemReview_customerId_fkey\" on \"ItemReview\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ItemReview_customerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ItemReview\"\nADD CONSTRAINT \"ItemReview_customerId_fkey\"\nFOREIGN KEY (\"customerId\")\nREFERENCES \"public\".\"Actor\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ItemReview_customerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ItemReview_customerId_fkey",
+          "public",
+          "\"public\".\"ItemReview\"",
+          "f",
+          "[\"customerId\"]",
+          "\"public\".\"Actor\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

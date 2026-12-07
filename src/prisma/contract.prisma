@@ -203,6 +203,12 @@ enum credential_status {
   REVOKED = "REVOKED"
 }
 
+enum review_status {
+  @@type("pg/text@1")
+  PUBLISHED = "PUBLISHED"
+  HIDDEN    = "HIDDEN"
+}
+
 model Actor {
   id           Uuid          @id @onCreate(uuid(7))
   displayName  String
@@ -229,6 +235,7 @@ model Actor {
   orders        Order[]           @relation("OrderCustomer")
   addresses     CustomerAddress[]
   betaInterests BetaInterest[]
+  reviews       ItemReview[]      @relation("ReviewAuthor")
   stamps       LoyaltyStamp[]
   redemptions  LoyaltyRedemption[]
   credentials  IssuedCredential[]
@@ -412,6 +419,7 @@ model Item {
   wastes        WasteRecord[]
   adjustments   InventoryAdjustment[]
   promotions    Promotion[]
+  reviews       ItemReview[]
   createdAt     DateTime     @default(now()) @onCreate(now())
 
   @@index([kind, active, sortOrder])
@@ -780,6 +788,7 @@ model Order {
   payments          OrderPayment[]
   events            OrderEvent[]
   cancellations     OrderCancellation[]
+  reviews           ItemReview[]
 
   @@index([customerId])
   @@index([status])
@@ -800,6 +809,26 @@ model OrderLine {
 
   @@index([orderId])
   @@index([itemId])
+}
+
+model ItemReview {
+  id         Uuid          @id @onCreate(uuid(7))
+  itemId     Uuid
+  item       Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  orderId    Uuid
+  order      Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerId Uuid
+  customer   Actor         @relation("ReviewAuthor", fields: [customerId], references: [id], onDelete: Cascade)
+  rating     Int
+  comment    String        @default("")
+  status     review_status @default(PUBLISHED)
+  createdAt  DateTime      @default(now()) @onCreate(now())
+  updatedAt  DateTime      @default(now()) @onUpdate(now())
+
+  @@unique([orderId, itemId])
+  @@index([itemId, status])
+  @@index([customerId])
+  @@check(expression: sql`"rating" >= 1 AND "rating" <= 5`, name: "ItemReview_rating_range")
 }
 
 model OrderPayment {

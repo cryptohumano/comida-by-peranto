@@ -376,6 +376,18 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Reseñas de productos
+
+- Solo el cliente que pidió puede calificar un producto de un pedido
+  **entregado, recogido o cerrado**.
+- Cada producto del pedido se califica una vez con 1 a 5 estrellas y un
+  comentario opcional; se puede editar después.
+- Las reseñas publicadas muestran solo el primer nombre del cliente.
+- El promedio y el número de reseñas aparecen en el menú público y en `/pedir`.
+- **Administración → Reseñas** permite ocultar, volver a publicar o eliminar
+  reseñas.
+- La descripción de un producto admite hasta 2000 caracteres.
+
 ## Menú: orden y temporada
 
 - Cada producto tiene un `sortOrder`; el número menor aparece primero.

@@ -27,6 +27,10 @@ type OrderRow = {
   distanceMeters: number | null;
   latitude: number | null;
   longitude: number | null;
+  deviceLatitude: number | null;
+  deviceLongitude: number | null;
+  deviceAccuracyMeters: number | null;
+  gpsMismatchMeters: number | null;
   totalCents: number;
   deliveryFeeCents: number;
   depositCents: number;
@@ -150,11 +154,12 @@ const ACTIVE = new Set([
   "OUT_FOR_DELIVERY",
 ]);
 
-function whatsappHref(phone: string | null) {
+function whatsappHref(phone: string | null, text?: string) {
   const digits = (phone ?? "").replace(/\D/g, "");
   if (!digits) return null;
   const full = digits.length === 10 ? `52${digits}` : digits;
-  return `https://wa.me/${full}`;
+  const base = `https://wa.me/${full}`;
+  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 }
 
 function statusClass(status: string) {
@@ -541,6 +546,42 @@ export function PedidosPage() {
                         ) : null}
                       </p>
                     ) : null}
+                    {order.fulfillment === "DELIVERY" && order.gpsMismatchMeters != null ? (
+                      order.gpsMismatchMeters > 300 ? (
+                        <div className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
+                          <p className="font-semibold">
+                            La ubicación GPS del cliente está a {distanceLabel(order.gpsMismatchMeters)} de la
+                            dirección.
+                          </p>
+                          <p>Confirma la dirección antes de salir.</p>
+                          {order.customerPhone ? (
+                            <a
+                              href={
+                                whatsappHref(
+                                  order.customerPhone,
+                                  `Hola ${order.customerName}, recibimos tu pedido #${order.number} con la dirección "${
+                                    order.deliveryAddress ?? ""
+                                  }". La ubicación GPS con la que se hizo el pedido está a ${distanceLabel(
+                                    order.gpsMismatchMeters,
+                                  )} de esa dirección. ¿Nos confirmas la dirección correcta?`,
+                                ) ?? undefined
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-1 inline-block font-semibold text-pine underline"
+                            >
+                              Contactar por WhatsApp
+                            </a>
+                          ) : (
+                            <p className="mt-1 text-brick">El cliente no tiene WhatsApp registrado.</p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-moss">
+                          GPS coincide · {distanceLabel(order.gpsMismatchMeters)}
+                        </p>
+                      )
+                    ) : null}
                     {pending > 0 && order.kitchenRequiredCents > 0 ? (
                       <p className={`mt-1 text-xs ${order.paymentHoldExpired ? "text-brick" : "text-copper"}`}>
                         Para cocina faltan {money(Math.max(0, order.kitchenRequiredCents - order.paidCents))}
@@ -671,6 +712,37 @@ export function PedidosPage() {
                   </>
                 ) : null}
               </p>
+            ) : null}
+            {quote.detail.fulfillment === "DELIVERY" &&
+            quote.detail.gpsMismatchMeters != null &&
+            quote.detail.gpsMismatchMeters > 300 ? (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <p className="font-semibold">
+                  El GPS del cliente está a {distanceLabel(quote.detail.gpsMismatchMeters)} de la dirección.
+                </p>
+                <p>Confirma la dirección por WhatsApp antes de aceptar.</p>
+                {quote.detail.customer.phone ? (
+                  <a
+                    href={
+                      whatsappHref(
+                        quote.detail.customer.phone,
+                        `Hola ${quote.detail.customer.name}, tu pedido #${quote.detail.number} tiene la dirección "${
+                          quote.detail.deliveryAddress ?? ""
+                        }", pero tu ubicación GPS está a ${distanceLabel(
+                          quote.detail.gpsMismatchMeters,
+                        )} de esa dirección. ¿Nos confirmas la dirección correcta?`,
+                      ) ?? undefined
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block font-semibold text-pine underline"
+                  >
+                    Contactar por WhatsApp
+                  </a>
+                ) : (
+                  <p className="mt-1 text-brick">El cliente no tiene WhatsApp registrado.</p>
+                )}
+              </div>
             ) : null}
             <div className="space-y-2">
               {quote.lines.map((line, index) => (

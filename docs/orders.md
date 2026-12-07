@@ -376,6 +376,18 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## GPS y contacto por WhatsApp
+
+- Al crear un pedido de entrega se guarda la ubicación del dispositivo, su
+  precisión y la distancia entre esa ubicación y la dirección del pedido.
+- Si el GPS está a más de 300 m de la dirección, **Pedidos** muestra un aviso
+  y un botón **Contactar por WhatsApp** con un mensaje que pide confirmar la
+  dirección.
+- La notificación de Telegram también incluye la distancia y el enlace de
+  WhatsApp cuando hay discrepancia.
+- El operador siempre puede abrir el WhatsApp del cliente desde la tarjeta del
+  pedido.
+
 ## Cotización y envío
 
 - Al cotizar un pedido de entrega, el operador puede ajustar el **Envío** o

@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'d36c3d5a1506cf28f36715a08221f61a06c3e11e0c2c6596bc837ced70738610'>;
+  StorageHashBase<'f9823bc2f6efed5fedab61f90777cda1688ed5f2ed4f993075eab5be2cec07d9'>;
 export type ExecutionHash =
   ExecutionHashBase<'1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5'>;
 export type ProfileHash =
@@ -1081,9 +1081,13 @@ export namespace Models {
     deliveryAddress: FieldOutputTypes['public']['Order']['deliveryAddress'];
     deliveryFeeCents: FieldOutputTypes['public']['Order']['deliveryFeeCents'];
     depositCents: FieldOutputTypes['public']['Order']['depositCents'];
+    deviceAccuracyMeters: FieldOutputTypes['public']['Order']['deviceAccuracyMeters'];
+    deviceLatitude: FieldOutputTypes['public']['Order']['deviceLatitude'];
+    deviceLongitude: FieldOutputTypes['public']['Order']['deviceLongitude'];
     discountCents: FieldOutputTypes['public']['Order']['discountCents'];
     distanceMeters: FieldOutputTypes['public']['Order']['distanceMeters'];
     fulfillment: FieldOutputTypes['public']['Order']['fulfillment'];
+    gpsMismatchMeters: FieldOutputTypes['public']['Order']['gpsMismatchMeters'];
     id: FieldOutputTypes['public']['Order']['id'];
     kitchenAt: FieldOutputTypes['public']['Order']['kitchenAt'];
     latitude: FieldOutputTypes['public']['Order']['latitude'];
@@ -3803,6 +3807,24 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly deviceAccuracyMeters: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly deviceLatitude: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly deviceLongitude: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly discountCents: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -3823,6 +3845,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly gpsMismatchMeters: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly id: {
@@ -8380,6 +8408,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly deviceAccuracyMeters: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly deviceLatitude: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly deviceLongitude: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
               readonly discountCents: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -8391,6 +8431,10 @@ type ContractBase = Omit<
               readonly fulfillment: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly gpsMismatchMeters: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly id: {
                 readonly nullable: false;
@@ -8596,9 +8640,13 @@ type ContractBase = Omit<
                 readonly deliveryAddress: { readonly column: 'deliveryAddress' };
                 readonly deliveryFeeCents: { readonly column: 'deliveryFeeCents' };
                 readonly depositCents: { readonly column: 'depositCents' };
+                readonly deviceAccuracyMeters: { readonly column: 'deviceAccuracyMeters' };
+                readonly deviceLatitude: { readonly column: 'deviceLatitude' };
+                readonly deviceLongitude: { readonly column: 'deviceLongitude' };
                 readonly discountCents: { readonly column: 'discountCents' };
                 readonly distanceMeters: { readonly column: 'distanceMeters' };
                 readonly fulfillment: { readonly column: 'fulfillment' };
+                readonly gpsMismatchMeters: { readonly column: 'gpsMismatchMeters' };
                 readonly id: { readonly column: 'id' };
                 readonly kitchenAt: { readonly column: 'kitchenAt' };
                 readonly latitude: { readonly column: 'latitude' };

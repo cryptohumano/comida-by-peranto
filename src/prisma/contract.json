@@ -4253,6 +4253,27 @@
                   "kind": "scalar"
                 }
               },
+              "deviceAccuracyMeters": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "deviceLatitude": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "deviceLongitude": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
               "discountCents": {
                 "nullable": false,
                 "type": {
@@ -4278,6 +4299,13 @@
                   "entityName": "order_fulfillment",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "gpsMismatchMeters": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
                 }
               },
               "id": {
@@ -4594,6 +4622,15 @@
                 "depositCents": {
                   "column": "depositCents"
                 },
+                "deviceAccuracyMeters": {
+                  "column": "deviceAccuracyMeters"
+                },
+                "deviceLatitude": {
+                  "column": "deviceLatitude"
+                },
+                "deviceLongitude": {
+                  "column": "deviceLongitude"
+                },
                 "discountCents": {
                   "column": "discountCents"
                 },
@@ -4602,6 +4639,9 @@
                 },
                 "fulfillment": {
                   "column": "fulfillment"
+                },
+                "gpsMismatchMeters": {
+                  "column": "gpsMismatchMeters"
                 },
                 "id": {
                   "column": "id"
@@ -10259,6 +10299,21 @@
                   },
                   "nullable": false
                 },
+                "deviceAccuracyMeters": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "deviceLatitude": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "deviceLongitude": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
                 "discountCents": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -10283,6 +10338,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "gpsMismatchMeters": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/uuid@1",
@@ -13191,7 +13251,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d36c3d5a1506cf28f36715a08221f61a06c3e11e0c2c6596bc837ced70738610"
+    "storageHash": "f9823bc2f6efed5fedab61f90777cda1688ed5f2ed4f993075eab5be2cec07d9"
   },
   "execution": {
     "executionHash": "1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5",

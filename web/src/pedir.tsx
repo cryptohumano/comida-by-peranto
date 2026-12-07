@@ -194,6 +194,7 @@ export function PedirPage() {
     Record<string, { status: "checking" | "ok" | "far" | "error"; message?: string }>
   >({});
   const [deletingAddressId, setDeletingAddressId] = useState("");
+  const [devicePoint, setDevicePoint] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [scheduledFor, setScheduledFor] = useState(() => mexicoDateTimeInput(new Date(Date.now() + 60 * 60_000)));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -564,6 +565,14 @@ export function PedirPage() {
     });
   }
 
+  function rememberDevice(position: GeolocationPosition) {
+    setDevicePoint({
+      lat: position.coords.latitude,
+      lng: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+    });
+  }
+
   function locate() {
     if (linkCoords) {
       validateLinkGps(linkCoords);
@@ -577,6 +586,7 @@ export function PedirPage() {
     setLocationState("Ubicando…");
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        rememberDevice(position);
         setCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
         setLocationState(
           `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)} · precisión ${Math.round(position.coords.accuracy)} m`,
@@ -598,6 +608,7 @@ export function PedirPage() {
     setMapsNote("Ubicando…");
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        rememberDevice(position);
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         setCoords(point);
         setLinkCoords(null);
@@ -646,6 +657,7 @@ export function PedirPage() {
     setAddressChecks((current) => ({ ...current, [row.id]: { status: "checking" } }));
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        rememberDevice(position);
         const device = { lat: position.coords.latitude, lng: position.coords.longitude };
         const distance = distanceMeters(device, { lat: row.latitude!, lng: row.longitude! });
         const tolerance = Math.max(300, position.coords.accuracy * 2);
@@ -700,6 +712,7 @@ export function PedirPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        rememberDevice(position);
         const device = { lat: position.coords.latitude, lng: position.coords.longitude };
         const distance = distanceMeters(device, point);
         const tolerance = Math.max(300, position.coords.accuracy * 2);
@@ -721,6 +734,7 @@ export function PedirPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        rememberDevice(position);
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         setCoords(point);
         setLinkCoords(null);
@@ -808,6 +822,13 @@ export function PedirPage() {
           deliveryAddress: delivery?.address ?? "",
           ...(delivery && delivery.latitude != null && delivery.longitude != null
             ? { latitude: delivery.latitude, longitude: delivery.longitude }
+            : {}),
+          ...(delivery && devicePoint
+            ? {
+                deviceLatitude: devicePoint.lat,
+                deviceLongitude: devicePoint.lng,
+                deviceAccuracyMeters: Math.round(devicePoint.accuracy),
+              }
             : {}),
           notes: notes.trim(),
         }),

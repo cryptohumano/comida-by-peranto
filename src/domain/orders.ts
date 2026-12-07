@@ -501,6 +501,9 @@ export async function createOrderRequest(
     deliveryAddress?: string;
     latitude?: number | null;
     longitude?: number | null;
+    deviceLatitude?: number | null;
+    deviceLongitude?: number | null;
+    deviceAccuracyMeters?: number | null;
     notes?: string;
   },
 ) {
@@ -546,6 +549,10 @@ export async function createOrderRequest(
   let distanceMeters: number | null = null;
   let latitude: number | null = null;
   let longitude: number | null = null;
+  let deviceLatitude: number | null = null;
+  let deviceLongitude: number | null = null;
+  let deviceAccuracyMeters: number | null = null;
+  let gpsMismatchMeters: number | null = null;
   if (fulfillment === "DELIVERY") {
     if (!env.delivery.configured) throw new AppError("La entrega no está configurada");
     if (!input.deliveryAddress?.trim()) {
@@ -567,6 +574,29 @@ export async function createOrderRequest(
       throw new AppError("Tu dirección está fuera del radio de entrega");
     }
     distanceMeters = Math.round(distanceBetween(point, center));
+    if (input.deviceLatitude != null || input.deviceLongitude != null) {
+      if (
+        typeof input.deviceLatitude !== "number" ||
+        typeof input.deviceLongitude !== "number" ||
+        !Number.isFinite(input.deviceLatitude) ||
+        !Number.isFinite(input.deviceLongitude) ||
+        input.deviceLatitude < -90 ||
+        input.deviceLatitude > 90 ||
+        input.deviceLongitude < -180 ||
+        input.deviceLongitude > 180
+      ) {
+        throw new AppError("El GPS del cliente no es válido");
+      }
+      deviceLatitude = input.deviceLatitude;
+      deviceLongitude = input.deviceLongitude;
+      deviceAccuracyMeters =
+        typeof input.deviceAccuracyMeters === "number" && Number.isFinite(input.deviceAccuracyMeters)
+          ? Math.max(0, Math.round(input.deviceAccuracyMeters))
+          : null;
+      gpsMismatchMeters = Math.round(
+        distanceBetween(point, { lat: input.deviceLatitude, lng: input.deviceLongitude }),
+      );
+    }
     deliveryFeeCents = subtotalCents >= service.freeDeliveryAboveCents ? 0 : service.deliveryFeeCents;
   }
 
@@ -592,6 +622,10 @@ export async function createOrderRequest(
     latitude,
     longitude,
     distanceMeters,
+    deviceLatitude,
+    deviceLongitude,
+    deviceAccuracyMeters,
+    gpsMismatchMeters,
     subtotalCents,
     deliveryFeeCents,
     totalCents,
@@ -1274,6 +1308,10 @@ async function orderSummary(order: {
   distanceMeters: number | null;
   latitude: number | null;
   longitude: number | null;
+  deviceLatitude: number | null;
+  deviceLongitude: number | null;
+  deviceAccuracyMeters: number | null;
+  gpsMismatchMeters: number | null;
   subtotalCents: number;
   deliveryFeeCents: number;
   totalCents: number;
@@ -1300,6 +1338,10 @@ async function orderSummary(order: {
     distanceMeters: order.distanceMeters,
     latitude: order.latitude,
     longitude: order.longitude,
+    deviceLatitude: order.deviceLatitude,
+    deviceLongitude: order.deviceLongitude,
+    deviceAccuracyMeters: order.deviceAccuracyMeters,
+    gpsMismatchMeters: order.gpsMismatchMeters,
     subtotalCents: order.subtotalCents,
     deliveryFeeCents: order.deliveryFeeCents,
     totalCents: order.totalCents,

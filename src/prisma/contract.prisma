@@ -778,6 +778,10 @@ model Order {
   latitude          Float?
   longitude         Float?
   distanceMeters    Int?
+  deviceLatitude    Float?
+  deviceLongitude   Float?
+  deviceAccuracyMeters Int?
+  gpsMismatchMeters Int?
   subtotalCents     Int              @default(0)
   deliveryFeeCents  Int              @default(0)
   discountCents     Int              @default(0)

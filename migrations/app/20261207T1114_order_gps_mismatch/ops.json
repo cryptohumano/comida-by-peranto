@@ -1,0 +1,242 @@
+[
+  {
+    "id": "column.public.Order.deviceAccuracyMeters",
+    "label": "Add column \"deviceAccuracyMeters\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deviceAccuracyMeters",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deviceAccuracyMeters\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceAccuracyMeters"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deviceAccuracyMeters\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deviceAccuracyMeters\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"deviceAccuracyMeters\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deviceAccuracyMeters\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceAccuracyMeters"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deviceAccuracyMeters\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"deviceAccuracyMeters\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceAccuracyMeters",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.deviceLatitude",
+    "label": "Add column \"deviceLatitude\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deviceLatitude",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deviceLatitude\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLatitude"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deviceLatitude\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deviceLatitude\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"deviceLatitude\" float8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deviceLatitude\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLatitude"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deviceLatitude\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"deviceLatitude\" has type \"double precision\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLatitude",
+          "double precision"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.deviceLongitude",
+    "label": "Add column \"deviceLongitude\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deviceLongitude",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deviceLongitude\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLongitude"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deviceLongitude\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deviceLongitude\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"deviceLongitude\" float8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deviceLongitude\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLongitude"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deviceLongitude\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"deviceLongitude\" has type \"double precision\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "deviceLongitude",
+          "double precision"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.gpsMismatchMeters",
+    "label": "Add column \"gpsMismatchMeters\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "gpsMismatchMeters",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"gpsMismatchMeters\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "gpsMismatchMeters"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"gpsMismatchMeters\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"gpsMismatchMeters\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"gpsMismatchMeters\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"gpsMismatchMeters\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "gpsMismatchMeters"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"gpsMismatchMeters\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"gpsMismatchMeters\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "gpsMismatchMeters",
+          "integer"
+        ]
+      }
+    ]
+  }
+]

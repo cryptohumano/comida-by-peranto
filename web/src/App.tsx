@@ -320,9 +320,14 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
 
   return (
     <div className={flat ? "" : "rounded-3xl border border-line bg-card p-6 shadow-sm"}>
-      <h2 className="type-h2">Entrar con Google</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="type-h2">Entra fácil con Google</h2>
+        <span className="rounded-full bg-[#e8f3ed] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-moss uppercase">
+          Recomendado
+        </span>
+      </div>
       <p className="mt-1 text-sm text-ink/60">
-        Para clientes. Tus tickets y lealtad quedan en tu cuenta.
+        Sin contraseña. Tus pedidos y lealtad quedan en tu cuenta. Después puedes vincular tu credencial CiGo.
       </p>
       <div id="google-signin" className="mt-4 flex justify-center" />
       {busy ? <p className="mt-2 text-sm text-ink/60">Conectando…</p> : null}
@@ -441,7 +446,7 @@ function LoginPage() {
           </NavLink>
         </div>
         <p className="relative text-xs text-[#e7c7a4]">
-          Clientes con CiGo, Aura o Google. Personal con su DID o correo.
+          Clientes con Google; CiGo y Aura para tu credencial. Personal con DID o correo.
         </p>
       </section>
 
@@ -469,13 +474,15 @@ function LoginPage() {
             </div>
 
             <div className="mt-5 space-y-4">
-              <CigoLogin flat onEnter={(next) => void enter(next)} />
+              <GoogleLoginButton flat onEnter={(next) => void enter(next)} />
 
               <div className="flex items-center gap-3">
                 <span className="h-px flex-1 bg-line" />
-                <span className="text-[10px] tracking-[0.18em] text-ink/35 uppercase">o</span>
+                <span className="text-[10px] tracking-[0.18em] text-ink/35 uppercase">o con tu credencial</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
+
+              <CigoLogin flat onEnter={(next) => void enter(next)} />
 
               <div>
                 <button
@@ -501,8 +508,6 @@ function LoginPage() {
                   </select>
                 </details>
               </div>
-
-              <GoogleLoginButton flat onEnter={(next) => void enter(next)} />
 
               <details className="rounded-xl border border-line bg-paper px-3 py-2">
                 <summary className="cursor-pointer text-sm font-semibold text-ink/70">

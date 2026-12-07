@@ -376,6 +376,20 @@ Cuentas nuevas:
 - A futuro, la credencial verificable de CiGo preservará el precio de ruta en
   pedidos en línea.
 
+## Precios con credencial
+
+- Un producto puede tener uno o varios **precios con credencial**.
+- En **Inventario → Catálogo → Ficha** se elige la credencial (por ejemplo
+  CiGo Member), el precio y una etiqueta.
+- El menú muestra el precio especial como precio de la beta; si el cliente
+  tiene la credencial activa, ese es el precio que paga.
+- El servidor valida la credencial al crear o cotizar el pedido; no confía en
+  el precio que manda el navegador.
+- Los clientes sin credencial ven el precio normal y un llamado a unirse a la
+  beta.
+- El login con Google aparece primero como acceso fácil; CiGo/Aura quedan como
+  vinculación de credencial.
+
 ## Reseñas de productos
 
 - Solo el cliente que pidió puede calificar un producto de un pedido

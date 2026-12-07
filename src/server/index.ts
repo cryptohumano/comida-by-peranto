@@ -201,6 +201,7 @@ import {
 } from "../domain/issuer.ts";
 import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, shopBackup } from "../domain/shop-data.ts";
 import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
+import { CREDENTIAL_PRICE_OPTIONS, credentialPriceLabel } from "../domain/credential-prices.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
 import { notify, notifyMessage } from "../domain/notifications.ts";
 import {
@@ -650,6 +651,51 @@ async function credentialForCustomer(customerId: string) {
   if (own) return own;
   if (!customer.did) return null;
   return db.orm.public.IssuedCredential.where({ subjectDid: customer.did, status: "ACTIVE" }).first();
+}
+
+async function credentialSchemasForCustomer(client: Tx | typeof db, customerId: string) {
+  const customer = await client.orm.public.Actor.where({ id: customerId }).select("did").first();
+  const [own, byDid] = await Promise.all([
+    client.orm.public.IssuedCredential.where({ actorId: customerId, status: "ACTIVE" })
+      .select("schemaKey")
+      .all(),
+    customer?.did
+      ? client.orm.public.IssuedCredential.where({ subjectDid: customer.did, status: "ACTIVE" })
+          .select("schemaKey")
+          .all()
+      : Promise.resolve([]),
+  ]);
+  return new Set([...own, ...byDid].map((row) => row.schemaKey));
+}
+
+function credentialPriceRulesByItem(
+  rows: { itemId: string; schemaKey: string; label: string; priceCents: number }[],
+) {
+  const byItem = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const current = byItem.get(row.itemId) ?? [];
+    current.push(row);
+    byItem.set(row.itemId, current);
+  }
+  return byItem;
+}
+
+function bestCredentialRule(
+  rules: { itemId: string; schemaKey: string; label: string; priceCents: number }[],
+  schemas?: Set<string>,
+) {
+  const candidates = schemas ? rules.filter((rule) => schemas.has(rule.schemaKey)) : [];
+  return candidates.reduce<typeof rules[number] | null>(
+    (best, rule) => (best === null || rule.priceCents < best.priceCents ? rule : best),
+    null,
+  );
+}
+
+function bestCredentialTeaser(rules: { itemId: string; schemaKey: string; label: string; priceCents: number }[]) {
+  return rules.reduce<typeof rules[number] | null>(
+    (best, rule) => (best === null || rule.priceCents < best.priceCents ? rule : best),
+    null,
+  );
 }
 
 async function credentialDelivery(c: Context, jwt: string, subjectDid: string) {
@@ -1183,13 +1229,14 @@ app.get("/api/dashboard", async (c) => {
 app.get("/api/items", async (c) => {
   await requireActor(c, "inventory.read");
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  const [items, pictured, recipes, sales] = await Promise.all([
+  const [items, pictured, recipes, sales, credentialRows] = await Promise.all([
     db.orm.public.Item.orderBy((item) => item.sortOrder.asc()).orderBy((item) => item.name.asc())
       .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "seasonal", "sortOrder", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
     db.orm.public.SaleLine.include("sale", (sale) => sale.select("status", "createdAt")).all(),
+    db.orm.public.ItemCredentialPrice.orderBy((row) => row.priceCents.asc()).all(),
   ]);
   const costOf = new Map(items.map((item) => [item.id, item.costCents]));
   const recipeCost = new Map<string, number>();
@@ -1202,6 +1249,7 @@ app.get("/api/items", async (c) => {
     sold.set(line.itemId, (sold.get(line.itemId) ?? 0) + line.qtyMilli);
   }
   const recipeProducts = new Set(recipes.map((line) => line.productId));
+  const credentialByItem = credentialPriceRulesByItem(credentialRows);
   const promos = await activePromotionsByItem(db);
   return c.json({
     items: items.map((item) => {
@@ -1217,6 +1265,7 @@ app.get("/api/items", async (c) => {
         recipeCostCents: item.kind === "PRODUCTO" && recipeCost.has(item.id) ? recipeCost.get(item.id) ?? 0 : null,
         hasRecipe: item.kind === "PRODUCTO" && recipeProducts.has(item.id),
         soldMilli30: sold.get(item.id) ?? 0,
+        credentialPrices: item.kind === "PRODUCTO" ? (credentialByItem.get(item.id) ?? []) : [],
       };
     }),
   });
@@ -1335,6 +1384,25 @@ app.patch("/api/items/:id", async (c) => {
   if (body.sortOrder !== undefined) {
     data.sortOrder = Math.max(0, assertInt(body.sortOrder, "Orden del menú"));
   }
+  let credentialPrices: { schemaKey: string; label: string; priceCents: number }[] | undefined;
+  if (body.credentialPrices !== undefined) {
+    if (!Array.isArray(body.credentialPrices)) throw new AppError("Los precios con credencial no son válidos");
+    const allowed = new Set(CREDENTIAL_PRICE_OPTIONS.map((option) => option.id));
+    const seen = new Set<string>();
+    credentialPrices = body.credentialPrices.map((raw) => {
+      if (!raw || typeof raw !== "object") throw new AppError("Precio con credencial inválido");
+      const rule = raw as Record<string, unknown>;
+      const schemaKey = text(rule.schemaKey, "Credencial");
+      if (!allowed.has(schemaKey as (typeof CREDENTIAL_PRICE_OPTIONS)[number]["id"])) {
+        throw new AppError("Esa credencial no está disponible");
+      }
+      if (seen.has(schemaKey)) throw new AppError("Hay una credencial repetida");
+      seen.add(schemaKey);
+      const priceCents = Math.max(1, assertInt(rule.priceCents, "Precio con credencial"));
+      const label = optionalText(rule.label)?.slice(0, 40) ?? "";
+      return { schemaKey, label, priceCents };
+    });
+  }
   const item = await db.transaction(async (tx) => {
     const current = await tx.orm.public.Item.where({ id }).first();
     if (!current) throw new AppError("Artículo no encontrado", 404);
@@ -1347,6 +1415,12 @@ app.patch("/api/items/:id", async (c) => {
       data.imageRev = data.imageData ? Math.max(1, current.imageRev + 1) : 0;
     }
     await tx.orm.public.Item.where({ id }).update(data);
+    if (credentialPrices) {
+      await tx.orm.public.ItemCredentialPrice.where({ itemId: id }).deleteAll();
+      for (const rule of credentialPrices) {
+        await tx.orm.public.ItemCredentialPrice.create({ itemId: id, ...rule });
+      }
+    }
     await audit(tx, { actorId: actor.id, action: "catalog.update", entity: "Item", entityId: id });
     return tx.orm.public.Item.where({ id }).first();
   });
@@ -2605,8 +2679,8 @@ app.get("/api/permissions", async (c) => {
   return c.json({ matrix: permissionMatrix() });
 });
 
-async function menuItems() {
-  const [items, pictured, promos, reviewRows] = await Promise.all([
+async function menuItems(customerId?: string) {
+  const [items, pictured, promos, reviewRows, credentialRows] = await Promise.all([
     db.orm.public.Item.where({ kind: "PRODUCTO", active: true })
       .orderBy((item) => item.sortOrder.asc())
       .orderBy((item) => item.name.asc())
@@ -2615,6 +2689,7 @@ async function menuItems() {
     picturedRevs(),
     activePromotionsByItem(db),
     db.orm.public.ItemReview.where({ status: "PUBLISHED" }).select("itemId", "rating").all(),
+    db.orm.public.ItemCredentialPrice.select("itemId", "schemaKey", "label", "priceCents").all(),
   ]);
   const ratings = new Map<string, { sum: number; count: number }>();
   for (const row of reviewRows) {
@@ -2623,12 +2698,18 @@ async function menuItems() {
     current.count += 1;
     ratings.set(row.itemId, current);
   }
+  const credentialByItem = credentialPriceRulesByItem(credentialRows);
+  const customerSchemas = customerId ? await credentialSchemasForCustomer(db, customerId) : undefined;
   return items.map((item) => {
     const promo = promos.get(item.id);
     const basePriceCents = item.priceCents;
     const unitPriceCents = promo ? effectiveUnitPriceCents(basePriceCents, promo) : basePriceCents;
     const onPromo = promo && unitPriceCents < basePriceCents;
     const rating = ratings.get(item.id);
+    const credentialRules = credentialByItem.get(item.id) ?? [];
+    const eligibleRule = bestCredentialRule(credentialRules, customerSchemas);
+    const teaserRule = bestCredentialTeaser(credentialRules);
+    const shownRule = eligibleRule ?? teaserRule;
     return {
       id: item.id,
       sku: item.sku,
@@ -2645,6 +2726,11 @@ async function menuItems() {
       deliveryPriceCents: item.deliveryPriceCents,
       uberPriceCents: item.uberPriceCents,
       seasonal: item.seasonal,
+      credentialPriceCents: eligibleRule?.priceCents ?? null,
+      credentialTeaserPriceCents: teaserRule?.priceCents ?? null,
+      credentialLabel: shownRule ? shownRule.label || credentialPriceLabel(shownRule.schemaKey) : null,
+      credentialSchemaKey: shownRule?.schemaKey ?? null,
+      credentialEligible: Boolean(eligibleRule),
       ratingCount: rating?.count ?? 0,
       ratingAvg: rating ? Math.round((rating.sum / rating.count) * 10) / 10 : 0,
       listPriceCents: onPromo ? basePriceCents : null,
@@ -2702,7 +2788,10 @@ app.get("/api/public/coverage", (c) => {
 app.get("/api/menu", async (c) => {
   const actor = await requireActor(c, "menu.read");
   const loyalty = actor.role === "CLIENTE" ? await db.transaction((tx) => loyaltyCard(tx, actor.id)) : null;
-  const [items, promotions] = await Promise.all([menuItems(), livePromotionSummaries(db)]);
+  const [items, promotions] = await Promise.all([
+    menuItems(actor.role === "CLIENTE" ? actor.id : undefined),
+    livePromotionSummaries(db),
+  ]);
   return c.json({ items, promotions, loyalty });
 });
 
@@ -2721,11 +2810,12 @@ function visitWhen(date: Date) {
 app.get("/api/me/checkout", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("El checkout es de clientes", 403);
-  const [addresses, beta] = await Promise.all([
+  const [addresses, beta, credentialSchemas] = await Promise.all([
     db.orm.public.CustomerAddress.where({ actorId: actor.id })
       .orderBy((row) => row.createdAt.asc())
       .all(),
     db.orm.public.BetaInterest.where({ actorId: actor.id }).first(),
+    credentialSchemasForCustomer(db, actor.id),
   ]);
   const delivery = env.delivery;
   return c.json({
@@ -2745,6 +2835,7 @@ app.get("/api/me/checkout", async (c) => {
           updatedAt: beta.updatedAt.toISOString(),
         }
       : null,
+    credentialSchemas: [...credentialSchemas],
     coverage:
       delivery.configured && delivery.lat != null && delivery.lng != null
         ? {

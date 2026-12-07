@@ -1,0 +1,199 @@
+[
+  {
+    "id": "table.ItemCredentialPrice",
+    "label": "Create table \"ItemCredentialPrice\"",
+    "summary": "Creates table \"ItemCredentialPrice\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ItemCredentialPrice"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ItemCredentialPrice\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemCredentialPrice\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ItemCredentialPrice\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ItemCredentialPrice\"",
+        "sql": "CREATE TABLE \"public\".\"ItemCredentialPrice\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"itemId\" uuid NOT NULL,\n  \"label\" text DEFAULT '' NOT NULL,\n  \"priceCents\" int4 NOT NULL,\n  \"schemaKey\" text NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ItemCredentialPrice_nonnegative_e06f6a4c\" CHECK (\"priceCents\" >= 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ItemCredentialPrice\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemCredentialPrice\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ItemCredentialPrice\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.ItemCredentialPrice.ItemCredentialPrice_itemId_schemaKey_key",
+    "label": "Add unique constraint on \"ItemCredentialPrice\" (itemId, schemaKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ItemCredentialPrice_itemId_schemaKey_key",
+        "table": "ItemCredentialPrice"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ItemCredentialPrice_itemId_schemaKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemCredentialPrice_itemId_schemaKey_key",
+          "public",
+          "\"public\".\"ItemCredentialPrice\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ItemCredentialPrice_itemId_schemaKey_key\" on \"ItemCredentialPrice\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ItemCredentialPrice_itemId_schemaKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"ItemCredentialPrice\" ADD CONSTRAINT \"ItemCredentialPrice_itemId_schemaKey_key\" UNIQUE (\"itemId\", \"schemaKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ItemCredentialPrice_itemId_schemaKey_key\" exists on (itemId, schemaKey)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ItemCredentialPrice_itemId_schemaKey_key",
+          "public",
+          "\"public\".\"ItemCredentialPrice\"",
+          "u",
+          "[\"itemId\",\"schemaKey\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ItemCredentialPrice.ItemCredentialPrice_itemId_idx_41357140",
+    "label": "Create index \"ItemCredentialPrice_itemId_idx_41357140\" on \"ItemCredentialPrice\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ItemCredentialPrice_itemId_idx_41357140",
+        "table": "ItemCredentialPrice"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ItemCredentialPrice_itemId_idx_41357140\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ItemCredentialPrice_itemId_idx_41357140\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ItemCredentialPrice_itemId_idx_41357140\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ItemCredentialPrice_itemId_idx_41357140\"",
+        "sql": "CREATE INDEX \"ItemCredentialPrice_itemId_idx_41357140\" ON \"public\".\"ItemCredentialPrice\" (\"itemId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ItemCredentialPrice_itemId_idx_41357140\" exists on \"ItemCredentialPrice\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ItemCredentialPrice_itemId_idx_41357140\"",
+          "i",
+          "I",
+          "\"public\".\"ItemCredentialPrice\"",
+          "btree",
+          "[\"itemId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ItemCredentialPrice.ItemCredentialPrice_itemId_fkey",
+    "label": "Add foreign key \"ItemCredentialPrice_itemId_fkey\" on \"ItemCredentialPrice\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ItemCredentialPrice_itemId_fkey",
+        "table": "ItemCredentialPrice"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ItemCredentialPrice_itemId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ItemCredentialPrice_itemId_fkey",
+          "public",
+          "\"public\".\"ItemCredentialPrice\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ItemCredentialPrice_itemId_fkey\" on \"ItemCredentialPrice\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ItemCredentialPrice_itemId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ItemCredentialPrice\"\nADD CONSTRAINT \"ItemCredentialPrice_itemId_fkey\"\nFOREIGN KEY (\"itemId\")\nREFERENCES \"public\".\"Item\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ItemCredentialPrice_itemId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ItemCredentialPrice_itemId_fkey",
+          "public",
+          "\"public\".\"ItemCredentialPrice\"",
+          "f",
+          "[\"itemId\"]",
+          "\"public\".\"Item\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

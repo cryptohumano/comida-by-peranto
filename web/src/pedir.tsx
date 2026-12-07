@@ -24,6 +24,10 @@ type MenuItem = {
   deliveryPriceCents: number | null;
   uberPriceCents: number;
   seasonal: boolean;
+  credentialPriceCents: number | null;
+  credentialTeaserPriceCents: number | null;
+  credentialLabel: string | null;
+  credentialEligible: boolean;
   ratingCount: number;
   ratingAvg: number;
   hasImage: boolean;
@@ -50,6 +54,7 @@ type CheckoutData = {
   customer: { id: string; displayName: string; email: string | null; phone: string | null; did: string | null };
   addresses: CustomerAddress[];
   beta: BetaState | null;
+  credentialSchemas: string[];
   coverage: {
     center: { lat: number; lng: number };
     radiusMeters: number;
@@ -128,10 +133,14 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function itemPrice(item: MenuItem, fulfillment: "DELIVERY" | "PICKUP") {
-  if (fulfillment === "DELIVERY" && item.deliveryPriceCents && item.deliveryPriceCents > 0) {
-    return item.deliveryPriceCents;
+  const channel =
+    fulfillment === "DELIVERY" && item.deliveryPriceCents && item.deliveryPriceCents > 0
+      ? item.deliveryPriceCents
+      : item.priceCents;
+  if (item.credentialEligible && item.credentialPriceCents != null) {
+    return Math.min(channel, item.credentialPriceCents);
   }
-  return item.priceCents;
+  return channel;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -201,6 +210,7 @@ export function PedirPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const service = catalog?.services.find((row) => row.id === serviceType) ?? catalog?.services[0] ?? null;
+  const hasMemberCredential = checkout?.credentialSchemas?.includes("peranto:Member:v1") ?? false;
 
   async function load() {
     const [menu, config, mine, profile] = await Promise.all([
@@ -921,6 +931,24 @@ export function PedirPage() {
                               {item.ratingCount === 1 ? "reseña" : "reseñas"}
                             </p>
                           ) : null}
+                          {item.credentialEligible && item.credentialPriceCents != null ? (
+                            <p className="mt-1 text-[11px] font-semibold text-moss">
+                              Precio {item.credentialLabel ?? "con credencial"} aplicado
+                            </p>
+                          ) : item.credentialTeaserPriceCents != null ? (
+                            <p className="mt-1 text-[11px] text-copper">
+                              Con {item.credentialLabel ?? "credencial"}: {money(item.credentialTeaserPriceCents)} ·{" "}
+                              <button
+                                type="button"
+                                className="underline"
+                                onClick={() =>
+                                  document.getElementById("beta-cigo")?.scrollIntoView({ behavior: "smooth", block: "center" })
+                                }
+                              >
+                                únete a la beta
+                              </button>
+                            </p>
+                          ) : null}
                           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink/45">
                             <span>Ruta {money(item.priceCents)}</span>
                             <span>Entrega {money(item.deliveryPriceCents ?? item.priceCents)}</span>
@@ -1239,30 +1267,38 @@ export function PedirPage() {
                 </p>
               </div>
 
-              <div className="mt-3 rounded-2xl border border-line bg-card p-4 shadow-sm">
+              <div id="beta-cigo" className="mt-3 scroll-mt-24 rounded-2xl border border-line bg-card p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[10px] font-semibold tracking-[0.18em] text-copper uppercase">03 / Credencial</p>
                     <h2 className="mt-1 text-lg font-semibold text-ink">Precio de ruta con CiGo</h2>
                   </div>
-                  {checkout?.customer.did ? (
+                  {hasMemberCredential ? (
                     <span className="shrink-0 rounded-full bg-[#e8f3ed] px-2 py-0.5 text-[11px] font-semibold text-moss">Vinculado</span>
                   ) : null}
                 </div>
-                {checkout?.customer.did ? (
+                {hasMemberCredential ? (
                   <>
                     <p className="mt-2 text-xs leading-relaxed text-ink/60">
-                      Tu credencial está vinculada. Cuando la beta esté activa, tus pedidos en línea respetarán el precio
-                      de ruta.
+                      Tu credencial Member está vinculada. Tus pedidos en línea ya respetan el precio de ruta.
                     </p>
-                    <p className="mt-1 truncate text-[11px] text-ink/45">{checkout.customer.did}</p>
+                    {checkout?.customer.did ? (
+                      <p className="mt-1 truncate text-[11px] text-ink/45">{checkout.customer.did}</p>
+                    ) : null}
                   </>
                 ) : (
                   <>
-                    <p className="mt-2 text-xs leading-relaxed text-ink/60">
-                      Vincula tu credencial Member de CiGo o tu Aura para que tu pedido en línea respete el precio de
-                      ruta cuando la beta esté activa.
-                    </p>
+                    {checkout?.customer.did ? (
+                      <p className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-xs text-[#6b4f00]">
+                        Tu DID está vinculado, pero todavía no tienes una credencial Member activa. Únete a la beta o
+                        vincúlala para acceder al precio especial.
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs leading-relaxed text-ink/60">
+                        Vincula tu credencial Member de CiGo o tu Aura para que tu pedido en línea respete el precio de
+                        ruta.
+                      </p>
+                    )}
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"

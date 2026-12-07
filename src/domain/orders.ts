@@ -6,6 +6,7 @@ import { audit } from "./ops.ts";
 import { nextNumber, postJournal, type SystemKey, type Tx } from "./ledger.ts";
 import { lineValue } from "./money.ts";
 import { channelPriceCents, type SalesChannel } from "./sales-channel.ts";
+import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts";
 import { mexicoDay } from "./stats.ts";
 
 const DAY_MS = 86_400_000;
@@ -406,10 +407,24 @@ async function serviceOf(tx: Tx, id: ServiceTypeId) {
   return service;
 }
 
+async function credentialSchemasFor(tx: Tx, customerId: string) {
+  const customer = await tx.orm.public.Actor.where({ id: customerId }).select("did").first();
+  const [own, byDid] = await Promise.all([
+    tx.orm.public.IssuedCredential.where({ actorId: customerId, status: "ACTIVE" }).select("schemaKey").all(),
+    customer?.did
+      ? tx.orm.public.IssuedCredential.where({ subjectDid: customer.did, status: "ACTIVE" })
+          .select("schemaKey")
+          .all()
+      : Promise.resolve([]),
+  ]);
+  return new Set([...own, ...byDid].map((row) => row.schemaKey));
+}
+
 async function priceLines(
   tx: Tx,
   fulfillment: Fulfillment,
   lines: OrderLineInput[],
+  credentialSchemas?: Set<string>,
 ) {
   const merged = new Map<string, { qtyMilli: number; notes: string }>();
   for (const line of lines) {
@@ -424,6 +439,16 @@ async function priceLines(
   }
   if (!merged.size) throw new AppError("El carrito está vacío");
   const channel = channelOf(fulfillment);
+  const [promos, credentialRows] = await Promise.all([
+    activePromotionsByItem(tx),
+    tx.orm.public.ItemCredentialPrice.select("itemId", "schemaKey", "priceCents").all(),
+  ]);
+  const credentialByItem = new Map<string, { schemaKey: string; priceCents: number }[]>();
+  for (const row of credentialRows) {
+    const current = credentialByItem.get(row.itemId) ?? [];
+    current.push(row);
+    credentialByItem.set(row.itemId, current);
+  }
   const priced: {
     itemId: string;
     name: string;
@@ -436,7 +461,19 @@ async function priceLines(
   for (const [itemId, line] of [...merged.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const item = await tx.orm.public.Item.where({ id: itemId }).forUpdate().first();
     if (!item || !item.active || item.kind !== "PRODUCTO") throw new AppError("Ese producto no está disponible");
-    const unitPriceCents = channelPriceCents(item, channel);
+    let unitPriceCents = channelPriceCents(item, channel);
+    if (channel === "RUTA") {
+      const promo = promos.get(item.id);
+      if (promo) unitPriceCents = effectiveUnitPriceCents(unitPriceCents, promo);
+    }
+    if (credentialSchemas?.size) {
+      const eligible = (credentialByItem.get(item.id) ?? []).filter((rule) =>
+        credentialSchemas.has(rule.schemaKey),
+      );
+      if (eligible.length) {
+        unitPriceCents = Math.min(unitPriceCents, ...eligible.map((rule) => rule.priceCents));
+      }
+    }
     if (unitPriceCents <= 0) throw new AppError(`${item.name} no tiene precio`);
     subtotalCents += lineValue(line.qtyMilli, unitPriceCents);
     priced.push({
@@ -496,7 +533,8 @@ export async function createOrderRequest(
   if (fulfillment === "PICKUP" && !service.pickupEnabled) throw new AppError("El servicio no tiene pickup");
   if (fulfillment === "DELIVERY" && !service.deliveryEnabled) throw new AppError("El servicio no tiene entrega");
 
-  const { priced, subtotalCents } = await priceLines(tx, fulfillment, input.lines);
+  const credentialSchemas = await credentialSchemasFor(tx, input.customerId);
+  const { priced, subtotalCents } = await priceLines(tx, fulfillment, input.lines, credentialSchemas);
   const min = fulfillment === "PICKUP" ? service.pickupMinOrderCents : service.deliveryMinOrderCents;
   if (subtotalCents < min) {
     throw new AppError(`El pedido mínimo es de $${(min / 100).toFixed(2)}`);
@@ -598,7 +636,8 @@ export async function quoteOrder(
     qtyMilli: line.qtyMilli,
     notes: line.notes ?? undefined,
   }));
-  const { priced, subtotalCents } = await priceLines(tx, order.fulfillment, lines);
+  const credentialSchemas = await credentialSchemasFor(tx, order.customerId);
+  const { priced, subtotalCents } = await priceLines(tx, order.fulfillment, lines, credentialSchemas);
   const service = await serviceOf(tx, order.serviceType as ServiceTypeId);
   const deliveryFeeCents =
     order.fulfillment === "DELIVERY"

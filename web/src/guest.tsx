@@ -52,6 +52,10 @@ type MenuItem = {
   deliveryPriceCents: number;
   uberPriceCents: number;
   seasonal: boolean;
+  credentialPriceCents: number | null;
+  credentialTeaserPriceCents: number | null;
+  credentialLabel: string | null;
+  credentialEligible: boolean;
   ratingCount: number;
   ratingAvg: number;
   listPriceCents?: number | null;
@@ -60,16 +64,24 @@ type MenuItem = {
   imageRev: number;
 };
 
+function effectiveMenuPrice(item: MenuItem) {
+  if (item.credentialEligible && item.credentialPriceCents != null) {
+    return Math.min(item.priceCents, item.credentialPriceCents);
+  }
+  return item.priceCents;
+}
+
 function menuPrice(item: MenuItem) {
-  if (item.listPriceCents != null && item.listPriceCents > item.priceCents) {
+  const price = effectiveMenuPrice(item);
+  if (item.listPriceCents != null && item.listPriceCents > price) {
     return (
       <span className="inline-flex items-baseline gap-2">
-        <span>{money(item.priceCents)}</span>
+        <span>{money(price)}</span>
         <span className="text-sm text-ink/50 line-through">{money(item.listPriceCents)}</span>
       </span>
     );
   }
-  return money(item.priceCents);
+  return money(price);
 }
 
 type ItemReviews = {
@@ -449,7 +461,7 @@ export function MenuPage() {
   const heroItem = items.find((item) => item.hasImage) ?? items[0] ?? null;
   const heroImage = heroItem?.hasImage ? itemPhoto(heroItem.id, heroItem.imageRev) : null;
   const steps = [
-    { n: "01", title: "Elige", text: "Entra con CiGo, Aura, Google o tu correo y arma tu pedido con lo que hay hoy en el horno." },
+    { n: "01", title: "Elige", text: "Entra fácil con Google, o con tu credencial CiGo/Aura, y arma tu pedido con lo que hay hoy en el horno." },
     { n: "02", title: "Confirma", text: "Revisamos disponibilidad y te mandamos la cotización." },
     { n: "03", title: "Recoge o recibe", text: "Paga y pasa por tus papas, o te las llevamos si estás cerca." },
   ];
@@ -661,7 +673,7 @@ export function MenuPage() {
                             </div>
                           </div>
                           <p className="shrink-0 text-lg font-semibold tabular-nums text-pine">
-                            {money(item.priceCents)}
+                            {menuPrice(item)}
                           </p>
                         </div>
                         <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink/65">
@@ -674,6 +686,18 @@ export function MenuPage() {
                               {item.ratingAvg.toFixed(1)} · {item.ratingCount}{" "}
                               {item.ratingCount === 1 ? "reseña" : "reseñas"}
                             </span>
+                          </p>
+                        ) : null}
+                        {item.credentialEligible && item.credentialPriceCents != null ? (
+                          <p className="mt-1 text-[11px] font-semibold text-moss">
+                            Precio {item.credentialLabel ?? "con credencial"} aplicado
+                          </p>
+                        ) : item.credentialTeaserPriceCents != null ? (
+                          <p className="mt-1 text-[11px] text-copper">
+                            Con {item.credentialLabel ?? "credencial"}: {money(item.credentialTeaserPriceCents)} ·{" "}
+                            <Link to={actor ? "/pedir" : "/login"} className="underline">
+                              únete a la beta
+                            </Link>
                           </p>
                         ) : null}
                         {item.promotion?.live ? (
@@ -835,6 +859,18 @@ export function MenuPage() {
                 </span>
               ) : null}
               <p className="numeric mt-2 text-xl font-semibold">{menuPrice(photo)}</p>
+              {photo.credentialEligible && photo.credentialPriceCents != null ? (
+                <p className="text-xs font-semibold text-moss">
+                  Precio {photo.credentialLabel ?? "con credencial"} aplicado
+                </p>
+              ) : photo.credentialTeaserPriceCents != null ? (
+                <p className="text-xs text-copper">
+                  Con {photo.credentialLabel ?? "credencial"}: {money(photo.credentialTeaserPriceCents)} ·{" "}
+                  <Link to={actor ? "/pedir" : "/login"} className="underline">
+                    únete a la beta
+                  </Link>
+                </p>
+              ) : null}
               {photo.promotion?.live ? <p className="text-sm text-copper">{photo.promotion.name}</p> : null}
               <div className="mt-3 grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center text-[11px]">
                 <div className="px-2 py-2">

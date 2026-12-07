@@ -420,6 +420,7 @@ model Item {
   adjustments   InventoryAdjustment[]
   promotions    Promotion[]
   reviews       ItemReview[]
+  credentialPrices ItemCredentialPrice[]
   createdAt     DateTime     @default(now()) @onCreate(now())
 
   @@index([kind, active, sortOrder])
@@ -429,6 +430,21 @@ model Item {
   @@check(expression: sql`"deliveryPriceCents" >= 0`, name: "Item_delivery_price_nonnegative")
   @@check(expression: sql`"uberPriceCents" >= 0`, name: "Item_uber_price_nonnegative")
   @@check(expression: sql`"minStockMilli" >= 0`, name: "Item_min_stock_nonnegative")
+}
+
+model ItemCredentialPrice {
+  id         Uuid     @id @onCreate(uuid(7))
+  itemId     Uuid
+  item       Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  schemaKey  String
+  label      String   @default("")
+  priceCents Int
+  createdAt  DateTime @default(now()) @onCreate(now())
+  updatedAt  DateTime @default(now()) @onUpdate(now())
+
+  @@unique([itemId, schemaKey])
+  @@index([itemId])
+  @@check(expression: sql`"priceCents" >= 0`, name: "ItemCredentialPrice_nonnegative")
 }
 
 model RecipeLine {

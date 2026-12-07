@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
+import { CREDENTIAL_PRICE_OPTIONS, credentialPriceLabel } from "../../src/domain/credential-prices.ts";
 import { deciToGrams, gramsToDeci, money, pesosToCents, qty, skuFromName, stockLabel, unitChoice, UNIT_CHOICES, unitsToMilli, unitsToMilliAllowZero } from "./format";
 import { useToast } from "./toast";
 import { Button } from "./components";
@@ -30,6 +31,7 @@ type Item = {
   active: boolean;
   seasonal: boolean;
   sortOrder: number;
+  credentialPrices: { id: string; schemaKey: string; label: string; priceCents: number }[];
   hasImage: boolean;
   imageRev: number;
   recipeCostCents: number | null;
@@ -227,6 +229,7 @@ export function CatalogBoard({
   const [scan, setScan] = useState("");
   const [ordering, setOrdering] = useState(false);
   const [orderRows, setOrderRows] = useState<Item[]>([]);
+  const [credentialPrices, setCredentialPrices] = useState<{ schemaKey: string; label: string; price: string }[]>([]);
 
   async function load() {
     const data = await api<{ items: Item[] }>("/api/items");
@@ -295,6 +298,21 @@ export function CatalogBoard({
     });
   }
 
+  function addCredentialPrice() {
+    const used = new Set(credentialPrices.map((rule) => rule.schemaKey));
+    const next = CREDENTIAL_PRICE_OPTIONS.find((option) => !used.has(option.id));
+    if (!next) return;
+    setCredentialPrices((rows) => [...rows, { schemaKey: next.id, label: next.label, price: "" }]);
+  }
+
+  function updateCredentialPrice(index: number, patch: Partial<{ schemaKey: string; label: string; price: string }>) {
+    setCredentialPrices((rows) => rows.map((rule, rowIndex) => (rowIndex === index ? { ...rule, ...patch } : rule)));
+  }
+
+  function removeCredentialPrice(index: number) {
+    setCredentialPrices((rows) => rows.filter((_, rowIndex) => rowIndex !== index));
+  }
+
   async function saveOrder() {
     await api("/api/items/reorder", {
       method: "POST",
@@ -349,6 +367,13 @@ export function CatalogBoard({
     setRecipe(data.lines.map((line) => ({ ingredientId: line.ingredientId, qty: String(line.qtyMilli / 1000) })));
     setEditUnit(item.unit);
     setDropArmed(false);
+    setCredentialPrices(
+      item.credentialPrices.map((rule) => ({
+        schemaKey: rule.schemaKey,
+        label: rule.label,
+        price: (rule.priceCents / 100).toFixed(2),
+      })),
+    );
     setEditing(item);
   }
 
@@ -383,6 +408,13 @@ export function CatalogBoard({
           ? {
               seasonal: form.get("seasonal") === "on",
               sortOrder: whole(String(form.get("sortOrder") ?? item.sortOrder), "El orden"),
+              credentialPrices: credentialPrices
+                .map((rule) => ({
+                  schemaKey: rule.schemaKey,
+                  label: rule.label.trim(),
+                  priceCents: pesosToCents(rule.price || "0"),
+                }))
+                .filter((rule) => rule.priceCents > 0),
               description: String(form.get("description") ?? ""),
               portion: String(form.get("portion") ?? ""),
               allergens: String(form.get("allergens") ?? ""),
@@ -701,6 +733,77 @@ export function CatalogBoard({
                   <Switch name="seasonal" defaultChecked={editing.seasonal} label="De temporada" />
                 </div>
               </div>
+            ) : null}
+            {editing.kind === "PRODUCTO" ? (
+              <fieldset className="rounded-2xl border border-line p-3">
+                <legend className="px-1 text-sm font-semibold">Precios con credencial</legend>
+                <p className="mb-2 text-xs text-ink/60">
+                  Si el cliente tiene esa credencial verificable activa, paga este precio. El menú lo muestra como
+                  precio de la beta.
+                </p>
+                {credentialPrices.length === 0 ? (
+                  <p className="mb-2 text-xs text-ink/50">Sin precios especiales.</p>
+                ) : null}
+                {credentialPrices.map((rule, index) => (
+                  <div
+                    key={`${rule.schemaKey}-${index}`}
+                    className="mb-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)_auto] sm:items-end"
+                  >
+                    <label className="block text-xs">
+                      Credencial
+                      <select
+                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        value={rule.schemaKey}
+                        onChange={(event) => updateCredentialPrice(index, { schemaKey: event.target.value })}
+                      >
+                        {CREDENTIAL_PRICE_OPTIONS.map((option) => (
+                          <option
+                            key={option.id}
+                            value={option.id}
+                            disabled={
+                              option.id !== rule.schemaKey &&
+                              credentialPrices.some((row, rowIndex) => rowIndex !== index && row.schemaKey === option.id)
+                            }
+                          >
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-xs">
+                      Precio
+                      <input
+                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        inputMode="decimal"
+                        placeholder="35.00"
+                        value={rule.price}
+                        onChange={(event) => updateCredentialPrice(index, { price: event.target.value })}
+                      />
+                    </label>
+                    <label className="block text-xs">
+                      Etiqueta
+                      <input
+                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        placeholder={credentialPriceLabel(rule.schemaKey)}
+                        value={rule.label}
+                        onChange={(event) => updateCredentialPrice(index, { label: event.target.value })}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="rounded-xl border border-line px-3 py-2 text-sm text-brick"
+                      onClick={() => removeCredentialPrice(index)}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ))}
+                {credentialPrices.length < CREDENTIAL_PRICE_OPTIONS.length ? (
+                  <button type="button" className="text-xs font-semibold text-pine underline" onClick={addCredentialPrice}>
+                    + Agregar credencial
+                  </button>
+                ) : null}
+              </fieldset>
             ) : null}
             <Switch name="active" defaultChecked={editing.active} label="Activo en el puesto" />
             <button className="rounded-xl bg-moss px-3 py-2 font-semibold text-white">Guardar</button>

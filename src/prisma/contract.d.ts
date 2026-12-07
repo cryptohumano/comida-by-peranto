@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'2cd2ed0ed0c2815e27471754e30bfc08eb19b4c966bdaf2b463c050609f236bb'>;
+  StorageHashBase<'7360911e8296535c9f0c10dc3e189207a7cf71005d75a40aff74961d88a1950d'>;
 export type ExecutionHash =
-  ExecutionHashBase<'90431e249c0a6a4dd2c6963cb440fc7510b5c733eb9d531336d83cdb897ce783'>;
+  ExecutionHashBase<'1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -950,6 +950,7 @@ export namespace Models {
     adjustments: public_InventoryAdjustment[];
     batchOutputs: public_ProductionBatch[];
     consumptions: public_ProductionLine[];
+    credentialPrices: public_ItemCredentialPrice[];
     orderLines: public_OrderLine[];
     promotions: public_Promotion[];
     purchaseLines: public_PurchaseLine[];
@@ -962,6 +963,7 @@ export namespace Models {
       | 'adjustments'
       | 'batchOutputs'
       | 'consumptions'
+      | 'credentialPrices'
       | 'orderLines'
       | 'promotions'
       | 'purchaseLines'
@@ -970,6 +972,17 @@ export namespace Models {
       | 'reviews'
       | 'saleLines'
       | 'wastes';
+  };
+  export type public_ItemCredentialPrice = {
+    createdAt: FieldOutputTypes['public']['ItemCredentialPrice']['createdAt'];
+    id: FieldOutputTypes['public']['ItemCredentialPrice']['id'];
+    itemId: FieldOutputTypes['public']['ItemCredentialPrice']['itemId'];
+    label: FieldOutputTypes['public']['ItemCredentialPrice']['label'];
+    priceCents: FieldOutputTypes['public']['ItemCredentialPrice']['priceCents'];
+    schemaKey: FieldOutputTypes['public']['ItemCredentialPrice']['schemaKey'];
+    updatedAt: FieldOutputTypes['public']['ItemCredentialPrice']['updatedAt'];
+    item: public_Item;
+    readonly [RelationKeys]?: 'item';
   };
   export type public_ItemReview = {
     comment: FieldOutputTypes['public']['ItemReview']['comment'];
@@ -1382,6 +1395,7 @@ export declare const models: {
     InventoryAdjustment: Models.public_InventoryAdjustment;
     IssuedCredential: Models.public_IssuedCredential;
     Item: Models.public_Item;
+    ItemCredentialPrice: Models.public_ItemCredentialPrice;
     ItemReview: Models.public_ItemReview;
     JournalEntry: Models.public_JournalEntry;
     JournalLine: Models.public_JournalLine;
@@ -2957,6 +2971,84 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [];
+            };
+            readonly ItemCredentialPrice: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly itemId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly label: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                  readonly many: false;
+                };
+                readonly priceCents: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly schemaKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['itemId', 'schemaKey'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'ItemCredentialPrice_itemId_idx_41357140';
+                  readonly prefix: 'ItemCredentialPrice_itemId_idx';
+                  readonly columns: readonly ['itemId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ItemCredentialPrice';
+                    readonly columns: readonly ['itemId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Item';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly ItemReview: {
               columns: {
@@ -6059,6 +6151,10 @@ type ContractBase = Omit<
       readonly model: 'IssuedCredential';
     };
     readonly Item: { readonly namespace: 'public' & NamespaceId; readonly model: 'Item' };
+    readonly ItemCredentialPrice: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ItemCredentialPrice';
+    };
     readonly ItemReview: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ItemReview';
@@ -7490,6 +7586,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['itemId'];
                 };
               };
+              readonly credentialPrices: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ItemCredentialPrice';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['itemId'];
+                };
+              };
               readonly orderLines: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -7608,6 +7715,70 @@ type ContractBase = Omit<
                 readonly stockMilli: { readonly column: 'stockMilli' };
                 readonly uberPriceCents: { readonly column: 'uberPriceCents' };
                 readonly unit: { readonly column: 'unit' };
+              };
+            };
+          };
+          readonly ItemCredentialPrice: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly itemId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly label: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly priceCents: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly schemaKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly item: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Item' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['itemId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'ItemCredentialPrice';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly id: { readonly column: 'id' };
+                readonly itemId: { readonly column: 'itemId' };
+                readonly label: { readonly column: 'label' };
+                readonly priceCents: { readonly column: 'priceCents' };
+                readonly schemaKey: { readonly column: 'schemaKey' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };
@@ -10639,6 +10810,38 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'Item';
             readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'ItemCredentialPrice';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'ItemCredentialPrice';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'ItemCredentialPrice';
+            readonly field: 'updatedAt';
             readonly namespace: 'public';
           };
         },

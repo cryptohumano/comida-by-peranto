@@ -1885,7 +1885,7 @@ export function PedirPage() {
                             {"★".repeat(review.rating)}
                             {"☆".repeat(5 - review.rating)}
                           </span>
-                          <span>Tu reseña</span>
+                          <span>{review.status === "HIDDEN" ? "Tu reseña está en revisión" : "Tu reseña"}</span>
                           <button type="button" className="text-pine underline" onClick={() => openReview(line)}>
                             Editar
                           </button>

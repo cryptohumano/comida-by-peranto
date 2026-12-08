@@ -4068,7 +4068,11 @@ app.post("/api/orders/:id/items/:itemId/review", async (c) => {
   const review = await db.transaction(async (tx) => {
     const existing = await tx.orm.public.ItemReview.where({ orderId, itemId }).first();
     const row = existing
-      ? await tx.orm.public.ItemReview.where({ id: existing.id }).update({ rating, comment, status: "PUBLISHED" })
+      ? await tx.orm.public.ItemReview.where({ id: existing.id }).update({
+          rating,
+          comment,
+          status: existing.status === "HIDDEN" ? "HIDDEN" : "PUBLISHED",
+        })
       : await tx.orm.public.ItemReview.create({ itemId, orderId, customerId: actor.id, rating, comment });
     if (!row) throw new AppError("No se pudo guardar la reseña", 500);
     await audit(tx, {

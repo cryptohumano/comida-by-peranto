@@ -3964,7 +3964,38 @@ app.get("/api/orders", async (c) => {
   await requireActor(c, "orders.read");
   await expireUnpaidOrders();
   const status = c.req.query("status")?.trim();
-  return c.json({ orders: await ordersList(db, status) });
+  const orders = await ordersList(db, status);
+  const config = await orderConfig();
+  return c.json({
+    orders,
+    store: {
+      enabled: config.settings.enabled,
+      hoursEnabled: config.settings.hoursEnabled,
+      openNow: config.schedule.openNow,
+      nextOpenAt: config.schedule.nextOpenAt,
+    },
+  });
+});
+
+app.post("/api/orders/store", async (c) => {
+  const actor = await requireActor(c, "orders.settings");
+  const body = await readJson(c);
+  const enabled = body.enabled;
+  if (typeof enabled !== "boolean") throw new AppError("Indica si la tienda queda activa");
+  const config = await db.transaction((tx) =>
+    updateOrderConfig(tx, {
+      actorId: actor.id,
+      settings: { enabled },
+    }),
+  );
+  return c.json({
+    store: {
+      enabled: config.settings.enabled,
+      hoursEnabled: config.settings.hoursEnabled,
+      openNow: config.schedule.openNow,
+      nextOpenAt: config.schedule.nextOpenAt,
+    },
+  });
 });
 
 app.get("/api/orders/mine", async (c) => {

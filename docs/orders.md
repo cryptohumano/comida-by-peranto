@@ -406,6 +406,17 @@ Cuentas nuevas:
 - El botón **Activar botones en Telegram** en Administración → Configuración
   registra el webhook del bot para recibir esos clics.
 
+## Estado de la tienda en línea
+
+- En **Pedidos** aparece un recuadro con el estado:
+  - **Activa** o **Inactiva**.
+  - Si hay horario: **Abierta ahora** o **Cerrada por horario**, con la próxima
+    apertura.
+- El botón **Activar tienda / Desactivar tienda** cambia
+  `orderEnabled` sin entrar a toda la configuración.
+- Al desactivarla, `/pedir` deja de aceptar pedidos nuevos.
+- Pueden hacerlo **ADMIN** y **PEDIDOS**.
+
 ## Horario de la tienda en línea
 
 - En **Pedidos → Configuración** se activa **Usar horario** y se configuran

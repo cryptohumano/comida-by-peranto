@@ -74,6 +74,13 @@ type Charge = {
   createdAt: string;
 };
 
+type StoreStatus = {
+  enabled: boolean;
+  hoursEnabled: boolean;
+  openNow: boolean;
+  nextOpenAt: string | null;
+};
+
 type OrderConfig = {
   services: {
     id: string;
@@ -204,6 +211,7 @@ export function PedidosPage() {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const toast = useToast();
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [store, setStore] = useState<StoreStatus | null>(null);
   const [config, setConfig] = useState<OrderConfig | null>(null);
   const [charges, setCharges] = useState<Charge[]>([]);
   const [filter, setFilter] = useState("active");
@@ -225,7 +233,7 @@ export function PedidosPage() {
 
   async function load() {
     const [list, cfg, chargeRows] = await Promise.all([
-      api<{ orders: OrderRow[] }>("/api/orders"),
+      api<{ orders: OrderRow[]; store: StoreStatus }>("/api/orders"),
       allowed(actor, "orders.settings")
         ? api<OrderConfig>("/api/orders/config").catch(() => null)
         : Promise.resolve(null),
@@ -234,6 +242,7 @@ export function PedidosPage() {
         : Promise.resolve({ charges: [] }),
     ]);
     setOrders(list.orders);
+    setStore(list.store);
     if (cfg) setConfig(cfg);
     setCharges(chargeRows.charges);
     const current = new Set(list.orders.map((order) => order.id));
@@ -286,6 +295,27 @@ export function PedidosPage() {
       await load();
     } catch (err) {
       const message = err instanceof Error ? err.message : "No se pudo guardar";
+      setError(message);
+      toast.bad(message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function toggleStore() {
+    if (!store) return;
+    setBusy("store");
+    setError("");
+    try {
+      const result = await api<{ store: StoreStatus }>("/api/orders/store", {
+        method: "POST",
+        body: JSON.stringify({ enabled: !store.enabled }),
+      });
+      setStore(result.store);
+      toast.ok(result.store.enabled ? "Tienda en línea activada" : "Tienda en línea desactivada");
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se cambió la tienda";
       setError(message);
       toast.bad(message);
     } finally {
@@ -433,6 +463,60 @@ export function PedidosPage() {
         }
       />
       <Banner error={error} />
+
+      {store ? (
+        <section
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-sm ${
+            store.enabled ? "border-moss/30 bg-[#e8f3ed]" : "border-brick/30 bg-[#f8e4df]"
+          }`}
+        >
+          <div>
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+              <span className={`h-2.5 w-2.5 rounded-full ${store.enabled ? "bg-moss" : "bg-brick"}`} />
+              Tienda en línea: {store.enabled ? "Activa" : "Inactiva"}
+              {store.enabled && store.hoursEnabled ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    store.openNow ? "bg-moss/15 text-moss" : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {store.openNow ? "Abierta ahora" : "Cerrada por horario"}
+                </span>
+              ) : null}
+            </p>
+            <p className="mt-1 text-xs text-ink/60">
+              {!store.enabled
+                ? "No se están recibiendo pedidos en línea."
+                : store.hoursEnabled
+                  ? store.openNow
+                    ? "Aceptando pedidos dentro del horario."
+                    : store.nextOpenAt
+                      ? `Fuera de horario. Abre ${mexicoDateTime(store.nextOpenAt)}.`
+                      : "Fuera de horario."
+                  : "Aceptando pedidos 24/7 (sin horario)."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canSettings ? (
+              <button
+                type="button"
+                className={`rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
+                  store.enabled ? "border border-brick text-brick" : "bg-moss text-white"
+                }`}
+                disabled={busy === "store"}
+                onClick={() => void toggleStore()}
+              >
+                {busy === "store" ? "Guardando…" : store.enabled ? "Desactivar tienda" : "Activar tienda"}
+              </button>
+            ) : null}
+            {canSettings ? (
+              <Link className="text-xs text-pine underline" to="/pedidos/config">
+                Configuración
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap gap-1.5">
         {FILTERS.map((row) => (

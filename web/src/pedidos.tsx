@@ -796,7 +796,7 @@ export function PedidosPage() {
                         href={
                           whatsappHref(
                             order.customerPhone,
-                            `¡Gracias por tu compra, ${order.customerName}! Esperamos que disfrutes tu pedido #${order.number} de ${shop.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/pedir?order=${order.id}`,
+                            `¡Gracias por tu compra, ${order.customerName}! Esperamos que disfrutes tu pedido #${order.number} de ${shop.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/mis-pedidos?order=${order.id}`,
                           ) ?? undefined
                         }
                         target="_blank"

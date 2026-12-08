@@ -1565,19 +1565,64 @@ export function PedirPage() {
                       </div>
                       {locationState ? <p className="mt-1 text-[11px] text-ink/50">{locationState}</p> : null}
                       {newZone && coverage ? (
-                        <p className={`mt-1 text-[11px] font-semibold ${newZone.inside ? "text-moss" : "text-brick"}`}>
-                          {newZone.inside
-                            ? `Dentro de la zona · ${formatDistance(newZone.distance)}`
-                            : `Fuera de la zona · ${formatDistance(newZone.distance)}`}
-                        </p>
+                        <>
+                          <p className={`mt-1 text-[11px] font-semibold ${newZone.inside ? "text-moss" : "text-brick"}`}>
+                            {newZone.inside
+                              ? `Dentro de la zona · ${formatDistance(newZone.distance)}`
+                              : `Fuera de la zona · ${formatDistance(newZone.distance)}`}
+                          </p>
+                          {!newZone.inside ? (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {coverage.uberEatsUrl ? (
+                                <a
+                                  href={coverage.uberEatsUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded-xl bg-pine px-3 py-2 text-xs font-semibold text-white"
+                                >
+                                  Pedir por Uber Eats
+                                </a>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
+                                onClick={() => setFulfillment("PICKUP")}
+                              >
+                                Cambiar a recoger
+                              </button>
+                            </div>
+                          ) : null}
+                        </>
                       ) : null}
                     </div>
                   )}
 
                   {coverage && selectedZone && !selectedZone.inside ? (
-                    <p className="mt-2 rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
-                      Esa dirección está fuera de la zona. Elige otra o cambia a recoger.
-                    </p>
+                    <div className="mt-2 rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
+                      <p>Esa dirección está fuera de la zona de entrega a pie.</p>
+                      <p className="mt-0.5 text-[11px] opacity-80">
+                        Puedes elegir otra dirección, recoger en el puesto o pedir por Uber Eats.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {coverage.uberEatsUrl ? (
+                          <a
+                            href={coverage.uberEatsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-xl bg-pine px-3 py-2 text-xs font-semibold text-white"
+                          >
+                            Pedir por Uber Eats
+                          </a>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
+                          onClick={() => setFulfillment("PICKUP")}
+                        >
+                          Cambiar a recoger
+                        </button>
+                      </div>
+                    </div>
                   ) : null}
                 </section>
               ) : null}

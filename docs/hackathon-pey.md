@@ -12,6 +12,30 @@
 
 ---
 
+## Instrucciones para el jurado
+
+La evaluación se hace sobre la tienda de producción:
+
+**https://comida.peranto.app**
+
+1. Entra a la tienda y crea una cuenta o inicia sesión (Google, correo o
+   Aura/CiGo).
+2. Ve a **Pedir en línea** o abre `/pedir`.
+3. Agrega **Servilleta de prueba** — cuesta **$0.01 MXN**.
+4. Elige **Recoger**. Es importante: el mínimo de entrega es $100 y el pedido de
+   la servilleta no lo alcanza.
+5. Elige una hora disponible y deja tu WhatsApp y correo.
+6. Envía la solicitud.
+7. El equipo atenderá el pedido durante la etapa de evaluación y posterior. No
+   es necesario pagar en línea: el pedido se confirma y se atiende en el puesto.
+8. Puedes seguir el estado en **Mis pedidos**.
+
+> La tienda es la de producción. Los pedidos de la servilleta son atendidos
+> manualmente por el equipo para que el jurado pueda probar el flujo completo:
+> solicitud, cotización, seguimiento y entrega.
+
+---
+
 ## 1. Resumen para jueces
 
 | Pregunta | Respuesta corta |

@@ -7,6 +7,10 @@ La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Pri
 > **Hackathon PEY / CoDi:** la explicación completa del proyecto, los pagos con
 > CoDi y PEY y la experiencia de seguimiento de pedidos está en
 > [`docs/hackathon-pey.md`](docs/hackathon-pey.md).
+>
+> **Jurado:** entra a https://comida.peranto.app, pide **Servilleta de prueba**
+> ($0.01 MXN) y elige **Recoger**. El equipo atenderá el pedido durante la
+> evaluación y después.
 
 ## Arranque
 

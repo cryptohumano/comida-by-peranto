@@ -17,6 +17,7 @@ type Service = {
   deliveryEnabled: boolean;
   pickupMinOrderCents: number;
   deliveryMinOrderCents: number;
+  deliveryMinSuggested: boolean;
   deliveryFeeCents: number;
   freeDeliveryAboveCents: number;
   pickupSlotMinutes: number;
@@ -389,6 +390,21 @@ export function PedidosConfigPage() {
               suffix="MXN"
               onChange={(value) => patchService(service.id, { deliveryMinOrderCents: pesosToCents(value) })}
             />
+            <label className="flex items-start gap-2 text-xs sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={service.deliveryMinSuggested}
+                onChange={(event) => patchService(service.id, { deliveryMinSuggested: event.target.checked })}
+              />
+              <span>
+                <span className="font-medium text-ink/70">Mínimo de entrega sugerido</span>
+                <span className="mt-0.5 block text-ink/55">
+                  Si está activo, el cliente puede pedir menos del mínimo; el pedido llega marcado para que el operador
+                  decida.
+                </span>
+              </span>
+            </label>
             <Field
               label="Envío"
               value={(service.deliveryFeeCents / 100).toFixed(2)}

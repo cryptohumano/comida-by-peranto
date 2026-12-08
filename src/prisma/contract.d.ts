@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'5de48a86518af1a7e97b268ce396d02f7249ae138827fe34d7ec9182eb51dbc0'>;
+  StorageHashBase<'9f24866658b20490e826a1ae60469c99a97dd65b5dc48865b285f47ef1dc795d'>;
 export type ExecutionHash =
   ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
@@ -1295,6 +1295,7 @@ export namespace Models {
     deliveryEnabled: FieldOutputTypes['public']['ServiceType']['deliveryEnabled'];
     deliveryFeeCents: FieldOutputTypes['public']['ServiceType']['deliveryFeeCents'];
     deliveryMinOrderCents: FieldOutputTypes['public']['ServiceType']['deliveryMinOrderCents'];
+    deliveryMinSuggested: FieldOutputTypes['public']['ServiceType']['deliveryMinSuggested'];
     deliverySlotCapacity: FieldOutputTypes['public']['ServiceType']['deliverySlotCapacity'];
     deliverySlotMinutes: FieldOutputTypes['public']['ServiceType']['deliverySlotMinutes'];
     depositPct: FieldOutputTypes['public']['ServiceType']['depositPct'];
@@ -5374,6 +5375,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 10000>;
+                  };
+                  readonly many: false;
+                };
+                readonly deliveryMinSuggested: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -9798,6 +9809,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly deliveryMinSuggested: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly deliverySlotCapacity: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -9864,6 +9879,7 @@ type ContractBase = Omit<
                 readonly deliveryEnabled: { readonly column: 'deliveryEnabled' };
                 readonly deliveryFeeCents: { readonly column: 'deliveryFeeCents' };
                 readonly deliveryMinOrderCents: { readonly column: 'deliveryMinOrderCents' };
+                readonly deliveryMinSuggested: { readonly column: 'deliveryMinSuggested' };
                 readonly deliverySlotCapacity: { readonly column: 'deliverySlotCapacity' };
                 readonly deliverySlotMinutes: { readonly column: 'deliverySlotMinutes' };
                 readonly depositPct: { readonly column: 'depositPct' };

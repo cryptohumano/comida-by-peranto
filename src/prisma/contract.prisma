@@ -742,6 +742,7 @@ model ServiceType {
   deliveryEnabled          Boolean  @default(true)
   pickupMinOrderCents      Int      @default(0)
   deliveryMinOrderCents    Int      @default(10000)
+  deliveryMinSuggested     Boolean  @default(false)
   deliveryFeeCents         Int      @default(2000)
   freeDeliveryAboveCents   Int      @default(30000)
   pickupSlotMinutes        Int      @default(15)

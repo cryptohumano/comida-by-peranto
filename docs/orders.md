@@ -406,6 +406,14 @@ Cuentas nuevas:
 - El botón **Activar botones en Telegram** en Administración → Configuración
   registra el webhook del bot para recibir esos clics.
 
+## Mínimo de entrega sugerido
+
+- En **Pedidos → Configuración**, cada servicio puede marcar
+  **Mínimo de entrega sugerido**.
+- Activo: el cliente puede pedir menos del mínimo; se le avisa y el pedido
+  llega marcado en Pedidos y en la cotización para que el operador decida.
+- Apagado: el mínimo se bloquea como regla dura, en el cliente y en el servidor.
+
 ## Estado de la tienda en línea
 
 - En **Pedidos** aparece un recuadro con el estado:

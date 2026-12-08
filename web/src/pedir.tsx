@@ -73,6 +73,7 @@ type Service = {
   deliveryEnabled: boolean;
   pickupMinOrderCents: number;
   deliveryMinOrderCents: number;
+  deliveryMinSuggested: boolean;
   deliveryFeeCents: number;
   freeDeliveryAboveCents: number;
   leadTimeMinutes: number;
@@ -387,6 +388,8 @@ export function PedirPage() {
   const totalCents = subtotalCents + serviceFeeCents;
   const minCents =
     fulfillment === "DELIVERY" ? service?.deliveryMinOrderCents ?? 0 : service?.pickupMinOrderCents ?? 0;
+  const minSuggested = fulfillment === "DELIVERY" && Boolean(service?.deliveryMinSuggested);
+  const belowMin = subtotalCents > 0 && subtotalCents < minCents;
   const coverage = checkout?.coverage ?? null;
   const selectedAddress =
     checkout?.addresses.find((row) => row.id === selectedAddressId) ?? null;
@@ -823,6 +826,10 @@ export function PedirPage() {
       );
       return;
     }
+    if (subtotalCents > 0 && subtotalCents < minCents && !minSuggested) {
+      setError(`El mínimo de entrega es ${money(minCents)}. Agrega más productos o cambia a recoger.`);
+      return;
+    }
     if (!cartLines.length) {
       setError("Agrega al menos un producto");
       return;
@@ -1114,7 +1121,8 @@ export function PedirPage() {
                 </button>
               ))}
               <span className="ml-auto text-[11px] text-ink/50">
-                Anticipo {service?.depositPct ?? 0}% · mínimo {money(minCents)}
+                Anticipo {service?.depositPct ?? 0}% · mínimo {minSuggested ? "sugerido " : ""}
+                {money(minCents)}
               </span>
             </div>
             {service ? (
@@ -1607,10 +1615,21 @@ export function PedirPage() {
                     <span className="tabular-nums">{money(totalCents)}</span>
                   </div>
                 </div>
+                {belowMin ? (
+                  <p
+                    className={`mt-2 rounded-xl px-3 py-2 text-[11px] ${
+                      minSuggested ? "bg-amber-50 text-amber-900" : "bg-[#ffdad6] text-[#93000a]"
+                    }`}
+                  >
+                    {minSuggested
+                      ? `Estás debajo del mínimo sugerido de ${money(minCents)}. Puedes enviar; el operador revisará la entrega.`
+                      : `El mínimo de entrega es ${money(minCents)}. Agrega más productos o cambia a recoger.`}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="mt-3 w-full rounded-xl bg-pine px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={ordersClosed || busy === "submit" || cartLines.length === 0}
+                  disabled={ordersClosed || (belowMin && !minSuggested) || busy === "submit" || cartLines.length === 0}
                   onClick={() => void submit()}
                 >
                   {ordersClosed ? "Tienda cerrada" : busy === "submit" ? "Enviando…" : "Enviar solicitud"}

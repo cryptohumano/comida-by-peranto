@@ -21,6 +21,7 @@ type OrderRow = {
   customerName: string;
   customerPhone: string | null;
   shortages: { itemId: string; name: string; neededMilli: number; stockMilli: number }[];
+  belowSuggestedMin: boolean;
   serviceType: string;
   fulfillment: "DELIVERY" | "PICKUP";
   status: string;
@@ -701,6 +702,11 @@ export function PedidosPage() {
                         Cobrado como anticipo; la venta se reconoce al entregar.
                       </p>
                     ) : null}
+                    {order.belowSuggestedMin ? (
+                      <p className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
+                        Pedido debajo del mínimo de entrega sugerido. Decide si aceptas la entrega.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap justify-end gap-1.5">
                     {canManage && ["REQUESTED", "QUOTED"].includes(order.status) ? (
@@ -842,6 +848,11 @@ export function PedidosPage() {
                     </a>
                   </>
                 ) : null}
+              </p>
+            ) : null}
+            {quote.detail.belowSuggestedMin ? (
+              <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Este pedido está debajo del mínimo de entrega sugerido. Decide si aceptas la entrega o ajusta el envío.
               </p>
             ) : null}
             {quote.detail.fulfillment === "DELIVERY" &&

@@ -302,6 +302,7 @@ export async function updateOrderConfig(
       deliveryEnabled?: boolean;
       pickupMinOrderCents?: number;
       deliveryMinOrderCents?: number;
+      deliveryMinSuggested?: boolean;
       deliveryFeeCents?: number;
       freeDeliveryAboveCents?: number;
       pickupSlotMinutes?: number;
@@ -399,6 +400,7 @@ export async function updateOrderConfig(
       ...(service.deliveryEnabled !== undefined ? { deliveryEnabled: service.deliveryEnabled } : {}),
       ...(service.pickupMinOrderCents !== undefined ? { pickupMinOrderCents: cents(service.pickupMinOrderCents) } : {}),
       ...(service.deliveryMinOrderCents !== undefined ? { deliveryMinOrderCents: cents(service.deliveryMinOrderCents) } : {}),
+      ...(service.deliveryMinSuggested !== undefined ? { deliveryMinSuggested: service.deliveryMinSuggested } : {}),
       ...(service.deliveryFeeCents !== undefined ? { deliveryFeeCents: cents(service.deliveryFeeCents) } : {}),
       ...(service.freeDeliveryAboveCents !== undefined ? { freeDeliveryAboveCents: cents(service.freeDeliveryAboveCents) } : {}),
       ...(service.pickupSlotMinutes !== undefined ? { pickupSlotMinutes: Math.max(1, Math.round(service.pickupSlotMinutes)) } : {}),
@@ -582,7 +584,8 @@ export async function createOrderRequest(
   const credentialSchemas = await credentialSchemasFor(tx, input.customerId);
   const { priced, subtotalCents } = await priceLines(tx, fulfillment, input.lines, credentialSchemas);
   const min = fulfillment === "PICKUP" ? service.pickupMinOrderCents : service.deliveryMinOrderCents;
-  if (subtotalCents < min) {
+  const suggestedMin = fulfillment === "DELIVERY" && service.deliveryMinSuggested;
+  if (subtotalCents < min && !suggestedMin) {
     throw new AppError(`El pedido mínimo es de $${(min / 100).toFixed(2)}`);
   }
 
@@ -1434,8 +1437,21 @@ async function orderSummary(order: {
 }
 
 function orderAccess(
-  order: { status: string; paidCents: number; depositCents: number; totalCents: number; paymentDueAt: Date | null },
-  service: { kitchenPayment: string | null; depositPct: number } | null,
+  order: {
+    status: string;
+    paidCents: number;
+    depositCents: number;
+    totalCents: number;
+    paymentDueAt: Date | null;
+    fulfillment: "DELIVERY" | "PICKUP";
+    subtotalCents: number;
+  },
+  service: {
+    kitchenPayment: string | null;
+    depositPct: number;
+    deliveryMinOrderCents: number;
+    deliveryMinSuggested: boolean;
+  } | null,
 ) {
   const requiredCents = service ? paymentRequiredCents(order, service) : order.totalCents;
   return {
@@ -1447,6 +1463,12 @@ function orderAccess(
       order.paymentDueAt &&
         order.paymentDueAt.getTime() <= Date.now() &&
         order.paidCents < requiredCents,
+    ),
+    belowSuggestedMin: Boolean(
+      service &&
+        order.fulfillment === "DELIVERY" &&
+        service.deliveryMinSuggested &&
+        order.subtotalCents < service.deliveryMinOrderCents,
     ),
   };
 }

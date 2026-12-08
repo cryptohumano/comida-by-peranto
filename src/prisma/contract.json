@@ -6495,6 +6495,13 @@
                   "kind": "scalar"
                 }
               },
+              "deliveryMinSuggested": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "deliverySlotCapacity": {
                 "nullable": false,
                 "type": {
@@ -6608,6 +6615,9 @@
                 },
                 "deliveryMinOrderCents": {
                   "column": "deliveryMinOrderCents"
+                },
+                "deliveryMinSuggested": {
+                  "column": "deliveryMinSuggested"
                 },
                 "deliverySlotCapacity": {
                   "column": "deliverySlotCapacity"
@@ -12380,6 +12390,15 @@
                   },
                   "nullable": false
                 },
+                "deliveryMinSuggested": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
                 "deliverySlotCapacity": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -13419,7 +13438,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5de48a86518af1a7e97b268ce396d02f7249ae138827fe34d7ec9182eb51dbc0"
+    "storageHash": "9f24866658b20490e826a1ae60469c99a97dd65b5dc48865b285f47ef1dc795d"
   },
   "execution": {
     "executionHash": "8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161",

@@ -144,6 +144,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const FILTERS = [
   { id: "active", label: "Activos" },
+  { id: "EVENT", label: "Eventos" },
   { id: "REQUESTED", label: "Solicitudes" },
   { id: "CONFIRMED", label: "Confirmados" },
   { id: "IN_KITCHEN", label: "Cocina" },
@@ -432,8 +433,10 @@ export function PedidosPage() {
   const visible = orders.filter((order) => {
     if (filter === "all") return true;
     if (filter === "active") return ACTIVE.has(order.status);
+    if (filter === "EVENT") return order.serviceType === "EVENT";
     return order.status === filter;
   });
+  const eventCount = orders.filter((order) => order.serviceType === "EVENT" && ACTIVE.has(order.status)).length;
 
   const canManage = allowed(actor, "orders.manage");
   const canKitchen = allowed(actor, "orders.kitchen");
@@ -529,7 +532,7 @@ export function PedidosPage() {
             }`}
             onClick={() => setFilter(row.id)}
           >
-            {row.label}
+            {row.id === "EVENT" && eventCount > 0 ? `Eventos (${eventCount})` : row.label}
           </button>
         ))}
         <span className="ml-auto self-center text-[11px] text-ink/50">
@@ -579,7 +582,12 @@ export function PedidosPage() {
               ["READY", "OUT_FOR_DELIVERY"].includes(order.status) &&
               pending <= 0;
             return (
-              <article key={order.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm">
+              <article
+                key={order.id}
+                className={`rounded-2xl border bg-card p-4 shadow-sm ${
+                  order.serviceType === "EVENT" ? "border-copper/60 ring-1 ring-copper/10" : "border-line"
+                }`}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -590,9 +598,13 @@ export function PedidosPage() {
                       <span className="rounded-full bg-paper px-2 py-0.5 text-[10px] text-ink/55">
                         {order.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
                       </span>
-                      <span className="rounded-full bg-paper px-2 py-0.5 text-[10px] text-ink/55">
-                        {order.serviceType === "EVENT" ? "Evento" : "Normal"}
-                      </span>
+                      {order.serviceType === "EVENT" ? (
+                        <span className="rounded-full bg-copper/15 px-2 py-0.5 text-[10px] font-semibold text-copper">
+                          🎉 Evento
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-paper px-2 py-0.5 text-[10px] text-ink/55">Normal</span>
+                      )}
                     </div>
                     <p className="mt-1 truncate text-sm font-semibold text-ink">{order.customerName}</p>
                     {order.customerPhone ? (

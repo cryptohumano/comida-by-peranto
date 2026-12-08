@@ -83,13 +83,13 @@ type Service = {
   maxDaysAhead: number;
 };
 
-type Catalog = {
+export type Catalog = {
   services: Service[];
   settings: { enabled: boolean; hoursEnabled: boolean; peyFeeCents: number; maxActive: number; maxPerDay: number };
   schedule: { enabled: boolean; openNow: boolean; nextOpenAt: string | null };
 };
 
-type OrderRow = {
+export type OrderRow = {
   id: string;
   number: number;
   status: string;
@@ -111,7 +111,7 @@ type OrderRow = {
   createdAt: string;
 };
 
-type OrderDetail = OrderRow & {
+export type OrderDetail = OrderRow & {
   customer: { id: string; name: string; email: string | null; phone: string | null };
   lines: { itemId: string; name: string; qtyMilli: number; unitPriceCents: number; totalCents: number; notes: string | null }[];
   payments: { id: string; kind: string; method: string; status: string; amountCents: number; feeCents: number }[];
@@ -119,7 +119,7 @@ type OrderDetail = OrderRow & {
   reviews?: { id: string; itemId: string; rating: number; comment: string; status: string; createdAt: string; updatedAt: string }[];
 };
 
-const STATUS_LABEL: Record<string, string> = {
+export const STATUS_LABEL: Record<string, string> = {
   REQUESTED: "Solicitud enviada",
   QUOTED: "Cotización lista",
   ACCEPTED: "Aceptada",
@@ -167,7 +167,7 @@ function latestOrderTime(service: Service | null, base = new Date()) {
   return new Date(base.getTime() + (service?.maxDaysAhead ?? 3) * DAY_MS);
 }
 
-function countdownLabel(seconds: number) {
+export function countdownLabel(seconds: number) {
   const safe = Math.max(0, seconds);
   const minutes = Math.floor(safe / 60);
   const rest = safe % 60;
@@ -366,6 +366,9 @@ export function PedirPage() {
       ? `Hola, ¿me ayudas a pagar mi pedido #${activeOrder.number} de ${shop.name}? Total: ${money(activeOrder.pendingCents)}. Link: ${payLink}`
       : "";
   const payShareHref = payShareText ? `https://wa.me/?text=${encodeURIComponent(payShareText)}` : null;
+  const activeOrdersCount = orders.filter(
+    (order) => !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(order.status),
+  ).length;
 
   const cartLines = useMemo(
     () =>
@@ -1110,10 +1113,35 @@ export function PedirPage() {
           <h1 className="type-h1 mt-1 text-pine">Arma tu pedido</h1>
           <p className="mt-1 text-sm text-ink/60">Elige, revisa y te confirmamos por WhatsApp.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to="/menu" className="rounded-full border border-line px-4 py-2 text-sm text-ink/60">
             Ver menú
           </Link>
+          <Link
+            to="/mis-pedidos"
+            className="relative rounded-full border border-line px-4 py-2 text-sm text-ink/60"
+          >
+            Mis pedidos
+            {activeOrdersCount > 0 ? (
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-copper px-1 text-[10px] font-bold text-white">
+                {activeOrdersCount}
+              </span>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            className="relative rounded-full border border-line px-4 py-2 text-sm text-ink/60"
+            onClick={() =>
+              document.getElementById("checkout-summary")?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+          >
+            Carrito
+            {cartLines.length > 0 ? (
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pine px-1 text-[10px] font-bold text-white">
+                {cartLines.length}
+              </span>
+            ) : null}
+          </button>
           <Link to="/perfil" className="rounded-full border border-line px-4 py-2 text-sm text-ink/60">
             Mi perfil
           </Link>
@@ -2030,39 +2058,6 @@ export function PedirPage() {
               </div>
             </aside>
           </div>
-
-          <section className="space-y-2">
-            <h2 className="px-0.5 text-base font-semibold text-pine">Mis pedidos</h2>
-            {orders.length === 0 ? (
-              <p className="rounded-2xl border border-line bg-card px-4 py-6 text-sm text-ink/55">
-                Todavía no tienes pedidos.
-              </p>
-            ) : (
-              orders.map((order) => (
-                <article key={order.id} className="rounded-2xl border border-line bg-card p-3 shadow-sm">
-                  <button
-                    type="button"
-                    className="flex w-full items-start justify-between gap-2 text-left"
-                    onClick={() => void openOrder(order.id)}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">
-                        #{order.number} · {STATUS_LABEL[order.status] ?? order.status}
-                      </p>
-                      <p className="text-xs text-ink/55">
-                        {order.scheduledFor ? mexicoDateTime(order.scheduledFor) : "Sin hora"} ·{" "}
-                        {order.fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold tabular-nums">{money(order.totalCents)}</p>
-                      <p className="text-[11px] text-ink/55">Pagado {money(order.paidCents)}</p>
-                    </div>
-                  </button>
-                </article>
-              ))
-            )}
-          </section>
         </>
       )}
 

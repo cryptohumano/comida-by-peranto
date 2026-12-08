@@ -18,6 +18,7 @@ import { itemPhoto } from "./catalog";
 import { Button } from "./components";
 import { ChangePasswordPage } from "./change-password";
 import { DeliveryZoneCheck } from "./delivery-zone";
+import { MisPedidosPage } from "./mis-pedidos";
 import { PedirPage } from "./pedir";
 import { ShopLockup, useShop } from "./shop";
 import { Loading, mexicoDateTime } from "./ui";
@@ -402,6 +403,75 @@ function MenuSectionHeading({
   );
 }
 
+function useActiveOrderCount() {
+  const { actor } = useSession();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (actor?.role !== "CLIENTE") {
+      setCount(0);
+      return;
+    }
+    let active = true;
+    const load = () =>
+      api<{ orders: { status: string }[] }>("/api/orders/mine")
+        .then((data) => {
+          if (!active) return;
+          setCount(
+            data.orders.filter(
+              (order) =>
+                !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(
+                  order.status,
+                ),
+            ).length,
+          );
+        })
+        .catch(() => undefined);
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [actor?.id, actor?.role]);
+
+  return count;
+}
+
+function ClientBottomNav({ hiddenOnDesktop = false }: { hiddenOnDesktop?: boolean }) {
+  const activeOrders = useActiveOrderCount();
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    isActive ? "font-medium text-pine" : "text-ink/50";
+
+  return (
+    <nav
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 px-4 backdrop-blur ${
+        hiddenOnDesktop ? "lg:hidden" : ""
+      }`}
+    >
+      <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-around text-sm">
+        <NavLink to="/menu" className={linkClass}>
+          Menú
+        </NavLink>
+        <NavLink to="/pedir" className={linkClass}>
+          Pedir
+        </NavLink>
+        <NavLink to="/mis-pedidos" className={(state) => `relative ${linkClass(state)}`}>
+          Pedidos
+          {activeOrders > 0 ? (
+            <span className="absolute -top-2 -right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-copper px-1 text-[9px] font-bold text-white">
+              {activeOrders}
+            </span>
+          ) : null}
+        </NavLink>
+        <NavLink to="/perfil" className={linkClass}>
+          Perfil
+        </NavLink>
+      </div>
+    </nav>
+  );
+}
+
 export function MenuPage() {
   const { actor, setActor } = useSession();
   const { shop } = useShop();
@@ -525,6 +595,14 @@ export function MenuPage() {
                 Pedir en línea
               </Link>
               {isClient ? (
+                <Link
+                  to="/mis-pedidos"
+                  className="block rounded-xl border border-pine px-3 py-2 text-center font-semibold text-pine"
+                >
+                  Mis pedidos
+                </Link>
+              ) : null}
+              {isClient ? (
                 <button type="button" className="block w-full text-left text-ink/55" onClick={() => void logout()}>
                   Salir
                 </button>
@@ -563,6 +641,12 @@ export function MenuPage() {
                 <div className="hidden gap-2 text-xs sm:flex">
                   {isClient ? (
                     <>
+                      <Link
+                        to="/mis-pedidos"
+                        className="rounded-full bg-ink/25 px-3 py-1.5 text-white/85 backdrop-blur-sm"
+                      >
+                        Mis pedidos
+                      </Link>
                       <Link
                         to="/perfil"
                         className="rounded-full bg-ink/25 px-3 py-1.5 text-white/85 backdrop-blur-sm"
@@ -955,19 +1039,7 @@ export function MenuPage() {
       ) : null}
 
       {isClient ? (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
-          <div className="mx-auto flex max-w-md justify-around text-sm">
-            <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Menú
-            </NavLink>
-            <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Pedir
-            </NavLink>
-            <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-              Perfil
-            </NavLink>
-          </div>
-        </nav>
+        <ClientBottomNav hiddenOnDesktop />
       ) : (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 p-3 backdrop-blur lg:hidden">
           <Link
@@ -1462,24 +1534,13 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <Route path="/" element={<Navigate to="/menu" replace />} />
           <Route path="/menu" element={<MenuPage />} />
           <Route path="/pedir" element={<PedirPage />} />
+          <Route path="/mis-pedidos" element={<MisPedidosPage />} />
           <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
           <Route path="*" element={<Navigate to="/menu" replace />} />
         </Routes>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex h-14 items-center border-t border-line bg-card/95 px-4 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-3xl justify-around text-sm">
-          <NavLink to="/menu" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            Menú
-          </NavLink>
-          <NavLink to="/pedir" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            Pedir
-          </NavLink>
-          <NavLink to="/perfil" className={({ isActive }) => (isActive ? "font-medium text-pine" : "text-ink/50")}>
-            Perfil
-          </NavLink>
-        </div>
-      </nav>
+      <ClientBottomNav />
     </div>
   );
 }

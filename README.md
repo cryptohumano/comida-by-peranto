@@ -4,6 +4,10 @@ Puesto de papas al horno (antes “El Irlandés”). El servicio lleva la produc
 
 La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Prisma 8. Todo el stack es de código abierto.
 
+> **Hackathon PEY / CoDi:** la explicación completa del proyecto, los pagos con
+> CoDi y PEY y la experiencia de seguimiento de pedidos está en
+> [`docs/hackathon-pey.md`](docs/hackathon-pey.md).
+
 ## Arranque
 
 Postgres ya puede estar corriendo como `el-irlandes-postgres` en el puerto `5440`. Si no:

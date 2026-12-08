@@ -396,6 +396,16 @@ Cuentas nuevas:
 - Los enlaces de WhatsApp de **Pedidos** abren el chat con un mensaje
   prellenado, incluyendo el nombre del puesto.
 
+## Acciones de Telegram
+
+- Cada aviso de pedido incluye botones:
+  - **Contactar**: abre WhatsApp con el cliente y mensaje prellenado.
+  - **Seguimiento**: abre el panel de Pedidos.
+  - **Cerrar aviso**: quita los botones del mensaje y marca el aviso como
+    atendido.
+- El botón **Activar botones en Telegram** en Administración → Configuración
+  registra el webhook del bot para recibir esos clics.
+
 ## Horario de la tienda en línea
 
 - En **Pedidos → Configuración** se activa **Usar horario** y se configuran

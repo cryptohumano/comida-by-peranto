@@ -804,6 +804,8 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState("");
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [webhookNote, setWebhookNote] = useState("");
   const [credentials, setCredentials] = useState({
     telegramBotToken: "",
     telegramChatId: "",
@@ -875,6 +877,23 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
       onError((err as Error).message);
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function activateTelegramButtons() {
+    setWebhookBusy(true);
+    setWebhookNote("");
+    try {
+      const data = await api<{ ok: boolean; url: string; description?: string }>(
+        "/api/settings/telegram-webhook",
+        { method: "POST" },
+      );
+      setWebhookNote(data.ok ? `Botones activos. Webhook: ${data.url}` : data.description ?? "No se pudo activar");
+    } catch (err) {
+      onError((err as Error).message);
+      setWebhookNote((err as Error).message);
+    } finally {
+      setWebhookBusy(false);
     }
   }
 
@@ -1000,7 +1019,15 @@ function SettingsPanel({ onError }: { onError: (message: string) => void }) {
               <span className="text-ink/70">
                 {status.telegram ? "credenciales listas" : "sin token y chat id"}
               </span>
+              <Button
+                variant="secondary"
+                onClick={() => void activateTelegramButtons()}
+                disabled={webhookBusy || !status.telegram}
+              >
+                {webhookBusy ? "Activando…" : "Activar botones en Telegram"}
+              </Button>
             </div>
+            {webhookNote ? <p className="text-xs text-pine">{webhookNote}</p> : null}
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={status.resend ? "ok" : "bad"}>Resend</Badge>
               <span className="text-ink/70">

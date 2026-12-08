@@ -6,10 +6,17 @@ export type NotifyResult = {
   resend: "ok" | "skipped" | "error";
 };
 
+export type TelegramButton = {
+  text: string;
+  url?: string;
+  callback_data?: string;
+};
+
 async function sendTelegram(
   message: string,
   botToken: string,
   chatId: string,
+  replyMarkup?: TelegramButton[][],
 ): Promise<"ok" | "skipped" | "error"> {
   if (!botToken || !chatId) return "skipped";
   try {
@@ -20,6 +27,7 @@ async function sendTelegram(
         chat_id: chatId,
         text: message,
         parse_mode: "HTML",
+        ...(replyMarkup?.length ? { reply_markup: { inline_keyboard: replyMarkup } } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -84,6 +92,18 @@ export async function notify(message: string, channel = env.notifyChannel): Prom
     wantsResend ? sendResend(clean, apiKey, from, to) : skipped,
   ]);
   return { telegram, resend };
+}
+
+export async function notifyTelegram(
+  message: string,
+  buttons?: TelegramButton[][],
+): Promise<"ok" | "skipped" | "error"> {
+  const clean = message.trim();
+  if (!clean) return "skipped";
+  const secrets = await loadSecrets();
+  const botToken = env.telegramBotToken || secrets.telegramBotToken || "";
+  const chatId = env.telegramChatId || secrets.telegramChatId || "";
+  return sendTelegram(clean, botToken, chatId, buttons);
 }
 
 export function notifyMessage(title: string, detail: string): string {

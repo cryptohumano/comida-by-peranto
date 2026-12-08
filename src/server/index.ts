@@ -1,4 +1,5 @@
 import { env } from "../config/env.ts";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -203,7 +204,7 @@ import { assertResetWord, emptyShop, readShopBackup, RESTORE_WORD, restoreShop, 
 import { createPurchaseInsumo, ensureOtrosInsumo } from "../domain/catalog.ts";
 import { CREDENTIAL_PRICE_OPTIONS, credentialPriceLabel } from "../domain/credential-prices.ts";
 import { cleanSku, skuFromName, uniqueSku } from "../domain/sku.ts";
-import { notify, notifyMessage } from "../domain/notifications.ts";
+import { notify, notifyTelegram, notifyMessage, type TelegramButton } from "../domain/notifications.ts";
 import {
   SECRET_KEYS,
   NOTIFICATION_SECRET_KEYS,
@@ -860,7 +861,9 @@ app.use("*", async (c, next) => {
       c.req.path === "/api/settings" ||
       c.req.path === "/api/settings/test-notification" ||
       // Los cobros pueden llegar mientras la app está en mantenimiento.
-      c.req.path === "/api/webhooks/pey";
+      c.req.path === "/api/webhooks/pey" ||
+      // Los botones de Telegram también deben responder en mantenimiento.
+      c.req.path === "/api/telegram/webhook";
     if (!allowed) throw new AppError("El puesto está en mantenimiento. No se pueden registrar operaciones.", 503);
   }
   await next();
@@ -3803,6 +3806,36 @@ function whatsappLink(phone: string | null | undefined, text: string): string | 
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
 }
 
+/** Secreto estable para setWebhook y para validar callbacks. No se imprime. */
+function telegramWebhookSecret(botToken: string) {
+  return createHash("sha256").update(`telegram-webhook:${botToken}`).digest("hex").slice(0, 32);
+}
+
+async function telegramCredentials() {
+  const secrets = await loadSecrets();
+  return {
+    botToken: env.telegramBotToken || secrets.telegramBotToken || "",
+    chatId: env.telegramChatId || secrets.telegramChatId || "",
+  };
+}
+
+async function telegramApi(method: string, payload: Record<string, unknown>) {
+  const { botToken } = await telegramCredentials();
+  if (!botToken) return null;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return (await response.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+  } catch (error) {
+    console.error("Telegram API", method, error);
+    return null;
+  }
+}
+
 function orderNotificationWhen(value: string | null): string {
   if (!value) return "sin hora";
   return new Intl.DateTimeFormat("es-MX", {
@@ -3862,17 +3895,23 @@ async function notifyOrderEvent(
         : "WhatsApp: <b>sin dato</b>",
       view.customer.email ? `Correo: ${telegramEscape(view.customer.email)}` : "Correo: <b>sin dato</b>",
     ];
-    let action = "";
-    if (view.customer.phone && (event === "requested" || event === "quoted")) {
-      const text =
-        gpsMismatch != null
+    const contactText =
+      event === "fulfilled"
+        ? `¡Gracias por tu compra, ${view.customer.name}! Esperamos que disfrutes tu pedido #${view.number} de ${profile.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/pedir?order=${view.id}`
+        : gpsMismatch != null
           ? `Hola ${view.customer.name}, tu pedido #${view.number} en ${profile.name} tiene la dirección "${view.deliveryAddress ?? ""}", pero la ubicación GPS con la que se hizo está a ${gpsMismatch} m de esa dirección. ¿Nos confirmas la dirección correcta?`
           : event === "quoted"
             ? `Hola ${view.customer.name}, tu pedido #${view.number} está cotizado por ${moneyText(view.totalCents)}. Entra a ${origin}/pedir para revisarlo y aprobarlo.`
-            : `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en ${profile.name}. Te avisamos cuando esté cotizado.`;
-      const link = whatsappLink(view.customer.phone, text);
-      if (link) action = `\n<a href="${telegramEscape(link)}">Mandar WhatsApp al cliente</a>`;
-    }
+            : event === "requested"
+              ? `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en ${profile.name}. Te avisamos cuando esté cotizado.`
+              : `Hola ${view.customer.name}, te contactamos de ${profile.name} por tu pedido #${view.number}.`;
+    const contactLink = view.customer.phone ? whatsappLink(view.customer.phone, contactText) : null;
+    const buttons: TelegramButton[][] = [];
+    const firstRow: TelegramButton[] = [];
+    if (contactLink) firstRow.push({ text: "💬 Contactar", url: contactLink });
+    firstRow.push({ text: "📋 Seguimiento", url: `${origin}/pedidos` });
+    buttons.push(firstRow);
+    buttons.push([{ text: "✅ Cerrar aviso", callback_data: `order:close:${view.id}` }]);
     const message = [
       `<b>${title}</b>`,
       `Pedido <b>#${view.number}</b> · ${telegramEscape(view.serviceType)}`,
@@ -3884,9 +3923,8 @@ async function notifyOrderEvent(
       "",
       `Total: <b>${moneyText(view.totalCents)}</b> · Pagado: ${moneyText(view.paidCents)}`,
       `Panel: ${origin}/pedidos`,
-      action,
     ].join("\n");
-    await notify(message, "telegram");
+    await notifyTelegram(message, buttons);
   } catch (error) {
     console.error("No se pudo notificar el pedido", orderId, error);
   }
@@ -4584,6 +4622,86 @@ app.post("/api/settings/test-notification", async (c) => {
     settings?.notifyChannel ?? env.notifyChannel,
   );
   return c.json({ ok: true, result });
+});
+
+app.post("/api/settings/telegram-webhook", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const { botToken, chatId } = await telegramCredentials();
+  if (!botToken) throw new AppError("Configura el token del bot de Telegram");
+  if (!chatId) throw new AppError("Configura el chat ID de Telegram");
+  const url = `${(env.publicOrigin || requestOrigin(c)).replace(/\/$/, "")}/api/telegram/webhook`;
+  const result = await telegramApi("setWebhook", {
+    url,
+    secret_token: telegramWebhookSecret(botToken),
+    allowed_updates: ["callback_query"],
+  });
+  if (!result?.ok) throw new AppError(result?.description ?? "Telegram no aceptó el webhook", 502);
+  await db.transaction(async (tx) => {
+    await audit(tx, {
+      actorId: actor.id,
+      action: "settings.telegram_webhook",
+      entity: "ShopSettings",
+      entityId: "shop",
+      detail: { url },
+    });
+  });
+  return c.json({ ok: true, url, description: result.description ?? "Webhook configurado" });
+});
+
+app.post("/api/telegram/webhook", async (c) => {
+  const { botToken, chatId } = await telegramCredentials();
+  if (!botToken) return c.json({ ok: true });
+  if (c.req.header("x-telegram-bot-api-secret-token") !== telegramWebhookSecret(botToken)) {
+    return c.json({ ok: false }, 401);
+  }
+  let update: Record<string, unknown>;
+  try {
+    update = (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    return c.json({ ok: true });
+  }
+  const callback = update.callback_query as Record<string, unknown> | undefined;
+  if (!callback) return c.json({ ok: true });
+  const message = callback.message as Record<string, unknown> | undefined;
+  const chat = message?.chat as Record<string, unknown> | undefined;
+  const chatValue = String(chat?.id ?? "");
+  if (chatId && chatValue !== String(chatId)) return c.json({ ok: true });
+  const callbackId = String(callback.id ?? "");
+  const data = String(callback.data ?? "");
+  if (!data.startsWith("order:close:")) {
+    await telegramApi("answerCallbackQuery", {
+      callback_query_id: callbackId,
+      text: "Acción no reconocida",
+    });
+    return c.json({ ok: true });
+  }
+  const orderId = data.slice("order:close:".length);
+  if (!UUID_RE.test(orderId)) {
+    await telegramApi("answerCallbackQuery", {
+      callback_query_id: callbackId,
+      text: "Pedido no válido",
+    });
+    return c.json({ ok: true });
+  }
+  const messageId = Number(message?.message_id ?? 0);
+  await Promise.all([
+    telegramApi("answerCallbackQuery", { callback_query_id: callbackId, text: "Aviso cerrado" }),
+    messageId
+      ? telegramApi("editMessageReplyMarkup", {
+          chat_id: chatValue,
+          message_id: messageId,
+          reply_markup: { inline_keyboard: [] },
+        })
+      : Promise.resolve(null),
+  ]);
+  await db.orm.public.AuditLog.create({
+    actorId: null,
+    action: "order.telegram.close",
+    entity: "Order",
+    entityId: orderId,
+    detail: JSON.stringify({ chatId: chatValue }),
+  });
+  return c.json({ ok: true });
 });
 
 app.get("/api/admin/backup", async (c) => {

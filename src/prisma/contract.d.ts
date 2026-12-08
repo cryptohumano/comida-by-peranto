@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'273a791fc12b033bab777ce319c9fba8f19d2075852f958de9a14fec8ccec032'>;
+  StorageHashBase<'ab341912718eba93ed017cfc939ca61958de166d9f07e3928073f4b2b5bb6f54'>;
 export type ExecutionHash =
   ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
@@ -928,6 +928,7 @@ export namespace Models {
     active: FieldOutputTypes['public']['Item']['active'];
     allergens: FieldOutputTypes['public']['Item']['allergens'];
     carbsDg: FieldOutputTypes['public']['Item']['carbsDg'];
+    component: FieldOutputTypes['public']['Item']['component'];
     costCents: FieldOutputTypes['public']['Item']['costCents'];
     createdAt: FieldOutputTypes['public']['Item']['createdAt'];
     deliveryPriceCents: FieldOutputTypes['public']['Item']['deliveryPriceCents'];
@@ -2802,6 +2803,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly component: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -7630,6 +7641,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly component: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly costCents: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -7872,6 +7887,7 @@ type ContractBase = Omit<
                 readonly active: { readonly column: 'active' };
                 readonly allergens: { readonly column: 'allergens' };
                 readonly carbsDg: { readonly column: 'carbsDg' };
+                readonly component: { readonly column: 'component' };
                 readonly costCents: { readonly column: 'costCents' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly deliveryPriceCents: { readonly column: 'deliveryPriceCents' };

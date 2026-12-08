@@ -411,6 +411,7 @@ model Item {
   publicVisible Boolean      @default(true)
   seasonal      Boolean      @default(false)
   eventOnly     Boolean      @default(false)
+  component     Boolean      @default(false)
   sortOrder     Int          @default(0)
   imageData     String?
   imageRev      Int          @default(0)

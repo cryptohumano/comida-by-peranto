@@ -326,6 +326,7 @@ export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
       publicVisible: flag(item, "publicVisible", true),
       seasonal: flag(item, "seasonal", false),
       eventOnly: flag(item, "eventOnly", false),
+      component: flag(item, "component", false),
       sortOrder: intOr(item, "sortOrder"),
       imageData: textOrNull(item, "imageData"),
       imageRev: intOr(item, "imageRev"),

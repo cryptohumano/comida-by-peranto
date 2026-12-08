@@ -1,0 +1,72 @@
+[
+  {
+    "id": "column.public.Item.component",
+    "label": "Add column \"component\" to \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "component",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"component\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "component"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"component\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"component\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"component\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"component\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "component"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"component\" on \"Item\""
+        }
+      },
+      {
+        "description": "verify column \"component\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "component",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"component\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "component",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

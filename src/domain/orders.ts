@@ -507,6 +507,7 @@ async function priceLines(
     if (!item || !item.active || item.kind !== "PRODUCTO" || !item.publicVisible) {
       throw new AppError("Ese producto no está disponible");
     }
+    if (item.component) throw new AppError(`${item.name} es un componente y no se vende directo`);
     if (item.eventOnly && serviceType !== "EVENT") {
       throw new AppError(`${item.name} es solo para eventos`);
     }

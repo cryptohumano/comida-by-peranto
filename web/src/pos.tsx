@@ -76,6 +76,7 @@ type Item = {
   stockMilli: number;
   active: boolean;
   eventOnly: boolean;
+  component: boolean;
   hasImage: boolean;
   imageRev: number;
 };
@@ -152,7 +153,7 @@ export function PosPage() {
     const sold = shift.shift
       ? await api<{ sales: Ticket[] }>("/api/sales?scope=shift")
       : { sales: [] as Ticket[] };
-    setItems(stock.items.filter((item) => item.kind === "PRODUCTO" && item.active));
+    setItems(stock.items.filter((item) => item.kind === "PRODUCTO" && item.active && !item.component));
     setShiftId(shift.shift?.id ?? null);
     setCajaCents(shift.cajaCents);
     setReservaCents(shift.reservaCents);

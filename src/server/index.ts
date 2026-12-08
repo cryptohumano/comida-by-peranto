@@ -1301,7 +1301,7 @@ app.get("/api/items", async (c) => {
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const [items, pictured, recipes, sales, credentialRows] = await Promise.all([
     db.orm.public.Item.orderBy((item) => item.sortOrder.asc()).orderBy((item) => item.name.asc())
-      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "publicVisible", "seasonal", "eventOnly", "sortOrder", "createdAt")
+      .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "publicVisible", "seasonal", "eventOnly", "component", "sortOrder", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
@@ -1390,6 +1390,8 @@ app.post("/api/items", async (c) => {
       minStockMilli: Math.max(0, assertInt(body.minStockMilli ?? 0, "Mínimo")),
       seasonal: kind === "PRODUCTO" && body.seasonal === true,
       eventOnly: kind === "PRODUCTO" && body.eventOnly === true,
+      component: kind === "PRODUCTO" && body.component === true,
+      publicVisible: !(kind === "PRODUCTO" && body.component === true),
       sortOrder,
     });
     await audit(tx, { actorId: actor.id, action: "catalog.create", entity: "Item", entityId: created.id });
@@ -1415,6 +1417,7 @@ app.patch("/api/items/:id", async (c) => {
     publicVisible?: boolean;
     seasonal?: boolean;
     eventOnly?: boolean;
+    component?: boolean;
     sortOrder?: number;
     imageData?: string | null;
     imageRev?: number;
@@ -1462,6 +1465,11 @@ app.patch("/api/items/:id", async (c) => {
     if (typeof body.eventOnly !== "boolean") throw new AppError("Solo eventos debe ser sí o no");
     data.eventOnly = body.eventOnly;
   }
+  if (body.component !== undefined) {
+    if (typeof body.component !== "boolean") throw new AppError("Componente debe ser sí o no");
+    data.component = body.component;
+    if (body.component) data.publicVisible = false;
+  }
   if (body.sortOrder !== undefined) {
     data.sortOrder = Math.max(0, assertInt(body.sortOrder, "Orden del menú"));
   }
@@ -1489,6 +1497,9 @@ app.patch("/api/items/:id", async (c) => {
     if (!current) throw new AppError("Artículo no encontrado", 404);
     if (data.eventOnly === true && current.kind !== "PRODUCTO") {
       throw new AppError("Solo los productos terminados pueden ser solo eventos");
+    }
+    if (data.component === true && current.kind !== "PRODUCTO") {
+      throw new AppError("Solo los productos terminados pueden ser componentes");
     }
     if (data.sku && data.sku !== current.sku) {
       const taken = await tx.orm.public.Item.where({ sku: data.sku }).first();
@@ -2798,7 +2809,7 @@ app.get("/api/permissions", async (c) => {
 
 async function menuItems(customerId?: string) {
   const [items, pictured, promos, reviewRows, credentialRows] = await Promise.all([
-    db.orm.public.Item.where({ kind: "PRODUCTO", active: true, publicVisible: true })
+    db.orm.public.Item.where({ kind: "PRODUCTO", active: true, publicVisible: true, component: false })
       .orderBy((item) => item.sortOrder.asc())
       .orderBy((item) => item.name.asc())
       .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "priceCents", "deliveryPriceCents", "uberPriceCents", "seasonal", "eventOnly")

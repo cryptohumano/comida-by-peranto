@@ -37,6 +37,7 @@ type Item = {
   stockMilli: number;
   minStockMilli: number;
   active: boolean;
+  component?: boolean;
   hasImage?: boolean;
   imageRev?: number;
   hasRecipe?: boolean;
@@ -1136,7 +1137,7 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   );
 }
 
-type PickerItem = Pick<Item, "id" | "name" | "sku" | "unit" | "stockMilli" | "hasImage" | "imageRev" | "hasRecipe">;
+type PickerItem = Pick<Item, "id" | "name" | "sku" | "unit" | "stockMilli" | "hasImage" | "imageRev" | "hasRecipe" | "component">;
 
 function ItemThumb({
   item,
@@ -1219,7 +1220,7 @@ function ProductPicker({
         selectedId={productId}
         onSelect={onSelect}
         subtitle={(product) =>
-          `${qty(product.stockMilli)} en almacén${!product.hasRecipe ? " · sin receta" : ""}`
+          `${qty(product.stockMilli)} en almacén${!product.hasRecipe ? " · sin receta" : ""}${product.component ? " · componente" : ""}`
         }
       />
     </div>

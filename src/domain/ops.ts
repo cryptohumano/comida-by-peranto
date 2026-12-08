@@ -672,6 +672,7 @@ export async function sell(
     const qtyMilli = merged.get(itemId)!;
     const item = await lockItem(tx, itemId);
     if (item.kind !== "PRODUCTO") throw new AppError(`${item.name} no se vende en caja`);
+    if (item.component) throw new AppError(`${item.name} es un componente y no se vende en caja`);
     const channelPrice = channelPriceCents(item, channel);
     if (channelPrice <= 0) throw new AppError(`${item.name} no tiene precio`);
     const promo = channel === "RUTA" ? promos.get(item.id) : undefined;
@@ -813,6 +814,7 @@ export async function recordExternalSale(
     const qtyMilli = merged.get(itemId)!;
     const item = await lockItem(tx, itemId);
     if (item.kind !== "PRODUCTO") throw new AppError(`${item.name} no se vende en caja`);
+    if (item.component) throw new AppError(`${item.name} es un componente y no se vende en Uber Eats`);
     const unitPriceCents = channelPriceCents(item, "UBER_EATS");
     if (unitPriceCents <= 0) throw new AppError(`${item.name} no tiene precio de Uber Eats`);
     const taken = consume(item, qtyMilli);
@@ -955,6 +957,20 @@ export async function voidSale(
   });
 }
 
+async function recipeDependsOn(tx: Tx, productId: string, targetId: string, seen = new Set<string>()): Promise<boolean> {
+  if (productId === targetId) return true;
+  if (seen.has(productId)) return false;
+  seen.add(productId);
+  const rows = await tx.orm.public.RecipeLine.where({ productId }).all();
+  for (const row of rows) {
+    const ingredient = await tx.orm.public.Item.where({ id: row.ingredientId }).first();
+    if (ingredient?.kind === "PRODUCTO" && (await recipeDependsOn(tx, ingredient.id, targetId, seen))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function replaceRecipe(
   tx: Tx,
   input: { productId: string; actorId: ActorId; lines: { ingredientId: string; qtyMilli: number }[] },
@@ -968,7 +984,13 @@ export async function replaceRecipe(
     if (seen.has(line.ingredientId)) throw new AppError("Ingrediente repetido en la receta");
     seen.add(line.ingredientId);
     const ingredient = await tx.orm.public.Item.where({ id: line.ingredientId }).first();
-    if (!ingredient || ingredient.kind !== "INSUMO") throw new AppError("La receta solo usa insumos");
+    const valid = ingredient?.kind === "INSUMO" || (ingredient?.kind === "PRODUCTO" && ingredient.component);
+    if (!ingredient || !valid) {
+      throw new AppError("La receta solo usa insumos o productos componente");
+    }
+    if (ingredient.kind === "PRODUCTO" && (await recipeDependsOn(tx, ingredient.id, product.id))) {
+      throw new AppError("La receta se referencia a sí misma");
+    }
   }
   await tx.orm.public.RecipeLine.where({ productId: product.id }).deleteAll();
   for (const line of input.lines) {

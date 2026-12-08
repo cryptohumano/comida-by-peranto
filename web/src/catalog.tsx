@@ -32,6 +32,7 @@ type Item = {
   publicVisible: boolean;
   seasonal: boolean;
   eventOnly: boolean;
+  component: boolean;
   sortOrder: number;
   credentialPrices: { id: string; schemaKey: string; label: string; priceCents: number }[];
   hasImage: boolean;
@@ -225,6 +226,7 @@ export function CatalogBoard({
   const [price, setPrice] = useState("0");
   const [blurb, setBlurb] = useState("");
   const [newEventOnly, setNewEventOnly] = useState(false);
+  const [newComponent, setNewComponent] = useState(false);
   const [dropArmed, setDropArmed] = useState(false);
   const [sortKey, setSortKey] = useState<"name" | "stock" | "money">("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -363,7 +365,7 @@ export function CatalogBoard({
     setScan("");
     void openRecipe(item).catch((err: Error) => onError(err.message));
   }
-  const insumos = items.filter((item) => item.kind === "INSUMO");
+  const insumos = items.filter((item) => item.kind === "INSUMO" || (item.kind === "PRODUCTO" && item.component));
 
   async function openRecipe(item: Item) {
     const data = await api<{ lines: { ingredientId: string; qtyMilli: number }[] }>(`/api/items/${item.id}/recipe`);
@@ -412,6 +414,7 @@ export function CatalogBoard({
               publicVisible: form.get("publicVisible") === "on",
               seasonal: form.get("seasonal") === "on",
               eventOnly: form.get("eventOnly") === "on",
+              component: form.get("component") === "on",
               sortOrder: whole(String(form.get("sortOrder") ?? item.sortOrder), "El orden"),
               credentialPrices: credentialPrices
                 .map((rule) => ({
@@ -518,6 +521,7 @@ export function CatalogBoard({
                     {item.name}
                     {item.seasonal ? <Badge tone="warn">De temporada</Badge> : null}
                     {item.kind === "PRODUCTO" && item.eventOnly ? <Badge tone="warn">Solo eventos</Badge> : null}
+                    {item.kind === "PRODUCTO" && item.component ? <Badge tone="mute">Componente</Badge> : null}
                     {item.kind === "PRODUCTO" && !item.publicVisible ? <Badge tone="mute">Solo POS</Badge> : null}
                   </p>
                   <p className="font-mono text-xs text-ink/50">{item.sku}</p>
@@ -569,12 +573,14 @@ export function CatalogBoard({
                 minStockMilli: unitsToMilliAllowZero(minimum),
                 description: newKind === "PRODUCTO" ? blurb : "",
                 eventOnly: newKind === "PRODUCTO" && newEventOnly,
+                component: newKind === "PRODUCTO" && newComponent,
               }),
             }).then(() => {
               setCreating(false);
               setSku("");
               setName("");
               setNewEventOnly(false);
+              setNewComponent(false);
               toast.ok("Artículo agregado");
               return load();
             }).catch((err: Error) => onError(err.message));
@@ -616,14 +622,24 @@ export function CatalogBoard({
                 <Field label="Texto en el menú">
                   <textarea className="w-full rounded-xl border border-line px-3 py-2" rows={3} maxLength={2000} value={blurb} onChange={(event) => setBlurb(event.target.value)} placeholder="La frase que ve el cliente bajo el nombre" />
                 </Field>
-                <label className="flex items-center gap-2 text-sm text-ink/75">
-                  <input
-                    type="checkbox"
-                    checked={newEventOnly}
-                    onChange={(event) => setNewEventOnly(event.target.checked)}
-                  />
-                  Solo eventos
-                </label>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 text-sm text-ink/75">
+                    <input
+                      type="checkbox"
+                      checked={newEventOnly}
+                      onChange={(event) => setNewEventOnly(event.target.checked)}
+                    />
+                    Solo eventos
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-ink/75">
+                    <input
+                      type="checkbox"
+                      checked={newComponent}
+                      onChange={(event) => setNewComponent(event.target.checked)}
+                    />
+                    Es componente
+                  </label>
+                </div>
               </div>
             ) : (
               <Field label={`Costo de compra de cada ${unitChoice(unit).name.toLowerCase()}`}>
@@ -755,11 +771,20 @@ export function CatalogBoard({
                 <div className="flex items-end pb-1">
                   <Switch name="eventOnly" defaultChecked={editing.eventOnly} label="Solo eventos" />
                 </div>
+                <div className="flex items-end pb-1">
+                  <Switch name="component" defaultChecked={editing.component} label="Es componente" />
+                </div>
               </div>
             ) : null}
             {editing.kind === "PRODUCTO" && editing.eventOnly ? (
               <p className="text-xs text-ink/55">
                 Solo eventos: se muestra en el menú y se puede cotizar, pero no se puede pedir en la tienda normal.
+              </p>
+            ) : null}
+            {editing.kind === "PRODUCTO" && editing.component ? (
+              <p className="text-xs text-ink/55">
+                Componente: no se muestra en el menú ni se vende en caja. Se produce en Hornear y se usa como
+                ingrediente de otro producto.
               </p>
             ) : null}
             {editing.kind === "PRODUCTO" ? (
@@ -853,9 +878,17 @@ export function CatalogBoard({
               <div className="rounded-2xl bg-slate-50 p-3 text-sm">
                 <p className="font-semibold">Escandallo por cada {unitChoice(editUnit).name.toLowerCase()}</p>
                 <p className="mt-2 flex justify-between"><span>Costo de producción</span><span className="font-semibold">{money(liveCost)}</span></p>
-                <p className="mt-1 flex justify-between"><span>Precio al público</span><span className="font-semibold">{money(editing.priceCents)}</span></p>
-                <p className="mt-1 flex justify-between"><span>Ganancia</span><span className="font-semibold">{money(editing.priceCents - liveCost)}</span></p>
-                <p className="mt-1 flex justify-between"><span>Margen bruto</span><span className={`font-semibold ${liveMargin !== null && liveMargin < 0 ? "text-brick" : "text-moss"}`}>{liveMargin === null ? "—" : `${(liveMargin * 100).toFixed(1)}%`}</span></p>
+                {editing.component ? (
+                  <p className="mt-1 text-xs text-ink/55">
+                    Producto componente: no se vende directo. Se usa como ingrediente de otro producto.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 flex justify-between"><span>Precio al público</span><span className="font-semibold">{money(editing.priceCents)}</span></p>
+                    <p className="mt-1 flex justify-between"><span>Ganancia</span><span className="font-semibold">{money(editing.priceCents - liveCost)}</span></p>
+                    <p className="mt-1 flex justify-between"><span>Margen bruto</span><span className={`font-semibold ${liveMargin !== null && liveMargin < 0 ? "text-brick" : "text-moss"}`}>{liveMargin === null ? "—" : `${(liveMargin * 100).toFixed(1)}%`}</span></p>
+                  </>
+                )}
               </div>
               <p className="text-sm text-ink/70">Receta por cada {unitChoice(editUnit).name.toLowerCase()}</p>
               {recipe.map((line, index) => {
@@ -867,7 +900,16 @@ export function CatalogBoard({
                     value={line.ingredientId}
                     onChange={(event) => setRecipe((rows) => rows.map((row, i) => i === index ? { ...row, ingredientId: event.target.value } : row))}
                   >
-                    {insumos.map((option) => <option key={option.id} value={option.id}>{option.name} · {unitChoice(option.unit).short}</option>)}
+                    <optgroup label="Insumos">
+                      {insumos.filter((option) => option.kind === "INSUMO").map((option) => (
+                        <option key={option.id} value={option.id}>{option.name} · {unitChoice(option.unit).short}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Productos componente">
+                      {insumos.filter((option) => option.kind === "PRODUCTO" && option.id !== editing.id).map((option) => (
+                        <option key={option.id} value={option.id}>{option.name} · componente</option>
+                      ))}
+                    </optgroup>
                   </select>
                   <span className="w-36">
                     <Measure
@@ -887,8 +929,11 @@ export function CatalogBoard({
                 );
               })}
               <div className="flex gap-2">
-                <button type="button" className="rounded-xl border border-line px-3 py-2 text-sm" onClick={() => setRecipe((rows) => [...rows, { ingredientId: insumos[0]?.id ?? "", qty: "1" }])}>
-                  Agregar insumo
+                <button type="button" className="rounded-xl border border-line px-3 py-2 text-sm" onClick={() => {
+                  const next = insumos.find((option) => option.id !== editing.id);
+                  setRecipe((rows) => [...rows, { ingredientId: next?.id ?? "", qty: "1" }]);
+                }}>
+                  Agregar insumo o componente
                 </button>
                 <button type="button" className="rounded-xl bg-pine px-3 py-2 text-sm text-white" onClick={() => {
                   api(`/api/items/${editing.id}/recipe`, {

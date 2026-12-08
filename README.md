@@ -4,6 +4,10 @@ Puesto de papas al horno (antes “El Irlandés”). El servicio lleva la produc
 
 La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Prisma 8. Todo el stack es de código abierto.
 
+> **Documentación de la plataforma:** arquitectura, módulos, pagos con CoDi y
+> PEY, y experiencia de seguimiento de pedidos en
+> [`docs/plataforma.md`](docs/plataforma.md).
+
 ## Arranque
 
 Postgres ya puede estar corriendo como `el-irlandes-postgres` en el puerto `5440`. Si no:

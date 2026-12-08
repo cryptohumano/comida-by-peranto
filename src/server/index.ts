@@ -2046,7 +2046,39 @@ app.get("/api/shifts/current", async (c) => {
   const cajaCents = books.rows.find((row) => row.systemKey === "CAJA")?.balance ?? 0;
   const reservaCents = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS")?.balance ?? 0;
   const expectedCents = shift ? await shiftExpectedCents(db, shift) : null;
-  return c.json({ shift, cajaCents, reservaCents, expectedCents });
+  const cajaAccount = await db.orm.public.Account.where({ systemKey: "CAJA" }).first();
+  const start = startOfBusinessDay();
+  const entries = await db.orm.public.JournalEntry.where((row) => row.postedAt.gte(start))
+    .orderBy((row) => row.postedAt.asc())
+    .all();
+  const unassignedMovements: {
+    id: string;
+    postedAt: string;
+    description: string;
+    debit: number;
+    credit: number;
+    net: number;
+  }[] = [];
+  let unassignedCents = 0;
+  if (cajaAccount) {
+    for (const entry of entries) {
+      if (entry.shiftId) continue;
+      const lines = await db.orm.public.JournalLine.where({ entryId: entry.id, accountId: cajaAccount.id }).all();
+      if (!lines.length) continue;
+      const debit = lines.reduce((sum, line) => sum + line.debit, 0);
+      const credit = lines.reduce((sum, line) => sum + line.credit, 0);
+      unassignedCents += debit - credit;
+      unassignedMovements.push({
+        id: entry.id,
+        postedAt: entry.postedAt.toISOString(),
+        description: entry.description,
+        debit,
+        credit,
+        net: debit - credit,
+      });
+    }
+  }
+  return c.json({ shift, cajaCents, reservaCents, expectedCents, unassignedCents, unassignedMovements });
 });
 
 app.post("/api/shifts/open", async (c) => {

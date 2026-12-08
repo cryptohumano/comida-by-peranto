@@ -32,6 +32,38 @@ function ticketLabel(sale: Ticket) {
   return names || "Sin productos";
 }
 
+type CashMovement = { id: string; postedAt: string; description: string; debit: number; credit: number; net: number };
+
+function CashOutsideShift({ cents, movements, note }: { cents: number; movements: CashMovement[]; note: string }) {
+  if (!movements.length) return null;
+  const shown = movements.slice(0, 6);
+  return (
+    <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <p className="font-semibold">
+        Efectivo fuera de turno hoy: {cents >= 0 ? "+" : "−"}
+        {money(Math.abs(cents))} neto.
+      </p>
+      <p className="mt-0.5">{note}</p>
+      <ul className="mt-1 space-y-0.5">
+        {shown.map((movement) => (
+          <li key={movement.id} className="flex justify-between gap-2">
+            <span className="min-w-0 truncate">
+              {mexicoTime(movement.postedAt)} · {movement.description}
+            </span>
+            <span className={`shrink-0 tabular-nums ${movement.net < 0 ? "text-brick" : "text-moss"}`}>
+              {movement.net >= 0 ? "+" : "−"}
+              {money(Math.abs(movement.net))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {movements.length > shown.length ? (
+        <p className="mt-1 text-[11px] text-amber-800">y {movements.length - shown.length} movimiento(s) más.</p>
+      ) : null}
+    </div>
+  );
+}
+
 type Item = {
   id: string;
   name: string;
@@ -72,6 +104,10 @@ export function PosPage() {
   const [cajaCents, setCajaCents] = useState(0);
   const [reservaCents, setReservaCents] = useState(0);
   const [expectedCents, setExpectedCents] = useState<number | null>(null);
+  const [unassignedCents, setUnassignedCents] = useState(0);
+  const [unassignedMovements, setUnassignedMovements] = useState<
+    { id: string; postedAt: string; description: string; debit: number; credit: number; net: number }[]
+  >([]);
   const [floatPesos, setFloatPesos] = useState("0");
   const [confirmFloat, setConfirmFloat] = useState(false);
   const [countPesos, setCountPesos] = useState("");
@@ -108,6 +144,8 @@ export function PosPage() {
         cajaCents: number;
         reservaCents: number;
         expectedCents: number | null;
+        unassignedCents: number;
+        unassignedMovements: { id: string; postedAt: string; description: string; debit: number; credit: number; net: number }[];
       }>("/api/shifts/current"),
     ]);
     const sold = shift.shift
@@ -118,6 +156,8 @@ export function PosPage() {
     setCajaCents(shift.cajaCents);
     setReservaCents(shift.reservaCents);
     setExpectedCents(shift.expectedCents);
+    setUnassignedCents(shift.unassignedCents);
+    setUnassignedMovements(shift.unassignedMovements);
     setTickets(sold.sales);
     if (!shift.shift) {
       clearOrder();
@@ -623,6 +663,11 @@ export function PosPage() {
                   </span>
                 ) : null}
               </label>
+              <CashOutsideShift
+                cents={unassignedCents}
+                movements={unassignedMovements}
+                note="No están incluidos en el turno. Tómalos en cuenta al declarar el fondo inicial."
+              />
               <Button variant="accent" className="mt-3 w-full" onClick={() => void openShift()}>
                 {confirmFloat ? "Sí, abrir con este fondo" : floatDiffers ? "Abrir con otro fondo" : "Abrir turno"}
               </Button>
@@ -660,6 +705,11 @@ export function PosPage() {
                   </span>
                 ) : null}
               </label>
+              <CashOutsideShift
+                cents={unassignedCents}
+                movements={unassignedMovements}
+                note="No están incluidos en el esperado. Tómalos en cuenta al contar la caja."
+              />
               <Button
                 variant="secondary"
                 className="mt-3 w-full"

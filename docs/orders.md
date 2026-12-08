@@ -396,6 +396,15 @@ Cuentas nuevas:
 - Los enlaces de WhatsApp de **Pedidos** abren el chat con un mensaje
   prellenado, incluyendo el nombre del puesto.
 
+## Caja y movimientos fuera de turno
+
+- Los cobros en efectivo de pedidos en línea se asignan al turno abierto del
+  cajero que cobra.
+- Si no hay turno abierto, el movimiento queda fuera de turno y se muestra en
+  **Caja** como **“Efectivo fuera de turno hoy”**, con su lista de movimientos.
+- Al abrir o cerrar turno se debe tomar en cuenta ese efectivo para el fondo o
+  el conteo, porque no está incluido en el esperado del turno.
+
 ## Confirmación y cobro en efectivo
 
 - Un pedido cotizado puede confirmarse desde **Pedidos → Confirmar**.

@@ -2,7 +2,7 @@ import { env } from "../config/env.ts";
 import { db } from "../prisma/db.ts";
 import { AppError } from "./errors.ts";
 import { distanceMeters as distanceBetween, withinDeliveryZone } from "./coverage.ts";
-import { audit } from "./ops.ts";
+import { audit, openShiftIdFor } from "./ops.ts";
 import { nextNumber, postJournal, type SystemKey, type Tx } from "./ledger.ts";
 import { lineValue } from "./money.ts";
 import { channelPriceCents, type SalesChannel } from "./sales-channel.ts";
@@ -1041,6 +1041,7 @@ export async function collectOrderCash(
     sourceType: "FINANCE",
     category: "PEDIDO",
     createdById: input.actorId,
+    shiftId: await openShiftIdFor(tx, input.actorId),
     lines: [
       { systemKey: "CAJA", debit: amount },
       { systemKey: "ANTICIPOS_CLIENTES", credit: amount },

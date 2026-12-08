@@ -722,9 +722,10 @@ export function PedidosPage() {
                       <button
                         type="button"
                         className="rounded-lg bg-moss px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        title="Marca la cotización como aceptada en nombre del cliente. No registra el pago."
                         onClick={() => void run(`/api/orders/${order.id}/confirm`)}
                       >
-                        Confirmar
+                        Aceptar por el cliente
                       </button>
                     ) : null}
                     {(canKitchen || canManage) && order.status === "CONFIRMED" && order.canSendToKitchen ? (

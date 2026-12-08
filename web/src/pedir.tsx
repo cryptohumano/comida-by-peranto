@@ -1137,57 +1137,127 @@ export function PedirPage() {
         </div>
       ) : (
         <>
-          <section className="rounded-2xl border border-line bg-card p-4 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-[0.16em] text-ink/40 uppercase">Tipo</span>
-              {catalog.services.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-                    serviceType === row.id ? "bg-pine text-white" : "bg-paper text-ink/60"
-                  }`}
-                  onClick={() => changeService(row.id)}
-                >
-                  {row.name}
-                </button>
-              ))}
-              <span className="ml-auto text-[11px] text-ink/50">
+          <section className="rounded-3xl border-2 border-pine/20 bg-card p-4 shadow-sm sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold tracking-[0.18em] text-copper uppercase">
+                  01 / Cómo lo quieres
+                </p>
+                <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink">
+                  Elige el tipo de pedido y la entrega
+                </h2>
+              </div>
+              <span className="rounded-full bg-paper px-3 py-1 text-[11px] font-semibold text-ink/60">
                 Anticipo {service?.depositPct ?? 0}% · mínimo {minSuggested ? "sugerido " : ""}
                 {money(minCents)}
               </span>
             </div>
-            {service ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {service.deliveryEnabled ? (
-                  <button
-                    type="button"
-                    className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-                      fulfillment === "DELIVERY" ? "bg-pine text-white" : "border border-line bg-paper text-ink/65"
-                    }`}
-                    onClick={() => setFulfillment("DELIVERY")}
-                  >
-                    Entrega
-                  </button>
-                ) : null}
-                {service.pickupEnabled ? (
-                  <button
-                    type="button"
-                    className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-                      fulfillment === "PICKUP" ? "bg-pine text-white" : "border border-line bg-paper text-ink/65"
-                    }`}
-                    onClick={() => setFulfillment("PICKUP")}
-                  >
-                    Recoger
-                  </button>
-                ) : null}
-                <span className="self-center text-[11px] text-ink/50">
-                  {fulfillment === "DELIVERY"
-                    ? `Envío ${money(service.deliveryFeeCents)} · gratis desde ${money(service.freeDeliveryAboveCents)}`
-                    : "Sin mínimo de compra para recoger"}
-                </span>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-ink/40 uppercase">
+                  Tipo de pedido
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {catalog.services.map((row) => {
+                    const active = serviceType === row.id;
+                    const isEvent = row.id === "EVENT";
+                    return (
+                      <button
+                        key={row.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`relative rounded-2xl border-2 p-4 text-left transition ${
+                          active
+                            ? "border-pine bg-[#f3f8f5] ring-2 ring-pine/15"
+                            : "border-line bg-paper hover:border-pine/40"
+                        }`}
+                        onClick={() => changeService(row.id)}
+                      >
+                        <span className="text-2xl" aria-hidden>
+                          {isEvent ? "🎉" : "🍽️"}
+                        </span>
+                        <span className="mt-2 block text-sm font-semibold text-ink">{row.name}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-ink/55">
+                          {isEvent
+                            ? "Cotización para evento o pedido grande"
+                            : "Pedido normal para hoy o programado"}
+                        </span>
+                        {active ? (
+                          <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">
+                            ✓
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            ) : null}
+
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-ink/40 uppercase">
+                  Entrega o recoger
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {service?.deliveryEnabled ? (
+                    <button
+                      type="button"
+                      aria-pressed={fulfillment === "DELIVERY"}
+                      className={`relative rounded-2xl border-2 p-4 text-left transition ${
+                        fulfillment === "DELIVERY"
+                          ? "border-pine bg-[#f3f8f5] ring-2 ring-pine/15"
+                          : "border-line bg-paper hover:border-pine/40"
+                      }`}
+                      onClick={() => setFulfillment("DELIVERY")}
+                    >
+                      <span className="text-2xl" aria-hidden>
+                        🛵
+                      </span>
+                      <span className="mt-2 block text-sm font-semibold text-ink">Entrega</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-ink/55">
+                        {service.deliveryFeeCents > 0
+                          ? `Envío ${money(service.deliveryFeeCents)} · gratis desde ${money(service.freeDeliveryAboveCents)}`
+                          : "Entrega a domicilio"}
+                      </span>
+                      {fulfillment === "DELIVERY" ? (
+                        <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">
+                          ✓
+                        </span>
+                      ) : null}
+                    </button>
+                  ) : null}
+                  {service?.pickupEnabled ? (
+                    <button
+                      type="button"
+                      aria-pressed={fulfillment === "PICKUP"}
+                      className={`relative rounded-2xl border-2 p-4 text-left transition ${
+                        fulfillment === "PICKUP"
+                          ? "border-pine bg-[#f3f8f5] ring-2 ring-pine/15"
+                          : "border-line bg-paper hover:border-pine/40"
+                      }`}
+                      onClick={() => setFulfillment("PICKUP")}
+                    >
+                      <span className="text-2xl" aria-hidden>
+                        🛍️
+                      </span>
+                      <span className="mt-2 block text-sm font-semibold text-ink">Recoger</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-ink/55">
+                        En el puesto · sin costo de envío
+                      </span>
+                      {fulfillment === "PICKUP" ? (
+                        <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">
+                          ✓
+                        </span>
+                      ) : null}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11px] leading-relaxed text-ink/55">
+              Este paso cambia el precio, el mínimo y las horas disponibles. Elígelo antes de armar el carrito.
+            </p>
           </section>
 
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
@@ -1703,6 +1773,14 @@ export function PedirPage() {
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-lg font-semibold text-ink">Tu pedido</h2>
                   <span className="text-xs text-ink/45">{cartLines.length} líneas</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                  <span className="rounded-full bg-paper px-2 py-1 font-semibold text-ink/60">
+                    {service?.name ?? "Pedido"}
+                  </span>
+                  <span className="rounded-full bg-paper px-2 py-1 font-semibold text-ink/60">
+                    {fulfillment === "DELIVERY" ? "Entrega" : "Recoger"}
+                  </span>
                 </div>
                 {cartLines.length === 0 ? (
                   <p className="mt-3 rounded-xl bg-paper px-3 py-4 text-sm text-ink/55">

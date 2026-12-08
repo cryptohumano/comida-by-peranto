@@ -17,7 +17,7 @@ export const PERMISSIONS = {
   "orders.kitchen": ["ADMIN", "OPERADOR"],
   "orders.deliver": ["ADMIN", "CAJERO", "REPARTIDOR"],
   "orders.collect": ["ADMIN", "CAJERO", "REPARTIDOR"],
-  "orders.settings": ["ADMIN"],
+  "orders.settings": ["ADMIN", "PEDIDOS"],
   "shift.manage": ["ADMIN", "CAJERO"],
   "production.run": ["ADMIN", "OPERADOR"],
   "waste.record": ["ADMIN", "OPERADOR"],

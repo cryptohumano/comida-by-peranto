@@ -1517,6 +1517,7 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
   const location = useLocation();
   const first = actor.displayName.split(" ")[0] || actor.displayName;
   const wide = location.pathname === "/pedir";
+  const focusedOrder = /^\/mis-pedidos\/[^/]+$/.test(location.pathname);
   if (location.pathname === "/menu") return <MenuPage />;
   return (
     <div className="min-h-screen bg-paper">
@@ -1529,7 +1530,11 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <button className="text-sm text-ink/60" onClick={onLogout}>Salir</button>
         </div>
       </header>
-      <main className={`mx-auto px-3 pt-4 ${wide ? "max-w-6xl pb-40" : "max-w-3xl pb-24"}`}>
+      <main
+        className={`mx-auto px-3 pt-4 ${
+          focusedOrder ? "max-w-3xl pb-6" : wide ? "max-w-6xl pb-40" : "max-w-3xl pb-24"
+        }`}
+      >
         <Routes>
           <Route path="/" element={<Navigate to="/menu" replace />} />
           <Route path="/menu" element={<MenuPage />} />
@@ -1541,7 +1546,7 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <Route path="*" element={<Navigate to="/menu" replace />} />
         </Routes>
       </main>
-      <ClientBottomNav />
+      {focusedOrder ? null : <ClientBottomNav />}
     </div>
   );
 }

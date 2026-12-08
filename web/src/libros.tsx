@@ -88,12 +88,16 @@ export function ContabilidadPage() {
   const cells = monthCells(day);
 
   const balanceNote = books?.balanced
-    ? `Libros cuadrados · cargo y abono acumulados por ${money(books.debit)}.`
+    ? `Libros cuadrados · movimientos acumulados por ${money(books.debit)} (cargo = abono).`
     : "Los libros no cuadran.";
 
   return (
     <div className="space-y-3">
       <PageHeader title="Contabilidad" subtitle={balanceNote} />
+      <p className="text-xs text-ink/55">
+        El total acumulado es la suma histórica de cargos y abonos. No es efectivo, ingresos ni saldo. Los saldos
+        reales están en la pestaña Balanza.
+      </p>
       <Segmented
         options={[{ id: "dia", label: "Por día" }, { id: "balanza", label: "Balanza" }, { id: "ajuste", label: "Ajuste" }]}
         value={tab}

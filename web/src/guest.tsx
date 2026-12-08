@@ -1535,6 +1535,7 @@ export function GuestShell({ actor, onLogout }: { actor: Actor; onLogout: () => 
           <Route path="/menu" element={<MenuPage />} />
           <Route path="/pedir" element={<PedirPage />} />
           <Route path="/mis-pedidos" element={<MisPedidosPage />} />
+          <Route path="/mis-pedidos/:orderId" element={<MisPedidosPage />} />
           <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
           <Route path="*" element={<Navigate to="/menu" replace />} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { money } from "./format";
 import { Banner, Modal, mexicoDateTime } from "./ui";
@@ -61,6 +61,8 @@ export function MisPedidosPage() {
   const { shop } = useShop();
   const toast = useToast();
   const [search, setSearch] = useSearchParams();
+  const { orderId } = useParams();
+  const focused = Boolean(orderId);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [detail, setDetail] = useState<OrderDetail | null>(null);
@@ -110,16 +112,16 @@ export function MisPedidosPage() {
     ]);
     setOrders(sortOrders(mine.orders));
     if (config) setCatalog(config);
-    const orderId = search.get("order");
-    if (orderId) {
-      await openOrder(orderId);
-      setSearch({}, { replace: true });
+    const targetOrderId = orderId ?? search.get("order");
+    if (targetOrderId) {
+      await openOrder(targetOrderId);
+      if (!orderId) setSearch({}, { replace: true });
     }
   }
 
   useEffect(() => {
     load().catch((err: Error) => setError(err.message));
-  }, []);
+  }, [orderId]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1_000);
@@ -352,6 +354,41 @@ export function MisPedidosPage() {
 
   return (
     <div className="space-y-4">
+      {focused ? (
+        <div className="mx-auto max-w-2xl space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <Link to="/mis-pedidos" className="text-sm font-semibold text-pine underline">
+              ← Mis pedidos
+            </Link>
+            <span className="text-[11px] text-ink/45">Pedido actual</span>
+          </div>
+          {detail ? (
+            <section className="rounded-2xl border border-line bg-card p-4 shadow-sm">
+              <div className="mb-3">
+                <p className="text-[10px] font-semibold tracking-[0.18em] text-copper uppercase">Tu pedido</p>
+                <h1 className="mt-1 text-2xl font-semibold text-pine">#{detail.number}</h1>
+              </div>
+              <OrderDetailPanel
+                detail={detail}
+                catalog={catalog}
+                dueSecondsLeft={dueSecondsLeft}
+                busy={busy}
+                onAccept={() => void acceptQuote()}
+                onPay={openPayment}
+                onReview={openReview}
+                onCancel={() => setCancelOpen(true)}
+              />
+            </section>
+          ) : error ? (
+            <Banner error={error} />
+          ) : (
+            <p className="rounded-2xl border border-line bg-card px-4 py-6 text-sm text-ink/55">
+              Cargando tu pedido…
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.18em] text-copper uppercase">Tus pedidos</p>
@@ -409,160 +446,23 @@ export function MisPedidosPage() {
           ))}
         </section>
       ) : null}
+        </>
+      )}
 
-      {detail ? (
+      {!focused && detail ? (
         <Modal title={`Pedido #${detail.number}`} onClose={() => setDetail(null)}>
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-3 py-2">
-              <div>
-                <p className="text-sm font-semibold">{statusLabel(detail.status)}</p>
-                <p className="text-xs text-ink/55">
-                  {fulfillmentLabel(detail)} · {orderWhen(detail)}
-                </p>
-              </div>
-              <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusTone(detail.status)}`}>
-                {statusLabel(detail.status)}
-              </span>
-            </div>
-
-            {FINAL_STATUSES.has(detail.status) ? (
-              <div className="rounded-xl bg-[#e8f3ed] px-3 py-2 text-xs text-pine">
-                ¡Gracias por tu compra! Califica los productos de este pedido.
-              </div>
-            ) : null}
-
-            <ul className="divide-y divide-line text-sm">
-              {detail.lines.map((line) => {
-                const review = detail.reviews?.find((row) => row.itemId === line.itemId);
-                const canReview = FINAL_STATUSES.has(detail.status);
-                return (
-                  <li key={`${line.itemId}-${line.name}`} className="py-2">
-                    <div className="flex justify-between gap-2">
-                      <span className="min-w-0 truncate">
-                        {line.qtyMilli / 1000} × {line.name}
-                      </span>
-                      <span className="shrink-0 tabular-nums">{money(line.totalCents)}</span>
-                    </div>
-                    {line.notes ? <p className="mt-0.5 text-[11px] text-ink/50">{line.notes}</p> : null}
-                    {canReview ? (
-                      review ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink/55">
-                          <span className="text-copper">
-                            {"★".repeat(review.rating)}
-                            {"☆".repeat(5 - review.rating)}
-                          </span>
-                          <span>{review.status === "HIDDEN" ? "Tu reseña está en revisión" : "Tu reseña"}</span>
-                          <button type="button" className="text-pine underline" onClick={() => openReview(line)}>
-                            Editar
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className="mt-1 text-[11px] font-semibold text-pine underline"
-                          onClick={() => openReview(line)}
-                        >
-                          Calificar
-                        </button>
-                      )
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="rounded-xl bg-paper px-3 py-2 text-sm">
-              <div className="flex justify-between">
-                <span>Total</span>
-                <span className="tabular-nums">{money(detail.totalCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Pagado</span>
-                <span className="tabular-nums">{money(detail.paidCents)}</span>
-              </div>
-              <div className="flex justify-between font-semibold">
-                <span>Falta</span>
-                <span className="tabular-nums">{money(detail.pendingCents)}</span>
-              </div>
-            </div>
-
-            {dueSecondsLeft !== null && detail.pendingCents > 0 && !["EXPIRED", "CANCELLED", "DELIVERED", "PICKED_UP", "CLOSED"].includes(detail.status) ? (
-              <p
-                className={`rounded-xl px-3 py-2 text-xs ${
-                  dueSecondsLeft > 0 ? "bg-[#fff3cd] text-[#6b4f00]" : "bg-[#ffdad6] text-[#93000a]"
-                }`}
-              >
-                {dueSecondsLeft > 0
-                  ? `Tu hora se conserva por ${countdownLabel(dueSecondsLeft)}. Paga antes de ${mexicoDateTime(
-                      detail.paymentDueAt!,
-                    )}.`
-                  : "La retención de tu hora venció. Si el pago no se completó, el pedido puede expirar."}
-              </p>
-            ) : null}
-
-            {detail.status === "EXPIRED" ? (
-              <p className="rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
-                La hora se liberó porque no se completó el pago. Vuelve a hacer tu pedido.
-              </p>
-            ) : null}
-            {detail.notes ? <p className="text-xs text-ink/60">{detail.notes}</p> : null}
-            {detail.cancelReason ? <p className="text-xs text-brick">Motivo: {detail.cancelReason}</p> : null}
-            {detail.charges
-              .filter((charge) => charge.status === "PENDING")
-              .map((charge) => (
-                <p key={charge.id} className="rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
-                  Cargo pendiente: {money(charge.amountCents)} · {charge.note ?? "Cancelación"}
-                </p>
-              ))}
-
-            <div className="flex flex-wrap gap-2">
-              {detail.status === "QUOTED" ? (
-                <button
-                  type="button"
-                  className="rounded-xl bg-pine px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={busy === "accept"}
-                  onClick={() => void acceptQuote()}
-                >
-                  {busy === "accept" ? "Aceptando…" : "Aceptar cotización"}
-                </button>
-              ) : null}
-              {["QUOTED", "PENDING_DEPOSIT"].includes(detail.status) && detail.depositCents > 0 ? (
-                <button
-                  type="button"
-                  className="rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine"
-                  onClick={() => openPayment("DEPOSIT")}
-                >
-                  Pagar anticipo
-                </button>
-              ) : null}
-              {detailCanPay &&
-              ["CONFIRMED", "IN_KITCHEN", "READY", "OUT_FOR_DELIVERY"].includes(detail.status) ? (
-                <button
-                  type="button"
-                  className="rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine"
-                  onClick={() => openPayment("BALANCE")}
-                >
-                  {detail.depositCents > 0 ? "Pagar saldo" : "Pagar pedido"}
-                </button>
-              ) : null}
-              {!["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(detail.status) ? (
-                <button
-                  type="button"
-                  className="rounded-xl border border-brick px-3 py-2 text-sm font-semibold text-brick"
-                  onClick={() => setCancelOpen(true)}
-                >
-                  Cancelar
-                </button>
-              ) : null}
-            </div>
-            <p className="text-[11px] text-ink/50">
-              El QR CoDi no lleva comisión. El link para pagar desde el teléfono puede sumar la comisión de PEY
-              (aprox. {money(catalog?.settings.peyFeeCents ?? 0)}), que se cobra una sola vez.
-            </p>
-          </div>
+          <OrderDetailPanel
+            detail={detail}
+            catalog={catalog}
+            dueSecondsLeft={dueSecondsLeft}
+            busy={busy}
+            onAccept={() => void acceptQuote()}
+            onPay={openPayment}
+            onReview={openReview}
+            onCancel={() => setCancelOpen(true)}
+          />
         </Modal>
       ) : null}
-
       {payment && detail ? (
         <Modal
           title={`Pagar ${payment.kind === "DEPOSIT" ? "anticipo" : "pedido"} #${detail.number}`}
@@ -776,6 +676,184 @@ export function MisPedidosPage() {
           </div>
         </Modal>
       ) : null}
+    </div>
+  );
+}
+
+function OrderDetailPanel({
+  detail,
+  catalog,
+  dueSecondsLeft,
+  busy,
+  onAccept,
+  onPay,
+  onReview,
+  onCancel,
+}: {
+  detail: OrderDetail;
+  catalog: Catalog | null;
+  dueSecondsLeft: number | null;
+  busy: string;
+  onAccept: () => void;
+  onPay: (kind: "DEPOSIT" | "BALANCE") => void;
+  onReview: (line: OrderDetail["lines"][number]) => void;
+  onCancel: () => void;
+}) {
+  const canPay =
+    detail.pendingCents > 0 &&
+    !["CANCELLED", "EXPIRED", "DELIVERED", "PICKED_UP", "CLOSED", "NO_SHOW"].includes(detail.status);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-3 py-2">
+        <div>
+          <p className="text-sm font-semibold">{statusLabel(detail.status)}</p>
+          <p className="text-xs text-ink/55">
+            {fulfillmentLabel(detail)} · {orderWhen(detail)}
+          </p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusTone(detail.status)}`}>
+          {statusLabel(detail.status)}
+        </span>
+      </div>
+
+      {FINAL_STATUSES.has(detail.status) ? (
+        <div className="rounded-xl bg-[#e8f3ed] px-3 py-2 text-xs text-pine">
+          ¡Gracias por tu compra! Califica los productos de este pedido.
+        </div>
+      ) : null}
+
+      {dueSecondsLeft !== null &&
+      detail.pendingCents > 0 &&
+      !["EXPIRED", "CANCELLED", "DELIVERED", "PICKED_UP", "CLOSED"].includes(detail.status) ? (
+        <p
+          className={`rounded-xl px-3 py-2 text-xs ${
+            dueSecondsLeft > 0 ? "bg-[#fff3cd] text-[#6b4f00]" : "bg-[#ffdad6] text-[#93000a]"
+          }`}
+        >
+          {dueSecondsLeft > 0
+            ? `Tu hora se conserva por ${countdownLabel(dueSecondsLeft)}. Paga antes de ${mexicoDateTime(
+                detail.paymentDueAt!,
+              )}.`
+            : "La retención de tu hora venció. Si el pago no se completó, el pedido puede expirar."}
+        </p>
+      ) : null}
+
+      {detail.status === "EXPIRED" ? (
+        <p className="rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
+          La hora se liberó porque no se completó el pago. Vuelve a hacer tu pedido.
+        </p>
+      ) : null}
+
+      <div className="rounded-xl bg-paper px-3 py-2 text-sm">
+        <div className="flex justify-between">
+          <span>Total</span>
+          <span className="tabular-nums">{money(detail.totalCents)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>Pagado</span>
+          <span className="tabular-nums">{money(detail.paidCents)}</span>
+        </div>
+        <div className="flex justify-between font-semibold">
+          <span>Falta</span>
+          <span className="tabular-nums">{money(detail.pendingCents)}</span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {detail.status === "QUOTED" ? (
+          <button
+            type="button"
+            className="rounded-xl bg-pine px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={busy === "accept"}
+            onClick={onAccept}
+          >
+            {busy === "accept" ? "Aceptando…" : "Aceptar cotización"}
+          </button>
+        ) : null}
+        {["QUOTED", "PENDING_DEPOSIT"].includes(detail.status) && detail.depositCents > 0 ? (
+          <button
+            type="button"
+            className="rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine"
+            onClick={() => onPay("DEPOSIT")}
+          >
+            Pagar anticipo
+          </button>
+        ) : null}
+        {canPay && ["CONFIRMED", "IN_KITCHEN", "READY", "OUT_FOR_DELIVERY"].includes(detail.status) ? (
+          <button
+            type="button"
+            className="rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine"
+            onClick={() => onPay("BALANCE")}
+          >
+            {detail.depositCents > 0 ? "Pagar saldo" : "Pagar pedido"}
+          </button>
+        ) : null}
+        {!["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(detail.status) ? (
+          <button
+            type="button"
+            className="rounded-xl border border-brick px-3 py-2 text-sm font-semibold text-brick"
+            onClick={onCancel}
+          >
+            Cancelar
+          </button>
+        ) : null}
+      </div>
+
+      <p className="text-[11px] text-ink/50">
+        El QR CoDi no lleva comisión. El link para pagar desde el teléfono puede sumar la comisión de PEY
+        (aprox. {money(catalog?.settings.peyFeeCents ?? 0)}), que se cobra una sola vez.
+      </p>
+
+      <ul className="divide-y divide-line text-sm">
+        {detail.lines.map((line) => {
+          const review = detail.reviews?.find((row) => row.itemId === line.itemId);
+          const canReview = FINAL_STATUSES.has(detail.status);
+          return (
+            <li key={`${line.itemId}-${line.name}`} className="py-2">
+              <div className="flex justify-between gap-2">
+                <span className="min-w-0 truncate">
+                  {line.qtyMilli / 1000} × {line.name}
+                </span>
+                <span className="shrink-0 tabular-nums">{money(line.totalCents)}</span>
+              </div>
+              {line.notes ? <p className="mt-0.5 text-[11px] text-ink/50">{line.notes}</p> : null}
+              {canReview ? (
+                review ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink/55">
+                    <span className="text-copper">
+                      {"★".repeat(review.rating)}
+                      {"☆".repeat(5 - review.rating)}
+                    </span>
+                    <span>{review.status === "HIDDEN" ? "Tu reseña está en revisión" : "Tu reseña"}</span>
+                    <button type="button" className="text-pine underline" onClick={() => onReview(line)}>
+                      Editar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-1 text-[11px] font-semibold text-pine underline"
+                    onClick={() => onReview(line)}
+                  >
+                    Calificar
+                  </button>
+                )
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      {detail.notes ? <p className="text-xs text-ink/60">{detail.notes}</p> : null}
+      {detail.cancelReason ? <p className="text-xs text-brick">Motivo: {detail.cancelReason}</p> : null}
+      {detail.charges
+        .filter((charge) => charge.status === "PENDING")
+        .map((charge) => (
+          <p key={charge.id} className="rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
+            Cargo pendiente: {money(charge.amountCents)} · {charge.note ?? "Cancelación"}
+          </p>
+        ))}
     </div>
   );
 }

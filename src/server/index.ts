@@ -1219,7 +1219,14 @@ app.post("/api/auth/google/redirect", async (c) => {
   try {
     const actor = await googleActorFromCredential(credential, clientIp(c));
     await issueSession(c, actor.id, "GOOGLE");
-    const rawNext = c.req.query("next") ?? "";
+    const rawCookie = getCookie(c, "irlandes_login_next") ?? "";
+    let rawNext = "";
+    try {
+      rawNext = rawCookie ? decodeURIComponent(rawCookie) : "";
+    } catch {
+      rawNext = "";
+    }
+    deleteCookie(c, "irlandes_login_next", { path: "/" });
     const nextPath =
       rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login")
         ? rawNext

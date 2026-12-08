@@ -228,6 +228,10 @@ export function PedirPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const service = catalog?.services.find((row) => row.id === serviceType) ?? catalog?.services[0] ?? null;
+  const orderedServices = useMemo(() => {
+    const rank = (id: string) => (id === "NORMAL" ? 0 : id === "EVENT" ? 2 : 1);
+    return [...(catalog?.services ?? [])].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [catalog?.services]);
   const hasMemberCredential = checkout?.credentialSchemas?.includes("peranto:Member:v1") ?? false;
 
   async function load() {
@@ -1172,7 +1176,7 @@ export function PedirPage() {
                   01 / Cómo lo quieres
                 </p>
                 <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink">
-                  Elige el tipo de pedido y la entrega
+                  Elige la entrega y el tipo de pedido
                 </h2>
               </div>
               <span className="rounded-full bg-paper px-3 py-1 text-[11px] font-semibold text-ink/60">
@@ -1182,46 +1186,6 @@ export function PedirPage() {
             </div>
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <div>
-                <p className="text-[11px] font-semibold tracking-[0.12em] text-ink/40 uppercase">
-                  Tipo de pedido
-                </p>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {catalog.services.map((row) => {
-                    const active = serviceType === row.id;
-                    const isEvent = row.id === "EVENT";
-                    return (
-                      <button
-                        key={row.id}
-                        type="button"
-                        aria-pressed={active}
-                        className={`relative rounded-2xl border-2 p-4 text-left transition ${
-                          active
-                            ? "border-pine bg-[#f3f8f5] ring-2 ring-pine/15"
-                            : "border-line bg-paper hover:border-pine/40"
-                        }`}
-                        onClick={() => changeService(row.id)}
-                      >
-                        <span className="text-2xl" aria-hidden>
-                          {isEvent ? "🎉" : "🍽️"}
-                        </span>
-                        <span className="mt-2 block text-sm font-semibold text-ink">{row.name}</span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-ink/55">
-                          {isEvent
-                            ? "Cotización para evento o pedido grande"
-                            : "Pedido normal para hoy o programado"}
-                        </span>
-                        {active ? (
-                          <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">
-                            ✓
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.12em] text-ink/40 uppercase">
                   Entrega o recoger
@@ -1281,8 +1245,47 @@ export function PedirPage() {
                   ) : null}
                 </div>
               </div>
-            </div>
 
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-ink/40 uppercase">
+                  Tipo de pedido
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {orderedServices.map((row) => {
+                    const active = serviceType === row.id;
+                    const isEvent = row.id === "EVENT";
+                    return (
+                      <button
+                        key={row.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`relative rounded-2xl border-2 p-4 text-left transition ${
+                          active
+                            ? "border-pine bg-[#f3f8f5] ring-2 ring-pine/15"
+                            : "border-line bg-paper hover:border-pine/40"
+                        }`}
+                        onClick={() => changeService(row.id)}
+                      >
+                        <span className="text-2xl" aria-hidden>
+                          {isEvent ? "🎉" : "🍽️"}
+                        </span>
+                        <span className="mt-2 block text-sm font-semibold text-ink">{row.name}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-ink/55">
+                          {isEvent
+                            ? "Cotización para evento o pedido grande"
+                            : "Pedido normal para hoy o programado"}
+                        </span>
+                        {active ? (
+                          <span className="absolute top-3 right-3 flex h-5 w-5 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">
+                            ✓
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
             <p className="mt-3 text-[11px] leading-relaxed text-ink/55">
               Este paso cambia el precio, el mínimo y las horas disponibles. Elígelo antes de armar el carrito.
             </p>

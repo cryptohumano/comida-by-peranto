@@ -290,6 +290,12 @@ function GoogleLoginButton({
     if (!container) return;
     const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const redirect = Boolean(config.redirectLogin) && mobile;
+    if (redirect && nextPath) {
+      const secure = window.location.protocol === "https:";
+      document.cookie = `irlandes_login_next=${encodeURIComponent(nextPath)}; Path=/; Max-Age=600; SameSite=${
+        secure ? "None" : "Lax"
+      }${secure ? "; Secure" : ""}`;
+    }
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
@@ -305,9 +311,7 @@ function GoogleLoginButton({
         ux_mode: redirect ? "redirect" : "popup",
         ...(redirect
           ? {
-              login_uri: `${window.location.origin}/api/auth/google/redirect${
-                nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""
-              }`,
+              login_uri: `${window.location.origin}/api/auth/google/redirect`,
             }
           : {}),
         callback: (response) => {

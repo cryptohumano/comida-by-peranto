@@ -44,6 +44,18 @@ de cotización.
   pedidos normales.
 - En Caja se muestra la etiqueta, pero el operador puede venderlo manualmente.
 
+### Productos componente
+
+- Un producto terminado se puede marcar **Es componente** en su ficha.
+- No aparece en el menú público ni en Caja, y no se puede pedir ni vender
+  directo.
+- Sirve como ingrediente de otro producto terminado. Ejemplo: la rebanada de
+  rollo es un componente de la Papa Decembrina.
+- Se produce en **Hornear** como cualquier producto. El sistema descuenta sus
+  propios insumos y actualiza su costo.
+- Las recetas aceptan insumos y productos componente. El sistema evita ciclos
+  (un producto no puede terminar dependiendo de sí mismo).
+
 ## Estados
 
 ```text

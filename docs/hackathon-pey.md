@@ -18,8 +18,8 @@ La evaluación se hace sobre la tienda de producción:
 
 **https://comida.peranto.app**
 
-1. Entra a la tienda y crea una cuenta o inicia sesión (Google, correo o
-   Aura/CiGo).
+1. Entra a la tienda y crea una cuenta o inicia sesión con **Google** (o con
+   Aura/CiGo). Si no puedes entrar con Google, avísale al equipo.
 2. Ve a **Pedir en línea** o abre `/pedir`.
 3. Agrega **Servilleta de prueba** — cuesta **$0.01 MXN**.
 4. Elige **Recoger**. Es importante: el mínimo de entrega es $100 y el pedido de

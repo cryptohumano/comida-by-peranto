@@ -132,7 +132,8 @@ function Shell() {
   if (loading) return <p className="p-8">Cargando…</p>;
   if (!actor) {
     if (location.pathname === "/" || location.pathname === "/menu") return <PublicMenu />;
-    return <Navigate to="/login" replace />;
+    const next = `${location.pathname}${location.search}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
   if (actor.mustChangePassword) {
     return (
@@ -260,7 +261,15 @@ function inAppBrowser() {
   return /(FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|Snapchat|Pinterest|MicroMessenger|LinkedIn|TikTok)/i.test(ua);
 }
 
-function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) => void; flat?: boolean }) {
+function GoogleLoginButton({
+  onEnter,
+  flat = false,
+  nextPath = null,
+}: {
+  onEnter: (actor: Actor) => void;
+  flat?: boolean;
+  nextPath?: string | null;
+}) {
   const [config, setConfig] = useState<{ enabled: boolean; clientId: string | null; redirectLogin?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -294,7 +303,13 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
       google.accounts.id.initialize({
         client_id: config.clientId!,
         ux_mode: redirect ? "redirect" : "popup",
-        ...(redirect ? { login_uri: `${window.location.origin}/api/auth/google/redirect` } : {}),
+        ...(redirect
+          ? {
+              login_uri: `${window.location.origin}/api/auth/google/redirect${
+                nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""
+              }`,
+            }
+          : {}),
         callback: (response) => {
           if (redirect) return;
           if (!response.credential) {
@@ -327,7 +342,7 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
       script.remove();
       container.innerHTML = "";
     };
-  }, [blocked, config]);
+  }, [blocked, config, nextPath]);
 
   if (blocked) {
     return (
@@ -375,6 +390,12 @@ function GoogleLoginButton({ onEnter, flat = false }: { onEnter: (actor: Actor) 
 function LoginPage() {
   const { actor, loading, setActor } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const rawNext = new URLSearchParams(location.search).get("next");
+  const nextPath =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login")
+      ? rawNext
+      : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [network, setNetwork] = useState("paseo");
@@ -392,11 +413,30 @@ function LoginPage() {
       setError("No se pudo entrar con Google. Intenta de nuevo o usa otro método.");
     }
   }, []);
-  if (!loading && actor) return <Navigate to={actor.role === "CLIENTE" ? "/menu" : "/tablero"} replace />;
+  if (!loading && actor) {
+    return (
+      <Navigate
+        to={
+          actor.mustChangePassword
+            ? "/cambiar-contrasena"
+            : actor.role === "CLIENTE"
+              ? nextPath ?? "/menu"
+              : "/tablero"
+        }
+        replace
+      />
+    );
+  }
 
   async function enter(next: Actor) {
     setActor(next);
-    navigate(next.mustChangePassword ? "/cambiar-contrasena" : next.role === "CLIENTE" ? "/menu" : "/tablero");
+    navigate(
+      next.mustChangePassword
+        ? "/cambiar-contrasena"
+        : next.role === "CLIENTE"
+          ? nextPath ?? "/menu"
+          : "/tablero",
+    );
   }
 
   async function onPassword(event: FormEvent) {
@@ -518,7 +558,7 @@ function LoginPage() {
             </div>
 
             <div className="mt-5 space-y-4">
-              <GoogleLoginButton flat onEnter={(next) => void enter(next)} />
+              <GoogleLoginButton flat onEnter={(next) => void enter(next)} nextPath={nextPath} />
 
               <div className="flex items-center gap-3">
                 <span className="h-px flex-1 bg-line" />

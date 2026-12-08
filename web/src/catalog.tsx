@@ -68,9 +68,9 @@ function Switch({ name, defaultChecked, label }: { name: string; defaultChecked:
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block text-sm text-ink/80">
+    <label className="block min-w-0 text-sm text-ink/80">
       {label}
-      <div className="mt-1">{children}</div>
+      <div className="mt-1 min-w-0">{children}</div>
     </label>
   );
 }
@@ -592,13 +592,13 @@ export function CatalogBoard({
             </Field>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Tipo">
-                <select className="w-full rounded-xl border border-line px-3 py-2" value={newKind} onChange={(event) => setNewKind(event.target.value)}>
+                <select className="w-full min-w-0 rounded-xl border border-line px-3 py-2" value={newKind} onChange={(event) => setNewKind(event.target.value)}>
                   <option value="INSUMO">Insumo</option>
                   <option value="PRODUCTO">Producto</option>
                 </select>
               </Field>
               <Field label="Se mide en">
-                <select className="w-full rounded-xl border border-line px-3 py-2" value={unit} onChange={(event) => setUnit(event.target.value)}>
+                <select className="w-full min-w-0 rounded-xl border border-line px-3 py-2" value={unit} onChange={(event) => setUnit(event.target.value)}>
                   {UNIT_CHOICES.map((option) => <option key={option.id} value={option.id}>{option.name} ({option.short})</option>)}
                 </select>
               </Field>
@@ -639,7 +639,7 @@ export function CatalogBoard({
         </Modal>
       ) : null}
       {editing ? (
-        <aside className="max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border border-line bg-card p-4">
+        <aside className="min-w-0 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border border-line bg-card p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-wide text-ink/50 uppercase">{editing.kind === "PRODUCTO" ? "Producto terminado" : "Insumo base"}</p>
@@ -725,7 +725,7 @@ export function CatalogBoard({
             )}
             <div className="grid grid-cols-2 gap-2">
               <Field label="Se mide en">
-                <select name="unit" className="w-full rounded-xl border border-line px-3 py-2" value={editUnit} disabled={editing.stockMilli !== 0} onChange={(event) => setEditUnit(event.target.value)}>
+                <select name="unit" className="w-full min-w-0 rounded-xl border border-line px-3 py-2" value={editUnit} disabled={editing.stockMilli !== 0} onChange={(event) => setEditUnit(event.target.value)}>
                   {UNIT_CHOICES.map((option) => <option key={option.id} value={option.id}>{option.name} ({option.short})</option>)}
                 </select>
               </Field>
@@ -734,7 +734,7 @@ export function CatalogBoard({
               </Field>
             </div>
             {editing.kind === "PRODUCTO" ? (
-              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-4">
+              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-2">
                 <Field label="Orden en el menú">
                   <input
                     name="sortOrder"
@@ -775,12 +775,12 @@ export function CatalogBoard({
                 {credentialPrices.map((rule, index) => (
                   <div
                     key={`${rule.schemaKey}-${index}`}
-                    className="mb-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)_auto] sm:items-end"
+                    className="mb-2 grid gap-2 sm:grid-cols-2 sm:items-end"
                   >
-                    <label className="block text-xs">
+                    <label className="block min-w-0 text-xs">
                       Credencial
                       <select
-                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        className="mt-1 w-full min-w-0 rounded-xl border border-line px-2 py-2 text-sm"
                         value={rule.schemaKey}
                         onChange={(event) => updateCredentialPrice(index, { schemaKey: event.target.value })}
                       >
@@ -798,20 +798,20 @@ export function CatalogBoard({
                         ))}
                       </select>
                     </label>
-                    <label className="block text-xs">
+                    <label className="block min-w-0 text-xs">
                       Precio
                       <input
-                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        className="mt-1 w-full min-w-0 rounded-xl border border-line px-2 py-2 text-sm"
                         inputMode="decimal"
                         placeholder="35.00"
                         value={rule.price}
                         onChange={(event) => updateCredentialPrice(index, { price: event.target.value })}
                       />
                     </label>
-                    <label className="block text-xs">
+                    <label className="block min-w-0 text-xs">
                       Etiqueta
                       <input
-                        className="mt-1 w-full rounded-xl border border-line px-2 py-2 text-sm"
+                        className="mt-1 w-full min-w-0 rounded-xl border border-line px-2 py-2 text-sm"
                         placeholder={credentialPriceLabel(rule.schemaKey)}
                         value={rule.label}
                         onChange={(event) => updateCredentialPrice(index, { label: event.target.value })}
@@ -819,7 +819,7 @@ export function CatalogBoard({
                     </label>
                     <button
                       type="button"
-                      className="rounded-xl border border-line px-3 py-2 text-sm text-brick"
+                      className="justify-self-start rounded-xl border border-line px-3 py-2 text-sm text-brick"
                       onClick={() => removeCredentialPrice(index)}
                     >
                       Quitar

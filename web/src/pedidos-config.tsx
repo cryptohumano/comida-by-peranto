@@ -76,7 +76,7 @@ function Field({
   type?: "number" | "text";
 }) {
   return (
-    <label className="block text-xs font-medium text-ink/60">
+    <label className="block min-w-0 text-xs font-medium text-ink/60">
       {label}
       <div className="mt-1 flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-2">
         <input
@@ -360,10 +360,10 @@ export function PedidosConfigPage() {
               suffix="%"
               onChange={(value) => patchService(service.id, { depositPct: Number(value) || 0 })}
             />
-            <label className="block text-xs font-medium text-ink/60">
+            <label className="block min-w-0 text-xs font-medium text-ink/60">
               Pago para pasar a cocina
               <select
-                className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink"
+                className="mt-1 w-full min-w-0 rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink"
                 value={service.kitchenPayment ?? (service.depositPct > 0 ? "DEPOSIT" : "FULL")}
                 onChange={(event) => patchService(service.id, { kitchenPayment: event.target.value })}
               >

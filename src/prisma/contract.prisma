@@ -217,6 +217,7 @@ model Actor {
   mustChangePassword Boolean      @default(false)
   passwordChangedAt  DateTime?
   did               String?       @unique
+  nickname          String?       @unique
   googleSub         String?       @unique
   address      String?
   phone        String?

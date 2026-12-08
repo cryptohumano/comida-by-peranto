@@ -396,6 +396,23 @@ Cuentas nuevas:
 - Los enlaces de WhatsApp de **Pedidos** abren el chat con un mensaje
   prellenado, incluyendo el nombre del puesto.
 
+## Confirmación y cobro en efectivo
+
+- Un pedido cotizado puede confirmarse desde **Pedidos → Confirmar**.
+- Si se cobra en efectivo el monto requerido de un pedido cotizado, pasa
+  automáticamente a **Confirmado** y ya se puede mandar a cocina.
+- El pago en efectivo se registra en Caja contra Anticipos de clientes; al
+  entregar/recoger se reconoce la venta y se limpia el anticipo.
+
+## Gracias, reseñas y apodo
+
+- Al entregar o recoger un pedido aparece **Agradecer por WhatsApp** con un
+  mensaje que incluye el link directo a la reseña del pedido.
+- El link abre `/pedir?order=...` y muestra el ticket con las estrellas para
+  calificar cada producto.
+- El cliente puede definir un **apodo público** en su perfil. Se usa en las
+  reseñas en lugar de su nombre; si no lo define, se usa el primer nombre.
+
 ## GPS y contacto por WhatsApp
 
 - Al crear un pedido de entrega se guarda la ubicación del dispositivo, su

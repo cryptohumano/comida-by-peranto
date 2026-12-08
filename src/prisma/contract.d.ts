@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'f9823bc2f6efed5fedab61f90777cda1688ed5f2ed4f993075eab5be2cec07d9'>;
+  StorageHashBase<'9dd08f388468783ea7a9f0f57ea2f14330f621dbbd8962a6e7f216b66af0f2e7'>;
 export type ExecutionHash =
   ExecutionHashBase<'1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5'>;
 export type ProfileHash =
@@ -721,6 +721,7 @@ export namespace Models {
     googleSub: FieldOutputTypes['public']['Actor']['googleSub'];
     id: FieldOutputTypes['public']['Actor']['id'];
     mustChangePassword: FieldOutputTypes['public']['Actor']['mustChangePassword'];
+    nickname: FieldOutputTypes['public']['Actor']['nickname'];
     passwordChangedAt: FieldOutputTypes['public']['Actor']['passwordChangedAt'];
     passwordHash: FieldOutputTypes['public']['Actor']['passwordHash'];
     phone: FieldOutputTypes['public']['Actor']['phone'];
@@ -1558,6 +1559,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly nickname: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly passwordChangedAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -1598,6 +1605,7 @@ type ContractBase = Omit<
               uniques: readonly [
                 { readonly columns: readonly ['email'] },
                 { readonly columns: readonly ['did'] },
+                { readonly columns: readonly ['nickname'] },
                 { readonly columns: readonly ['googleSub'] },
               ];
               indexes: readonly [
@@ -6383,6 +6391,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly nickname: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly passwordChangedAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -6603,6 +6615,7 @@ type ContractBase = Omit<
                 readonly googleSub: { readonly column: 'googleSub' };
                 readonly id: { readonly column: 'id' };
                 readonly mustChangePassword: { readonly column: 'mustChangePassword' };
+                readonly nickname: { readonly column: 'nickname' };
                 readonly passwordChangedAt: { readonly column: 'passwordChangedAt' };
                 readonly passwordHash: { readonly column: 'passwordHash' };
                 readonly phone: { readonly column: 'phone' };

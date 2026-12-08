@@ -365,6 +365,7 @@ type AdminReview = {
   itemSku: string;
   orderId: string;
   customerName: string;
+  customerNickname: string | null;
   customerEmail: string | null;
   rating: number;
   comment: string;
@@ -431,6 +432,7 @@ function ReviewsPanel({ onError }: { onError: (message: string) => void }) {
                   </p>
                   <p className="text-xs text-ink/55">
                     {row.customerName}
+                    {row.customerNickname ? ` (“${row.customerNickname}”)` : ""}
                     {row.customerEmail ? ` · ${row.customerEmail}` : ""} · {mexicoDateTime(row.createdAt)}
                   </p>
                 </div>

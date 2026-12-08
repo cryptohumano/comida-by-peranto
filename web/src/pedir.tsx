@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { presentCredentialForLink, signDid } from "./aura";
 import { itemPhoto } from "./catalog";
@@ -172,6 +172,7 @@ export function PedirPage() {
   const { actor, refresh } = useSession();
   const { shop } = useShop();
   const toast = useToast();
+  const [search, setSearch] = useSearchParams();
   const [items, setItems] = useState<MenuItem[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [checkout, setCheckout] = useState<CheckoutData | null>(null);
@@ -260,6 +261,13 @@ export function PedirPage() {
       setError(err instanceof Error ? err.message : "No se pudo abrir el pedido");
     }
   }
+
+  useEffect(() => {
+    const orderId = search.get("order");
+    if (!orderId) return;
+    void openOrder(orderId);
+    setSearch({}, { replace: true });
+  }, [search, setSearch]);
 
   function openReview(line: OrderDetail["lines"][number]) {
     const existing = activeOrder?.reviews?.find((review) => review.itemId === line.itemId);
@@ -1807,6 +1815,11 @@ export function PedirPage() {
                 {activeOrder.scheduledFor ? mexicoDateTime(activeOrder.scheduledFor) : "sin hora"}
               </p>
             </div>
+            {["DELIVERED", "PICKED_UP", "CLOSED"].includes(activeOrder.status) ? (
+              <div className="rounded-xl bg-[#e8f3ed] px-3 py-2 text-xs text-pine">
+                ¡Gracias por tu compra! Califica los productos de este pedido con las estrellas de abajo.
+              </div>
+            ) : null}
             <ul className="divide-y divide-line text-sm">
               {activeOrder.lines.map((line) => {
                 const review = activeOrder.reviews?.find((row) => row.itemId === line.itemId);
@@ -2076,7 +2089,9 @@ export function PedirPage() {
       {reviewTarget ? (
         <Modal title={`Calificar ${reviewTarget.name}`} onClose={() => setReviewTarget(null)}>
           <div className="space-y-3">
-            <p className="text-sm text-ink/60">¿Cómo estuvo? Tu reseña se publica con tu primer nombre.</p>
+            <p className="text-sm text-ink/60">
+              ¿Cómo estuvo? Se publica con tu apodo si lo configuraste; si no, con tu primer nombre.
+            </p>
             <div className="flex gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button

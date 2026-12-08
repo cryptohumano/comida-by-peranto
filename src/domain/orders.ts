@@ -722,7 +722,7 @@ export async function quoteOrder(
 
 export async function acceptOrderQuote(
   tx: Tx,
-  input: { orderId: string; customerId: string },
+  input: { orderId: string; customerId: string; actorId?: string; note?: string },
 ) {
   const order = await tx.orm.public.Order.where({ id: input.orderId }).forUpdate().first();
   if (!order || order.customerId !== input.customerId) throw new AppError("Pedido no encontrado", 404);
@@ -747,8 +747,8 @@ export async function acceptOrderQuote(
     "ORDER_ACCEPTED",
     order.status,
     status,
-    input.customerId,
-    paymentDueAt ? `Pago antes de ${paymentDueAt.toISOString()}` : undefined,
+    input.actorId ?? input.customerId,
+    input.note ?? (paymentDueAt ? `Pago antes de ${paymentDueAt.toISOString()}` : undefined),
   );
   return orderView(tx, order.id);
 }
@@ -1009,6 +1009,12 @@ export async function collectOrderCash(
   const required = service ? paymentRequiredCents(order, service) : order.totalCents;
   const paidCents = order.paidCents + amount;
   const revived = order.status === "EXPIRED";
+  const coversRequired = required > 0 && paidCents >= required;
+  const shouldConfirm =
+    input.kind === "DEPOSIT" ||
+    revived ||
+    (coversRequired && ["QUOTED", "PENDING_DEPOSIT", "CONFIRMED"].includes(order.status));
+  const confirmedAt = order.confirmedAt ?? new Date();
   const payment = await tx.orm.public.OrderPayment.create({
     orderId: order.id,
     kind: input.kind,
@@ -1022,8 +1028,12 @@ export async function collectOrderCash(
   await tx.orm.public.Order.where({ id: order.id }).update({
     paidCents,
     ...(required <= 0 || paidCents >= required ? { paymentDueAt: null } : {}),
-    ...(input.kind === "DEPOSIT" || revived
-      ? { status: "CONFIRMED", confirmedAt: order.confirmedAt ?? new Date() }
+    ...(shouldConfirm
+      ? {
+          status: "CONFIRMED",
+          acceptedAt: order.acceptedAt ?? confirmedAt,
+          confirmedAt,
+        }
       : {}),
   });
   await postJournal(tx, {

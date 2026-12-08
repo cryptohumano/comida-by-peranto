@@ -2685,7 +2685,7 @@ app.get("/api/admin/reviews", async (c) => {
   await requireActor(c, "users.manage");
   const rows = await db.orm.public.ItemReview
     .include("item", (item) => item.select("name", "sku"))
-    .include("customer", (customer) => customer.select("displayName", "email"))
+    .include("customer", (customer) => customer.select("displayName", "email", "nickname"))
     .orderBy((row) => row.createdAt.desc())
     .limit(300)
     .all();
@@ -2698,6 +2698,7 @@ app.get("/api/admin/reviews", async (c) => {
       itemSku: row.item?.sku ?? "",
       orderId: row.orderId,
       customerName: row.customer?.displayName ?? "Cliente",
+      customerNickname: row.customer?.nickname ?? null,
       customerEmail: row.customer?.email ?? null,
       rating: row.rating,
       comment: row.comment,
@@ -2822,7 +2823,7 @@ app.get("/api/public/items/:itemId/reviews", async (c) => {
   const itemId = entityId(c.req.param("itemId"), "Producto");
   const [reviews, ratings] = await Promise.all([
     db.orm.public.ItemReview.where({ itemId, status: "PUBLISHED" })
-      .include("customer", (customer) => customer.select("displayName"))
+      .include("customer", (customer) => customer.select("displayName", "nickname"))
       .orderBy((row) => row.createdAt.desc())
       .limit(50)
       .all(),
@@ -2836,7 +2837,9 @@ app.get("/api/public/items/:itemId/reviews", async (c) => {
       id: review.id,
       rating: review.rating,
       comment: review.comment,
-      reviewer: (review.customer?.displayName ?? "Cliente").split(/\s+/)[0],
+      reviewer:
+        review.customer?.nickname?.trim() ||
+        (review.customer?.displayName ?? "Cliente").split(/\s+/)[0],
       createdAt: review.createdAt.toISOString(),
     })),
   });
@@ -2919,6 +2922,37 @@ app.get("/api/me/checkout", async (c) => {
           }
         : null,
   });
+});
+
+app.put("/api/me/profile", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El perfil es de clientes", 403);
+  const body = await readJson(c);
+  const raw = optionalText(body.nickname);
+  let nickname: string | null = null;
+  if (raw) {
+    const clean = raw.replace(/\s+/g, " ").trim();
+    if (clean.length < 2 || clean.length > 30) {
+      throw new AppError("El apodo usa entre 2 y 30 caracteres");
+    }
+    if (!/^[\p{L}\p{N} ._-]+$/u.test(clean)) {
+      throw new AppError("El apodo solo admite letras, números, espacios, punto, guion y guion bajo");
+    }
+    const taken = await db.orm.public.Actor.where({ nickname: clean }).first();
+    if (taken && taken.id !== actor.id) throw new AppError("Ese apodo ya está en uso");
+    nickname = clean;
+  }
+  await db.transaction(async (tx) => {
+    await tx.orm.public.Actor.where({ id: actor.id }).update({ nickname });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "customer.nickname",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { nickname },
+    });
+  });
+  return c.json({ nickname });
 });
 
 app.put("/api/me/checkout", async (c) => {
@@ -3381,6 +3415,7 @@ app.get("/api/me/visits", async (c) => {
   return c.json({
     memberSince,
     phone: cred?.phone ?? null,
+    nickname: actor.nickname ?? null,
     loyalty,
     promotions,
     totals: {
@@ -3924,6 +3959,21 @@ app.post("/api/orders/:id/accept", async (c) => {
     acceptOrderQuote(tx, { orderId: c.req.param("id"), customerId: actor.id }),
   );
   await notifyOrderEvent(c.req.param("id"), "accepted", requestOrigin(c));
+  return c.json(result);
+});
+
+app.post("/api/orders/:id/confirm", async (c) => {
+  const actor = await requireActor(c, "orders.manage");
+  const view = await orderView(db, c.req.param("id"));
+  const result = await db.transaction((tx) =>
+    acceptOrderQuote(tx, {
+      orderId: view.id,
+      customerId: view.customerId,
+      actorId: actor.id,
+      note: "Confirmado por el puesto",
+    }),
+  );
+  await notifyOrderEvent(view.id, "accepted", requestOrigin(c));
   return c.json(result);
 });
 

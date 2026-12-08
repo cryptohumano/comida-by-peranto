@@ -200,6 +200,7 @@ function distanceLabel(meters: number | null) {
 export function PedidosPage() {
   const { actor } = useSession();
   const { shop } = useShop();
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
   const toast = useToast();
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [config, setConfig] = useState<OrderConfig | null>(null);
@@ -612,6 +613,15 @@ export function PedidosPage() {
                         Cotizar
                       </button>
                     ) : null}
+                    {canManage && order.status === "QUOTED" ? (
+                      <button
+                        type="button"
+                        className="rounded-lg bg-moss px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        onClick={() => void run(`/api/orders/${order.id}/confirm`)}
+                      >
+                        Confirmar
+                      </button>
+                    ) : null}
                     {(canKitchen || canManage) && order.status === "CONFIRMED" && order.canSendToKitchen ? (
                       <button
                         type="button"
@@ -674,6 +684,21 @@ export function PedidosPage() {
                       >
                         {order.fulfillment === "DELIVERY" ? "Entregar" : "Recoger"}
                       </button>
+                    ) : null}
+                    {["DELIVERED", "PICKED_UP", "CLOSED"].includes(order.status) && order.customerPhone ? (
+                      <a
+                        href={
+                          whatsappHref(
+                            order.customerPhone,
+                            `¡Gracias por tu compra, ${order.customerName}! Esperamos que disfrutes tu pedido #${order.number} de ${shop.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/pedir?order=${order.id}`,
+                          ) ?? undefined
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg border border-pine px-2.5 py-1.5 text-[11px] font-semibold text-pine"
+                      >
+                        Agradecer por WhatsApp
+                      </a>
                     ) : null}
                     {canManage && !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(order.status) ? (
                       <button

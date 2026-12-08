@@ -1010,6 +1010,7 @@ type OrderTicket = {
 type Profile = {
   memberSince: string;
   phone: string | null;
+  nickname: string | null;
   loyalty: LoyaltyCard;
   promotions: LivePromotion[];
   totals: { visits: number; spentCents: number; pieces: number; discountCents: number };
@@ -1060,12 +1061,36 @@ export function ProfilePage() {
   const { actor } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [nicknameBusy, setNicknameBusy] = useState(false);
+  const [nicknameNote, setNicknameNote] = useState("");
 
   useEffect(() => {
     api<Profile>("/api/me/visits")
-      .then(setProfile)
+      .then((data) => {
+        setProfile(data);
+        setNickname(data.nickname ?? "");
+      })
       .catch((err: Error) => setError(err.message));
   }, []);
+
+  async function saveNickname() {
+    setNicknameBusy(true);
+    setNicknameNote("");
+    try {
+      const result = await api<{ nickname: string | null }>("/api/me/profile", {
+        method: "PUT",
+        body: JSON.stringify({ nickname: nickname.trim() }),
+      });
+      setProfile((current) => (current ? { ...current, nickname: result.nickname } : current));
+      setNickname(result.nickname ?? "");
+      setNicknameNote(result.nickname ? "Apodo guardado." : "Se usará tu primer nombre en las reseñas.");
+    } catch (err) {
+      setNicknameNote(err instanceof Error ? err.message : "No se pudo guardar el apodo");
+    } finally {
+      setNicknameBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -1086,6 +1111,30 @@ export function ProfilePage() {
       {profile ? (
         <>
           <ClientAccountBanner card={profile.loyalty} promotions={profile.promotions ?? []} />
+          <section className="rounded-[2rem] border border-line bg-card px-5 py-4">
+            <h2 className="type-h2 text-pine">Nombre público</h2>
+            <p className="mt-1 text-sm text-ink/70">
+              Así aparecerás en las reseñas de productos. Si lo dejas vacío, usamos tu primer nombre.
+            </p>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <input
+                className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+                maxLength={30}
+                placeholder="Ej. PapaLover"
+                value={nickname}
+                onChange={(event) => setNickname(event.target.value)}
+              />
+              <button
+                type="button"
+                className="rounded-xl bg-pine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={nicknameBusy}
+                onClick={() => void saveNickname()}
+              >
+                {nicknameBusy ? "Guardando…" : "Guardar apodo"}
+              </button>
+            </div>
+            {nicknameNote ? <p className="mt-2 text-xs text-pine">{nicknameNote}</p> : null}
+          </section>
           <section className="grid grid-cols-3 gap-3">
             <Stat label="Visitas" value={String(profile.totals.visits)} />
             <Stat label="Papas" value={String(profile.totals.pieces)} />

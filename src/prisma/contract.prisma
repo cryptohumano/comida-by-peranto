@@ -410,6 +410,7 @@ model Item {
   active        Boolean      @default(true)
   publicVisible Boolean      @default(true)
   seasonal      Boolean      @default(false)
+  eventOnly     Boolean      @default(false)
   sortOrder     Int          @default(0)
   imageData     String?
   imageRev      Int          @default(0)

@@ -75,6 +75,7 @@ type Item = {
   promotion?: { name: string; live: boolean } | null;
   stockMilli: number;
   active: boolean;
+  eventOnly: boolean;
   hasImage: boolean;
   imageRev: number;
 };
@@ -578,6 +579,11 @@ export function PosPage() {
               <ProductPhoto id={item.id} hasImage={item.hasImage} rev={item.imageRev} alt="" className="h-28 w-full object-cover" />
               <span className="block p-3">
                 <span className="block font-medium">{item.name}</span>
+                {item.eventOnly ? (
+                  <span className="mt-1 inline-block rounded-full bg-[#f6d59a] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-pine uppercase">
+                    Solo eventos
+                  </span>
+                ) : null}
                 <span className="numeric mt-1 block text-[#f6d59a]">
                   {sellPriceCents(item) < item.priceCents ? (
                     <>

@@ -2854,6 +2854,13 @@
                   "kind": "scalar"
                 }
               },
+              "eventOnly": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "fatDg": {
                 "nullable": false,
                 "type": {
@@ -3204,6 +3211,9 @@
                 },
                 "description": {
                   "column": "description"
+                },
+                "eventOnly": {
+                  "column": "eventOnly"
                 },
                 "fatDg": {
                   "column": "fatDg"
@@ -9147,6 +9157,15 @@
                   },
                   "nullable": false
                 },
+                "eventOnly": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
                 "fatDg": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -13438,7 +13457,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9f24866658b20490e826a1ae60469c99a97dd65b5dc48865b285f47ef1dc795d"
+    "storageHash": "273a791fc12b033bab777ce319c9fba8f19d2075852f958de9a14fec8ccec032"
   },
   "execution": {
     "executionHash": "8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161",

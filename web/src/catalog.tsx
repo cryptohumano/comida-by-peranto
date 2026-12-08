@@ -31,6 +31,7 @@ type Item = {
   active: boolean;
   publicVisible: boolean;
   seasonal: boolean;
+  eventOnly: boolean;
   sortOrder: number;
   credentialPrices: { id: string; schemaKey: string; label: string; priceCents: number }[];
   hasImage: boolean;
@@ -223,6 +224,7 @@ export function CatalogBoard({
   const [cost, setCost] = useState("0");
   const [price, setPrice] = useState("0");
   const [blurb, setBlurb] = useState("");
+  const [newEventOnly, setNewEventOnly] = useState(false);
   const [dropArmed, setDropArmed] = useState(false);
   const [sortKey, setSortKey] = useState<"name" | "stock" | "money">("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -409,6 +411,7 @@ export function CatalogBoard({
           ? {
               publicVisible: form.get("publicVisible") === "on",
               seasonal: form.get("seasonal") === "on",
+              eventOnly: form.get("eventOnly") === "on",
               sortOrder: whole(String(form.get("sortOrder") ?? item.sortOrder), "El orden"),
               credentialPrices: credentialPrices
                 .map((rule) => ({
@@ -514,6 +517,7 @@ export function CatalogBoard({
                   <p className="flex flex-wrap items-center gap-1.5 font-semibold">
                     {item.name}
                     {item.seasonal ? <Badge tone="warn">De temporada</Badge> : null}
+                    {item.kind === "PRODUCTO" && item.eventOnly ? <Badge tone="warn">Solo eventos</Badge> : null}
                     {item.kind === "PRODUCTO" && !item.publicVisible ? <Badge tone="mute">Solo POS</Badge> : null}
                   </p>
                   <p className="font-mono text-xs text-ink/50">{item.sku}</p>
@@ -564,11 +568,13 @@ export function CatalogBoard({
                 priceCents: newKind === "PRODUCTO" ? pesosToCents(price) : 0,
                 minStockMilli: unitsToMilliAllowZero(minimum),
                 description: newKind === "PRODUCTO" ? blurb : "",
+                eventOnly: newKind === "PRODUCTO" && newEventOnly,
               }),
             }).then(() => {
               setCreating(false);
               setSku("");
               setName("");
+              setNewEventOnly(false);
               toast.ok("Artículo agregado");
               return load();
             }).catch((err: Error) => onError(err.message));
@@ -610,6 +616,14 @@ export function CatalogBoard({
                 <Field label="Texto en el menú">
                   <textarea className="w-full rounded-xl border border-line px-3 py-2" rows={3} maxLength={2000} value={blurb} onChange={(event) => setBlurb(event.target.value)} placeholder="La frase que ve el cliente bajo el nombre" />
                 </Field>
+                <label className="flex items-center gap-2 text-sm text-ink/75">
+                  <input
+                    type="checkbox"
+                    checked={newEventOnly}
+                    onChange={(event) => setNewEventOnly(event.target.checked)}
+                  />
+                  Solo eventos
+                </label>
               </div>
             ) : (
               <Field label={`Costo de compra de cada ${unitChoice(unit).name.toLowerCase()}`}>
@@ -720,7 +734,7 @@ export function CatalogBoard({
               </Field>
             </div>
             {editing.kind === "PRODUCTO" ? (
-              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-3">
+              <div className="grid gap-2 rounded-2xl border border-line p-3 sm:grid-cols-4">
                 <Field label="Orden en el menú">
                   <input
                     name="sortOrder"
@@ -738,7 +752,15 @@ export function CatalogBoard({
                 <div className="flex items-end pb-1">
                   <Switch name="seasonal" defaultChecked={editing.seasonal} label="De temporada" />
                 </div>
+                <div className="flex items-end pb-1">
+                  <Switch name="eventOnly" defaultChecked={editing.eventOnly} label="Solo eventos" />
+                </div>
               </div>
+            ) : null}
+            {editing.kind === "PRODUCTO" && editing.eventOnly ? (
+              <p className="text-xs text-ink/55">
+                Solo eventos: se muestra en el menú y se puede cotizar, pero no se puede pedir en la tienda normal.
+              </p>
             ) : null}
             {editing.kind === "PRODUCTO" ? (
               <fieldset className="rounded-2xl border border-line p-3">

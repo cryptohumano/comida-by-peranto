@@ -25,6 +25,7 @@ type MenuItem = {
   deliveryPriceCents: number | null;
   uberPriceCents: number;
   seasonal: boolean;
+  eventOnly: boolean;
   credentialPriceCents: number | null;
   credentialTeaserPriceCents: number | null;
   credentialLabel: string | null;
@@ -595,10 +596,36 @@ export function PedirPage() {
   }
 
   function add(itemId: string, delta: number) {
+    const item = items.find((row) => row.id === itemId);
+    if (delta > 0 && item?.eventOnly && serviceType !== "EVENT") {
+      setError(`${item.name} es solo para eventos. Cambia el tipo a Evento para cotizarlo.`);
+      return;
+    }
+    setError("");
     setCart((current) => {
       const next = Math.max(0, (current[itemId] ?? 0) + delta);
       return { ...current, [itemId]: next };
     });
+  }
+
+  function changeService(next: string) {
+    setError("");
+    if (next === "EVENT" && !catalog?.services.some((row) => row.id === "EVENT")) {
+      toast.bad("El servicio de eventos no está activo");
+      return;
+    }
+    if (next !== "EVENT") {
+      const blocked = items.filter((item) => item.eventOnly && (cart[item.id] ?? 0) > 0);
+      if (blocked.length) {
+        setCart((current) => {
+          const copy = { ...current };
+          for (const item of blocked) delete copy[item.id];
+          return copy;
+        });
+        toast.bad("Quité los productos solo para eventos del carrito");
+      }
+    }
+    setServiceType(next);
   }
 
   function rememberDevice(position: GeolocationPosition) {
@@ -832,6 +859,11 @@ export function PedirPage() {
     }
     if (!cartLines.length) {
       setError("Agrega al menos un producto");
+      return;
+    }
+    const eventOnlyLine = cartLines.find((line) => line.item.eventOnly && serviceType !== "EVENT");
+    if (eventOnlyLine) {
+      setError(`${eventOnlyLine.item.name} es solo para eventos. Cambia el tipo a Evento para cotizarlo.`);
       return;
     }
     let delivery: CustomerAddress | null = null;
@@ -1115,7 +1147,7 @@ export function PedirPage() {
                   className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
                     serviceType === row.id ? "bg-pine text-white" : "bg-paper text-ink/60"
                   }`}
-                  onClick={() => setServiceType(row.id)}
+                  onClick={() => changeService(row.id)}
                 >
                   {row.name}
                 </button>
@@ -1196,6 +1228,11 @@ export function PedirPage() {
                                 De temporada
                               </span>
                             ) : null}
+                            {item.eventOnly ? (
+                              <span className="rounded-full border border-pine/20 bg-paper px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-pine uppercase">
+                                Solo eventos
+                              </span>
+                            ) : null}
                           </div>
                           <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-ink/60">
                             {item.description || "Hecha al momento."}
@@ -1229,6 +1266,25 @@ export function PedirPage() {
                             <span>Entrega {money(item.deliveryPriceCents ?? item.priceCents)}</span>
                             {item.uberPriceCents > 0 ? <span>Uber Eats {money(item.uberPriceCents)}</span> : null}
                           </div>
+                          {item.eventOnly && serviceType !== "EVENT" ? (
+                            <p className="mt-2 rounded-xl bg-paper px-2.5 py-2 text-[11px] text-ink/60">
+                              Solo eventos.{" "}
+                              {catalog?.services.some((row) => row.id === "EVENT") ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="font-semibold text-pine underline"
+                                    onClick={() => changeService("EVENT")}
+                                  >
+                                    Cambia a Evento
+                                  </button>{" "}
+                                  para cotizarlo.
+                                </>
+                              ) : (
+                                "Pide informes para cotizarlo."
+                              )}
+                            </p>
+                          ) : null}
                           <div className="mt-3 flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <button
@@ -1242,7 +1298,8 @@ export function PedirPage() {
                               <span className="w-5 text-center text-sm font-semibold tabular-nums">{qty}</span>
                               <button
                                 type="button"
-                                className="h-8 w-8 rounded-full bg-pine text-base text-white"
+                                className="h-8 w-8 rounded-full bg-pine text-base text-white disabled:opacity-40"
+                                disabled={item.eventOnly && serviceType !== "EVENT"}
                                 onClick={() => add(item.id, 1)}
                                 aria-label={`Agregar ${item.name}`}
                               >
@@ -1250,7 +1307,11 @@ export function PedirPage() {
                               </button>
                             </div>
                             <span className="text-xs text-ink/45">
-                              {qty > 0 ? money(itemPrice(item, fulfillment) * qty) : "Agregar"}
+                              {qty > 0
+                                ? money(itemPrice(item, fulfillment) * qty)
+                                : item.eventOnly && serviceType !== "EVENT"
+                                  ? "Solo eventos"
+                                  : "Agregar"}
                             </span>
                           </div>
                         </div>

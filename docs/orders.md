@@ -32,6 +32,18 @@ primera configuración.
 El cliente elige el tipo; el operador puede cambiarlo. Ambos usan el mismo motor
 de cotización.
 
+### Productos solo para eventos
+
+- En **Catálogo → Ficha** de un producto terminado se puede activar
+  **Solo eventos**.
+- El producto sigue visible en el menú público, con la etiqueta **Solo eventos**.
+- En la tienda en línea solo se puede agregar cuando el tipo de servicio es
+  **Evento**. En pedido normal aparece deshabilitado con la leyenda para cambiar
+  a Evento.
+- El servidor rechaza el producto en pedidos normales y en cotizaciones de
+  pedidos normales.
+- En Caja se muestra la etiqueta, pero el operador puede venderlo manualmente.
+
 ## Estados
 
 ```text

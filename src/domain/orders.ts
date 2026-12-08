@@ -467,7 +467,8 @@ async function priceLines(
   tx: Tx,
   fulfillment: Fulfillment,
   lines: OrderLineInput[],
-  credentialSchemas?: Set<string>,
+  credentialSchemas: Set<string> | undefined,
+  serviceType: string,
 ) {
   const merged = new Map<string, { qtyMilli: number; notes: string }>();
   for (const line of lines) {
@@ -505,6 +506,9 @@ async function priceLines(
     const item = await tx.orm.public.Item.where({ id: itemId }).forUpdate().first();
     if (!item || !item.active || item.kind !== "PRODUCTO" || !item.publicVisible) {
       throw new AppError("Ese producto no está disponible");
+    }
+    if (item.eventOnly && serviceType !== "EVENT") {
+      throw new AppError(`${item.name} es solo para eventos`);
     }
     let unitPriceCents = channelPriceCents(item, channel);
     if (channel === "RUTA") {
@@ -582,7 +586,7 @@ export async function createOrderRequest(
   if (fulfillment === "DELIVERY" && !service.deliveryEnabled) throw new AppError("El servicio no tiene entrega");
 
   const credentialSchemas = await credentialSchemasFor(tx, input.customerId);
-  const { priced, subtotalCents } = await priceLines(tx, fulfillment, input.lines, credentialSchemas);
+  const { priced, subtotalCents } = await priceLines(tx, fulfillment, input.lines, credentialSchemas, service.id);
   const min = fulfillment === "PICKUP" ? service.pickupMinOrderCents : service.deliveryMinOrderCents;
   const suggestedMin = fulfillment === "DELIVERY" && service.deliveryMinSuggested;
   if (subtotalCents < min && !suggestedMin) {
@@ -733,8 +737,14 @@ export async function quoteOrder(
     notes: line.notes ?? undefined,
   }));
   const credentialSchemas = await credentialSchemasFor(tx, order.customerId);
-  const { priced, subtotalCents } = await priceLines(tx, order.fulfillment, lines, credentialSchemas);
   const service = await serviceOf(tx, order.serviceType as ServiceTypeId);
+  const { priced, subtotalCents } = await priceLines(
+    tx,
+    order.fulfillment,
+    lines,
+    credentialSchemas,
+    service.id,
+  );
   const deliveryFeeCents =
     order.fulfillment === "DELIVERY"
       ? input.deliveryFeeCents !== undefined

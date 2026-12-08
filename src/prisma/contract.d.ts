@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'9f24866658b20490e826a1ae60469c99a97dd65b5dc48865b285f47ef1dc795d'>;
+  StorageHashBase<'273a791fc12b033bab777ce319c9fba8f19d2075852f958de9a14fec8ccec032'>;
 export type ExecutionHash =
   ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
@@ -932,6 +932,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Item']['createdAt'];
     deliveryPriceCents: FieldOutputTypes['public']['Item']['deliveryPriceCents'];
     description: FieldOutputTypes['public']['Item']['description'];
+    eventOnly: FieldOutputTypes['public']['Item']['eventOnly'];
     fatDg: FieldOutputTypes['public']['Item']['fatDg'];
     id: FieldOutputTypes['public']['Item']['id'];
     imageData: FieldOutputTypes['public']['Item']['imageData'];
@@ -2839,6 +2840,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                  readonly many: false;
+                };
+                readonly eventOnly: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -7639,6 +7650,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly eventOnly: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly fatDg: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -7861,6 +7876,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly deliveryPriceCents: { readonly column: 'deliveryPriceCents' };
                 readonly description: { readonly column: 'description' };
+                readonly eventOnly: { readonly column: 'eventOnly' };
                 readonly fatDg: { readonly column: 'fatDg' };
                 readonly id: { readonly column: 'id' };
                 readonly imageData: { readonly column: 'imageData' };

@@ -52,6 +52,7 @@ type MenuItem = {
   deliveryPriceCents: number;
   uberPriceCents: number;
   seasonal: boolean;
+  eventOnly: boolean;
   credentialPriceCents: number | null;
   credentialTeaserPriceCents: number | null;
   credentialLabel: string | null;
@@ -670,6 +671,11 @@ export function MenuPage() {
                                   De temporada
                                 </span>
                               ) : null}
+                              {item.eventOnly ? (
+                                <span className="rounded-full border border-pine/20 bg-card px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-pine uppercase">
+                                  Solo eventos
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                           <p className="shrink-0 text-lg font-semibold tabular-nums text-pine">
@@ -857,6 +863,14 @@ export function MenuPage() {
                 <span className="mt-1 inline-block rounded-full bg-[#f4e3c8] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-copper uppercase">
                   De temporada
                 </span>
+              ) : null}
+              {photo.eventOnly ? (
+                <>
+                  <span className="mt-1 inline-block rounded-full border border-pine/20 bg-paper px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-pine uppercase">
+                    Solo eventos
+                  </span>
+                  <p className="mt-1 text-xs text-ink/55">Se cotiza solo para eventos.</p>
+                </>
               ) : null}
               <p className="numeric mt-2 text-xl font-semibold">{menuPrice(photo)}</p>
               {photo.credentialEligible && photo.credentialPriceCents != null ? (

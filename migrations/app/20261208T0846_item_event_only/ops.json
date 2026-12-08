@@ -1,0 +1,72 @@
+[
+  {
+    "id": "column.public.Item.eventOnly",
+    "label": "Add column \"eventOnly\" to \"Item\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "eventOnly",
+        "table": "Item"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"eventOnly\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "eventOnly"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"eventOnly\" on \"Item\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"eventOnly\"",
+        "sql": "ALTER TABLE \"public\".\"Item\" ADD COLUMN \"eventOnly\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"eventOnly\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "eventOnly"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"eventOnly\" on \"Item\""
+        }
+      },
+      {
+        "description": "verify column \"eventOnly\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "eventOnly",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"eventOnly\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Item",
+          "eventOnly",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

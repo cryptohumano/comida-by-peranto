@@ -92,12 +92,15 @@ El QR apunta al menú público (`/`), que ya se sirve por HTTPS. Sin coordenadas
 Configura en `.env` (o `.env.production` en producción):
 
 ```bash
-DELIVERY_LAT=19.000000
-DELIVERY_LNG=-99.000000
+DELIVERY_LAT=
+DELIVERY_LNG=
 DELIVERY_RADIUS_METERS=1000
 UBER_EATS_URL=https://www.uber.com/eats/restaurants/ejemplo
 ORDER_WHATSAPP_URL=https://wa.me/521234567890?text=Hola
 ```
+
+> Las coordenadas reales del puesto van solo en `.env` / `.env.production`.
+> No las subas al repositorio ni a los ejemplos.
 
 Tienda actual de Uber Eats: `https://www.ubereats.com/mx-en/store/el-irlandes-mx/_VDo1FBVT7Gn8aJC9JMzPg`.
 

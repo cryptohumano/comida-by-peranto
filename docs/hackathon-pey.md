@@ -26,9 +26,10 @@ La evaluación se hace sobre la tienda de producción:
    la servilleta no lo alcanza.
 5. Elige una hora disponible y deja tu WhatsApp y correo.
 6. Envía la solicitud.
-7. El equipo atenderá el pedido durante la etapa de evaluación y posterior. No
-   es necesario pagar en línea: el pedido se confirma y se atiende en el puesto.
-8. Puedes seguir el estado en **Mis pedidos**.
+7. Cuando el equipo envíe la cotización, entra a **Mis pedidos** y acéptala.
+8. El equipo registrará el pago simbólico y atenderá el pedido durante la etapa
+   de evaluación y posterior. No es necesario pagar en línea.
+9. Puedes seguir el estado en **Mis pedidos**.
 
 > La tienda es la de producción. Los pedidos de la servilleta son atendidos
 > manualmente por el equipo para que el jurado pueda probar el flujo completo:

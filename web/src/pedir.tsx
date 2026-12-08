@@ -1624,6 +1624,33 @@ export function PedirPage() {
                       </div>
                     </div>
                   ) : null}
+                  {coverage && selectedAddressId && !selectedZone ? (
+                    <div className="mt-2 rounded-xl bg-[#fff3cd] px-3 py-2 text-xs text-[#6b4f00]">
+                      <p>No pudimos validar la ubicación de esa dirección.</p>
+                      <p className="mt-0.5 text-[11px] opacity-80">
+                        Valídala con GPS, elige otra o pide por Uber Eats.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {coverage.uberEatsUrl ? (
+                          <a
+                            href={coverage.uberEatsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-xl bg-pine px-3 py-2 text-xs font-semibold text-white"
+                          >
+                            Pedir por Uber Eats
+                          </a>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine"
+                          onClick={() => setFulfillment("PICKUP")}
+                        >
+                          Cambiar a recoger
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </section>
               ) : null}
 

@@ -1219,7 +1219,12 @@ app.post("/api/auth/google/redirect", async (c) => {
   try {
     const actor = await googleActorFromCredential(credential, clientIp(c));
     await issueSession(c, actor.id, "GOOGLE");
-    return c.redirect("/pedir");
+    const rawNext = c.req.query("next") ?? "";
+    const nextPath =
+      rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login")
+        ? rawNext
+        : "/pedir";
+    return c.redirect(nextPath);
   } catch (error) {
     console.error("google redirect login", error);
     return c.redirect("/login?google=error");

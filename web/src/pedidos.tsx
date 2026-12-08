@@ -601,7 +601,11 @@ export function PedidosPage() {
                         href={
                           whatsappHref(
                             order.customerPhone,
-                            `Hola ${order.customerName}, te contactamos de ${shop.name} por tu pedido #${order.number}.`,
+                            order.status === "QUOTED"
+                              ? `Hola ${order.customerName}, tu pedido #${order.number} está cotizado por ${money(
+                                  order.totalCents,
+                                )}. Entra directo a tu pedido para revisarlo y pagar: ${origin}/mis-pedidos/${order.id}`
+                              : `Hola ${order.customerName}, te contactamos de ${shop.name} por tu pedido #${order.number}.`,
                           ) ?? undefined
                         }
                         target="_blank"
@@ -796,7 +800,7 @@ export function PedidosPage() {
                         href={
                           whatsappHref(
                             order.customerPhone,
-                            `¡Gracias por tu compra, ${order.customerName}! Esperamos que disfrutes tu pedido #${order.number} de ${shop.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/mis-pedidos?order=${order.id}`,
+                            `¡Gracias por tu compra, ${order.customerName}! Esperamos que disfrutes tu pedido #${order.number} de ${shop.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/mis-pedidos/${order.id}`,
                           ) ?? undefined
                         }
                         target="_blank"

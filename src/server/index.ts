@@ -3918,11 +3918,11 @@ async function notifyOrderEvent(
     ];
     const contactText =
       event === "fulfilled"
-        ? `¡Gracias por tu compra, ${view.customer.name}! Esperamos que disfrutes tu pedido #${view.number} de ${profile.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/mis-pedidos?order=${view.id}`
+        ? `¡Gracias por tu compra, ${view.customer.name}! Esperamos que disfrutes tu pedido #${view.number} de ${profile.name}. Si quieres, déjanos una reseña de tu producto aquí: ${origin}/mis-pedidos/${view.id}`
         : gpsMismatch != null
           ? `Hola ${view.customer.name}, tu pedido #${view.number} en ${profile.name} tiene la dirección "${view.deliveryAddress ?? ""}", pero la ubicación GPS con la que se hizo está a ${gpsMismatch} m de esa dirección. ¿Nos confirmas la dirección correcta?`
           : event === "quoted"
-            ? `Hola ${view.customer.name}, tu pedido #${view.number} está cotizado por ${moneyText(view.totalCents)}. Entra a ${origin}/pedir para revisarlo y aprobarlo.`
+            ? `Hola ${view.customer.name}, tu pedido #${view.number} está cotizado por ${moneyText(view.totalCents)}. Entra directo a tu pedido para revisarlo y pagar: ${origin}/mis-pedidos/${view.id}`
             : event === "requested"
               ? `Hola ${view.customer.name}, recibimos tu pedido #${view.number} en ${profile.name}. Te avisamos cuando esté cotizado.`
               : `Hola ${view.customer.name}, te contactamos de ${profile.name} por tu pedido #${view.number}.`;

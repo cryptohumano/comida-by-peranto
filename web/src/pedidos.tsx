@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
 import { PageHeader } from "./components";
-import { money, pesosToCents } from "./format";
+import { money, pesosToCents, qty } from "./format";
 import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
 import { useToast } from "./toast";
@@ -20,6 +20,7 @@ type OrderRow = {
   customerId: string;
   customerName: string;
   customerPhone: string | null;
+  shortages: { itemId: string; name: string; neededMilli: number; stockMilli: number }[];
   serviceType: string;
   fulfillment: "DELIVERY" | "PICKUP";
   status: string;
@@ -602,6 +603,20 @@ export function PedidosPage() {
                     ) : null}
                     {order.notes ? <p className="mt-1 text-xs text-ink/60">{order.notes}</p> : null}
                     {order.cancelReason ? <p className="mt-1 text-xs text-brick">Motivo: {order.cancelReason}</p> : null}
+                    {order.shortages.length > 0 ? (
+                      <p className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900">
+                        <span className="font-semibold">Sin existencia:</span>{" "}
+                        {order.shortages
+                          .map((line) => `${line.name} (hay ${qty(line.stockMilli)}, necesitas ${qty(line.neededMilli)})`)
+                          .join(" · ")}
+                        . Produce antes de entregar.
+                      </p>
+                    ) : null}
+                    {order.paidCents > 0 && !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(order.status) ? (
+                      <p className="mt-1 text-[11px] text-ink/45">
+                        Cobrado como anticipo; la venta se reconoce al entregar.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap justify-end gap-1.5">
                     {canManage && ["REQUESTED", "QUOTED"].includes(order.status) ? (

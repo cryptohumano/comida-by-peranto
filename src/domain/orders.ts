@@ -1450,19 +1450,41 @@ export async function orderView(client: Tx | typeof db, orderId: string) {
 export async function ordersList(client: Tx | typeof db, status?: string) {
   const all = await client.orm.public.Order.orderBy((row) => row.createdAt.desc()).limit(200).all();
   const orders = status ? all.filter((order) => order.status === status) : all;
-  const [customers, services] = await Promise.all([
+  const orderIds = orders.map((order) => order.id);
+  const [customers, services, lines, items] = await Promise.all([
     client.orm.public.Actor.where((row) => row.role.eq("CLIENTE")).all(),
     client.orm.public.ServiceType.all(),
+    orderIds.length ? client.orm.public.OrderLine.where((row) => row.orderId.in(orderIds)).all() : Promise.resolve([]),
+    client.orm.public.Item.select("id", "name", "stockMilli").all(),
   ]);
   const customerById = new Map(customers.map((row) => [row.id, row]));
   const serviceById = new Map(services.map((service) => [service.id, service]));
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const linesByOrder = new Map<string, typeof lines>();
+  for (const line of lines) {
+    const current = linesByOrder.get(line.orderId) ?? [];
+    current.push(line);
+    linesByOrder.set(line.orderId, current);
+  }
   return orders.map((order) => {
     const customer = customerById.get(order.customerId);
+    const shortages = (linesByOrder.get(order.id) ?? [])
+      .map((line) => {
+        const item = itemById.get(line.itemId);
+        return {
+          itemId: line.itemId,
+          name: item?.name ?? "Producto",
+          neededMilli: line.qtyMilli,
+          stockMilli: item?.stockMilli ?? 0,
+        };
+      })
+      .filter((line) => line.stockMilli < line.neededMilli);
     return {
       ...order,
       ...orderAccess(order, serviceById.get(order.serviceType) ?? null),
       customerName: customer?.displayName ?? "Cliente",
       customerPhone: customer?.phone ?? null,
+      shortages,
     };
   });
 }

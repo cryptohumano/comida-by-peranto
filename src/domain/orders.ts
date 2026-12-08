@@ -8,6 +8,7 @@ import { lineValue } from "./money.ts";
 import { channelPriceCents, type SalesChannel } from "./sales-channel.ts";
 import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts";
 import { mexicoDay } from "./stats.ts";
+import { isOpenAt, localMinuteOfDay, nextOpenAt, normalizeShopHours, type ShopHour } from "./schedule.ts";
 
 const DAY_MS = 86_400_000;
 const ACTIVE_STATUSES = [
@@ -250,16 +251,26 @@ export async function ensureOrderDefaults() {
 }
 
 export async function orderConfig(client: Tx | typeof db = db) {
-  const [services, rules, settings] = await Promise.all([
+  const [services, rules, settings, hours] = await Promise.all([
     client.orm.public.ServiceType.orderBy((row) => row.id.asc()).all(),
     client.orm.public.CancellationRule.where({ active: true }).orderBy((row) => row.priority.asc()).all(),
     client.orm.public.ShopSettings.where({ id: "shop" }).first(),
+    client.orm.public.ShopHour.orderBy((row) => row.dayOfWeek.asc()).orderBy((row) => row.startMinute.asc()).all(),
   ]);
+  const hoursEnabled = settings?.orderHoursEnabled ?? false;
+  const now = new Date();
   return {
     services,
     rules,
+    hours,
+    schedule: {
+      enabled: hoursEnabled && hours.length > 0,
+      openNow: !hoursEnabled || !hours.length ? true : isOpenAt(now, hours),
+      nextOpenAt: hoursEnabled && hours.length ? nextOpenAt(now, hours)?.toISOString() ?? null : null,
+    },
     settings: {
       enabled: settings?.orderEnabled ?? false,
+      hoursEnabled,
       soundEnabled: settings?.orderSoundEnabled ?? true,
       peyFeeCents: settings?.orderPeyFeeCents ?? 250,
       maxActive: settings?.orderMaxActive ?? 2,
@@ -274,11 +285,13 @@ export async function updateOrderConfig(
     actorId: string;
     settings?: {
       enabled?: boolean;
+      hoursEnabled?: boolean;
       soundEnabled?: boolean;
       peyFeeCents?: number;
       maxActive?: number;
       maxPerDay?: number;
     };
+    hours?: ShopHour[];
     services?: {
       id: string;
       name?: string;
@@ -322,12 +335,14 @@ export async function updateOrderConfig(
 ) {
   const settingsUpdate: {
     orderEnabled?: boolean;
+    orderHoursEnabled?: boolean;
     orderSoundEnabled?: boolean;
     orderPeyFeeCents?: number;
     orderMaxActive?: number;
     orderMaxPerDay?: number;
   } = {};
   if (input.settings?.enabled !== undefined) settingsUpdate.orderEnabled = input.settings.enabled;
+  if (input.settings?.hoursEnabled !== undefined) settingsUpdate.orderHoursEnabled = input.settings.hoursEnabled;
   if (input.settings?.soundEnabled !== undefined) settingsUpdate.orderSoundEnabled = input.settings.soundEnabled;
   if (input.settings?.peyFeeCents !== undefined) settingsUpdate.orderPeyFeeCents = cents(input.settings.peyFeeCents);
   if (input.settings?.maxActive !== undefined) settingsUpdate.orderMaxActive = Math.max(1, Math.round(input.settings.maxActive));
@@ -336,6 +351,32 @@ export async function updateOrderConfig(
     const existing = await tx.orm.public.ShopSettings.where({ id: "shop" }).first();
     if (existing) await tx.orm.public.ShopSettings.where({ id: "shop" }).update(settingsUpdate);
     else await tx.orm.public.ShopSettings.create({ id: "shop", ...settingsUpdate });
+  }
+  const currentSettings = await tx.orm.public.ShopSettings.where({ id: "shop" }).first();
+  const hoursEnabled = settingsUpdate.orderHoursEnabled ?? currentSettings?.orderHoursEnabled ?? false;
+  if (input.hours) {
+    let normalized: ShopHour[];
+    try {
+      normalized = normalizeShopHours(input.hours);
+    } catch (error) {
+      throw new AppError(error instanceof Error ? error.message : "Horario inválido");
+    }
+    if (hoursEnabled && normalized.length === 0) {
+      throw new AppError("Activa al menos un horario o desactiva el uso de horario");
+    }
+    await tx.orm.public.ShopHour.where((row) => row.id.isNotNull()).deleteAll();
+    for (const row of normalized) {
+      await tx.orm.public.ShopHour.create({
+        dayOfWeek: row.dayOfWeek,
+        startMinute: row.startMinute,
+        endMinute: row.endMinute,
+      });
+    }
+  } else if (hoursEnabled) {
+    const count = await tx.orm.public.ShopHour.aggregate((agg) => ({ n: agg.count() }));
+    if ((count.n ?? 0) === 0) {
+      throw new AppError("Activa al menos un horario o desactiva el uso de horario");
+    }
   }
   for (const service of input.services ?? []) {
     const current = await tx.orm.public.ServiceType.where({ id: service.id }).first();
@@ -608,6 +649,22 @@ export async function createOrderRequest(
   if (scheduled.getTime() > now.getTime() + service.maxDaysAhead * DAY_MS) {
     throw new AppError("Esa fecha está demasiado lejos");
   }
+  const shopHours = settings?.orderHoursEnabled ? await tx.orm.public.ShopHour.all() : [];
+  if (settings?.orderHoursEnabled && shopHours.length) {
+    if (!isOpenAt(now, shopHours)) {
+      throw new AppError("La tienda en línea está cerrada en este momento");
+    }
+    if (!isOpenAt(scheduled, shopHours)) {
+      throw new AppError("La hora elegida está fuera del horario de la tienda");
+    }
+    const slotMinutes = Math.max(
+      1,
+      fulfillment === "DELIVERY" ? service.deliverySlotMinutes : service.pickupSlotMinutes,
+    );
+    if (localMinuteOfDay(scheduled) % slotMinutes !== 0) {
+      throw new AppError(`La hora debe caer en un lapso de ${slotMinutes} minutos`);
+    }
+  }
 
   const number = await nextNumber(tx, "order");
   const totalCents = subtotalCents + deliveryFeeCents;
@@ -686,6 +743,12 @@ export async function quoteOrder(
   const totalCents = subtotalCents + deliveryFeeCents;
   const depositCents = Math.round((totalCents * service.depositPct) / 100);
   const scheduled = input.scheduledFor ? time(input.scheduledFor, "La hora del pedido") : order.scheduledFor;
+  const shopSettings = await tx.orm.public.ShopSettings.where({ id: "shop" }).first();
+  const shopHours = shopSettings?.orderHoursEnabled ? await tx.orm.public.ShopHour.all() : [];
+  const effectiveScheduled = scheduled ?? order.scheduledFor;
+  if (shopHours.length && effectiveScheduled && !isOpenAt(effectiveScheduled, shopHours)) {
+    throw new AppError("La hora prometida está fuera del horario de la tienda");
+  }
 
   await tx.orm.public.OrderLine.where({ orderId: order.id }).deleteAll();
   for (const line of priced) {

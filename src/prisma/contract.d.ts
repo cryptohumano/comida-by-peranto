@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'9dd08f388468783ea7a9f0f57ea2f14330f621dbbd8962a6e7f216b66af0f2e7'>;
+  StorageHashBase<'5de48a86518af1a7e97b268ce396d02f7249ae138827fe34d7ec9182eb51dbc0'>;
 export type ExecutionHash =
-  ExecutionHashBase<'1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5'>;
+  ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -1335,6 +1335,14 @@ export namespace Models {
     transferClabe: FieldOutputTypes['public']['ShopBrand']['transferClabe'];
     readonly [RelationKeys]?: never;
   };
+  export type public_ShopHour = {
+    createdAt: FieldOutputTypes['public']['ShopHour']['createdAt'];
+    dayOfWeek: FieldOutputTypes['public']['ShopHour']['dayOfWeek'];
+    endMinute: FieldOutputTypes['public']['ShopHour']['endMinute'];
+    id: FieldOutputTypes['public']['ShopHour']['id'];
+    startMinute: FieldOutputTypes['public']['ShopHour']['startMinute'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_ShopNode = {
     address: FieldOutputTypes['public']['ShopNode']['address'];
     createdAt: FieldOutputTypes['public']['ShopNode']['createdAt'];
@@ -1353,6 +1361,7 @@ export namespace Models {
     notifyOpenShift: FieldOutputTypes['public']['ShopSettings']['notifyOpenShift'];
     notifyTarget: FieldOutputTypes['public']['ShopSettings']['notifyTarget'];
     orderEnabled: FieldOutputTypes['public']['ShopSettings']['orderEnabled'];
+    orderHoursEnabled: FieldOutputTypes['public']['ShopSettings']['orderHoursEnabled'];
     orderMaxActive: FieldOutputTypes['public']['ShopSettings']['orderMaxActive'];
     orderMaxPerDay: FieldOutputTypes['public']['ShopSettings']['orderMaxPerDay'];
     orderPeyFeeCents: FieldOutputTypes['public']['ShopSettings']['orderPeyFeeCents'];
@@ -1427,6 +1436,7 @@ export declare const models: {
     ServiceType: Models.public_ServiceType;
     Session: Models.public_Session;
     ShopBrand: Models.public_ShopBrand;
+    ShopHour: Models.public_ShopHour;
     ShopNode: Models.public_ShopNode;
     ShopSettings: Models.public_ShopSettings;
     Supplier: Models.public_Supplier;
@@ -5671,6 +5681,53 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly ShopHour: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly dayOfWeek: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly endMinute: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly startMinute: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'ShopHour_dayOfWeek_startMinute_idx_bdec92f9';
+                  readonly prefix: 'ShopHour_dayOfWeek_startMinute_idx';
+                  readonly columns: readonly ['dayOfWeek', 'startMinute'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly ShopNode: {
               columns: {
                 readonly address: {
@@ -5788,6 +5845,16 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly orderEnabled: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly orderHoursEnabled: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
                   readonly nullable: false;
@@ -6285,6 +6352,7 @@ type ContractBase = Omit<
     };
     readonly Session: { readonly namespace: 'public' & NamespaceId; readonly model: 'Session' };
     readonly ShopBrand: { readonly namespace: 'public' & NamespaceId; readonly model: 'ShopBrand' };
+    readonly ShopHour: { readonly namespace: 'public' & NamespaceId; readonly model: 'ShopHour' };
     readonly ShopNode: { readonly namespace: 'public' & NamespaceId; readonly model: 'ShopNode' };
     readonly ShopSettings: {
       readonly namespace: 'public' & NamespaceId;
@@ -9941,6 +10009,46 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ShopHour: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly dayOfWeek: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly endMinute: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly startMinute: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'ShopHour';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly dayOfWeek: { readonly column: 'dayOfWeek' };
+                readonly endMinute: { readonly column: 'endMinute' };
+                readonly id: { readonly column: 'id' };
+                readonly startMinute: { readonly column: 'startMinute' };
+              };
+            };
+          };
           readonly ShopNode: {
             readonly fields: {
               readonly address: {
@@ -10027,6 +10135,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly orderHoursEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly orderMaxActive: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -10062,6 +10174,7 @@ type ContractBase = Omit<
                 readonly notifyOpenShift: { readonly column: 'notifyOpenShift' };
                 readonly notifyTarget: { readonly column: 'notifyTarget' };
                 readonly orderEnabled: { readonly column: 'orderEnabled' };
+                readonly orderHoursEnabled: { readonly column: 'orderHoursEnabled' };
                 readonly orderMaxActive: { readonly column: 'orderMaxActive' };
                 readonly orderMaxPerDay: { readonly column: 'orderMaxPerDay' };
                 readonly orderPeyFeeCents: { readonly column: 'orderPeyFeeCents' };
@@ -11323,6 +11436,26 @@ type ContractBase = Omit<
           readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'Session';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'ShopHour';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'ShopHour';
             readonly field: 'id';
             readonly namespace: 'public';
           };

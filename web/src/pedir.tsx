@@ -83,7 +83,8 @@ type Service = {
 
 type Catalog = {
   services: Service[];
-  settings: { enabled: boolean; peyFeeCents: number; maxActive: number; maxPerDay: number };
+  settings: { enabled: boolean; hoursEnabled: boolean; peyFeeCents: number; maxActive: number; maxPerDay: number };
+  schedule: { enabled: boolean; openNow: boolean; nextOpenAt: string | null };
 };
 
 type OrderRow = {
@@ -154,7 +155,10 @@ function nextOrderSlot(service: Service | null, fulfillment: "DELIVERY" | "PICKU
     fulfillment === "DELIVERY" ? service?.deliverySlotMinutes ?? 30 : service?.pickupSlotMinutes ?? 15,
   );
   const earliest = new Date(base.getTime() + leadMinutes * 60_000);
-  return new Date(Math.ceil(earliest.getTime() / (slotMinutes * 60_000)) * slotMinutes * 60_000);
+  const offsetMs = -6 * 60 * 60_000;
+  const localMs = earliest.getTime() - offsetMs;
+  const slotMs = slotMinutes * 60_000;
+  return new Date(Math.ceil(localMs / slotMs) * slotMs + offsetMs);
 }
 
 function latestOrderTime(service: Service | null, base = new Date()) {
@@ -252,6 +256,15 @@ export function PedirPage() {
     load().catch((err: Error) => setError(err.message));
   }, []);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      api<Catalog>("/api/orders/catalog")
+        .then(setCatalog)
+        .catch(() => undefined);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   async function openOrder(orderId: string) {
     try {
       const detail = await api<OrderDetail>(`/api/orders/${orderId}`);
@@ -320,16 +333,26 @@ export function PedirPage() {
 
   useEffect(() => {
     if (!service) return;
-    setScheduledFor(mexicoDateTimeInput(nextOrderSlot(service, fulfillment)));
+    const schedule = catalog?.schedule;
+    const base =
+      schedule?.enabled && !schedule.openNow && schedule.nextOpenAt ? new Date(schedule.nextOpenAt) : new Date();
+    setScheduledFor(mexicoDateTimeInput(nextOrderSlot(service, fulfillment, base)));
   }, [
     serviceType,
     fulfillment,
     service?.leadTimeMinutes,
     service?.pickupSlotMinutes,
     service?.deliverySlotMinutes,
+    catalog?.schedule?.enabled,
+    catalog?.schedule?.openNow,
+    catalog?.schedule?.nextOpenAt,
   ]);
 
-  const earliestSlot = service ? nextOrderSlot(service, fulfillment) : null;
+  const schedule = catalog?.schedule;
+  const ordersClosed = Boolean(schedule?.enabled && !schedule.openNow);
+  const slotBase =
+    schedule?.enabled && !schedule.openNow && schedule.nextOpenAt ? new Date(schedule.nextOpenAt) : new Date();
+  const earliestSlot = service ? nextOrderSlot(service, fulfillment, slotBase) : null;
   const latestSlot = service ? latestOrderTime(service) : null;
   const qrSecondsLeft = payQrExpiresAt === null ? null : Math.max(0, Math.ceil((payQrExpiresAt - nowMs) / 1_000));
   const qrExpired = qrSecondsLeft !== null && qrSecondsLeft <= 0;
@@ -792,6 +815,14 @@ export function PedirPage() {
 
   async function submit() {
     setError("");
+    if (schedule?.enabled && !schedule.openNow) {
+      setError(
+        schedule.nextOpenAt
+          ? `La tienda en línea está cerrada. Abre ${mexicoDateTime(schedule.nextOpenAt)}.`
+          : "La tienda en línea está cerrada en este momento.",
+      );
+      return;
+    }
     if (!cartLines.length) {
       setError("Agrega al menos un producto");
       return;
@@ -813,7 +844,9 @@ export function PedirPage() {
       setError("Elige una hora válida");
       return;
     }
-    const earliest = nextOrderSlot(service, fulfillment);
+    const base =
+      schedule?.enabled && !schedule.openNow && schedule.nextOpenAt ? new Date(schedule.nextOpenAt) : new Date();
+    const earliest = nextOrderSlot(service, fulfillment, base);
     if (chosen.getTime() < earliest.getTime()) chosen = earliest;
     const latest = latestOrderTime(service);
     if (chosen.getTime() > latest.getTime()) chosen = latest;
@@ -1048,6 +1081,16 @@ export function PedirPage() {
         </div>
       </header>
       <Banner error={error} />
+      {ordersClosed ? (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">La tienda en línea está cerrada.</p>
+          <p className="mt-1">
+            {schedule?.nextOpenAt
+              ? `Abre ${mexicoDateTime(schedule.nextOpenAt)}.`
+              : "Consulta el horario más tarde."}
+          </p>
+        </div>
+      ) : null}
 
       {!catalog?.settings.enabled ? (
         <div className="rounded-2xl border border-line bg-card p-6 text-sm text-ink/65">
@@ -1567,11 +1610,16 @@ export function PedirPage() {
                 <button
                   type="button"
                   className="mt-3 w-full rounded-xl bg-pine px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={busy === "submit" || cartLines.length === 0}
+                  disabled={ordersClosed || busy === "submit" || cartLines.length === 0}
                   onClick={() => void submit()}
                 >
-                  {busy === "submit" ? "Enviando…" : "Enviar solicitud"}
+                  {ordersClosed ? "Tienda cerrada" : busy === "submit" ? "Enviando…" : "Enviar solicitud"}
                 </button>
+                {ordersClosed ? (
+                  <p className="mt-2 text-[11px] leading-relaxed text-amber-900">
+                    La tienda en línea no recibe pedidos fuera de su horario. Vuelve cuando esté abierta.
+                  </p>
+                ) : null}
                 <p className="mt-2 text-[11px] leading-relaxed text-ink/50">
                   Te avisaremos por WhatsApp cuando tengamos la cotización. El operador confirma items y hora.
                 </p>

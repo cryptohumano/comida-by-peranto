@@ -643,12 +643,24 @@ model ShopSettings {
   notifyTarget        String   @default("")
   maintenanceMode     Boolean  @default(false)
   orderEnabled        Boolean  @default(false)
+  orderHoursEnabled   Boolean  @default(false)
   orderSoundEnabled   Boolean  @default(true)
   orderPeyFeeCents    Int      @default(250)
   orderMaxActive      Int      @default(2)
   orderMaxPerDay      Int      @default(3)
   lastOpenShiftNotice DateTime?
   lastBackupNotice    DateTime?
+}
+
+model ShopHour {
+  id          Uuid     @id @onCreate(uuid(7))
+  dayOfWeek   Int
+  startMinute Int
+  endMinute   Int
+  createdAt   DateTime @default(now()) @onCreate(now())
+
+  @@index([dayOfWeek, startMinute])
+  @@check(expression: sql`"startMinute" >= 0 AND "startMinute" < "endMinute" AND "endMinute" <= 1440`, name: "ShopHour_range")
 }
 
 model IssuedCredential {

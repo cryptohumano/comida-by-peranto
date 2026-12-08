@@ -396,6 +396,17 @@ Cuentas nuevas:
 - Los enlaces de WhatsApp de **Pedidos** abren el chat con un mensaje
   prellenado, incluyendo el nombre del puesto.
 
+## Horario de la tienda en línea
+
+- En **Pedidos → Configuración** se activa **Usar horario** y se configuran
+  días y horas, con varios lapsos por día.
+- Si el horario está apagado, la tienda acepta pedidos 24/7.
+- Con horario activo, solo se aceptan pedidos mientras la tienda está abierta
+  y la hora prometida debe caer dentro de un lapso abierto.
+- La hora debe respetar los lapsos de recoger/entrega configurados en cada
+  servicio.
+- El cliente ve un aviso de tienda cerrada y la próxima apertura.
+
 ## Caja y movimientos fuera de turno
 
 - Los cobros en efectivo de pedidos en línea se asignan al turno abierto del

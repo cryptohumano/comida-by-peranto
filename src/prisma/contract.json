@@ -156,6 +156,10 @@
       "model": "ShopBrand",
       "namespace": "public"
     },
+    "ShopHour": {
+      "model": "ShopHour",
+      "namespace": "public"
+    },
     "ShopNode": {
       "model": "ShopNode",
       "namespace": "public"
@@ -6873,6 +6877,70 @@
               "table": "ShopBrand"
             }
           },
+          "ShopHour": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "dayOfWeek": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "endMinute": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "startMinute": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "dayOfWeek": {
+                  "column": "dayOfWeek"
+                },
+                "endMinute": {
+                  "column": "endMinute"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "startMinute": {
+                  "column": "startMinute"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ShopHour"
+            }
+          },
           "ShopNode": {
             "fields": {
               "address": {
@@ -7008,6 +7076,13 @@
                   "kind": "scalar"
                 }
               },
+              "orderHoursEnabled": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "orderMaxActive": {
                 "nullable": false,
                 "type": {
@@ -7073,6 +7148,9 @@
                 },
                 "orderEnabled": {
                   "column": "orderEnabled"
+                },
+                "orderHoursEnabled": {
+                  "column": "orderHoursEnabled"
                 },
                 "orderMaxActive": {
                   "column": "orderMaxActive"
@@ -12627,6 +12705,67 @@
               },
               "uniques": []
             },
+            "ShopHour": {
+              "checks": [
+                {
+                  "expression": "\"startMinute\" >= 0 AND \"startMinute\" < \"endMinute\" AND \"endMinute\" <= 1440",
+                  "name": "ShopHour_range_a6c16c1c",
+                  "prefix": "ShopHour_range"
+                }
+              ],
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "dayOfWeek": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "endMinute": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "startMinute": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "dayOfWeek",
+                    "startMinute"
+                  ],
+                  "name": "ShopHour_dayOfWeek_startMinute_idx_bdec92f9",
+                  "prefix": "ShopHour_dayOfWeek_startMinute_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "ShopNode": {
               "columns": {
                 "address": {
@@ -12750,6 +12889,15 @@
                   "nullable": false
                 },
                 "orderEnabled": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "orderHoursEnabled": {
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
                   "default": {
@@ -13271,10 +13419,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9dd08f388468783ea7a9f0f57ea2f14330f621dbbd8962a6e7f216b66af0f2e7"
+    "storageHash": "5de48a86518af1a7e97b268ce396d02f7249ae138827fe34d7ec9182eb51dbc0"
   },
   "execution": {
-    "executionHash": "1cd772afef8760b783ba192ea3ec44df99a7a3a347b9a806c15bcc13c4c66fe5",
+    "executionHash": "8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161",
     "mutations": {
       "defaults": [
         {
@@ -14123,6 +14271,31 @@
           },
           "ref": {
             "entry": "Session",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "ShopHour",
+            "field": "createdAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv7",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "ShopHour",
             "field": "id",
             "namespace": "public"
           }

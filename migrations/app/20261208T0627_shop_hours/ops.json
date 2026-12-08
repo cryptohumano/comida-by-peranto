@@ -1,0 +1,169 @@
+[
+  {
+    "id": "table.ShopHour",
+    "label": "Create table \"ShopHour\"",
+    "summary": "Creates table \"ShopHour\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ShopHour"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ShopHour\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShopHour\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ShopHour\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ShopHour\"",
+        "sql": "CREATE TABLE \"public\".\"ShopHour\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"dayOfWeek\" int4 NOT NULL,\n  \"endMinute\" int4 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"startMinute\" int4 NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ShopHour_range_a6c16c1c\" CHECK (\"startMinute\" >= 0 AND \"startMinute\" < \"endMinute\" AND \"endMinute\" <= 1440)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ShopHour\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ShopHour\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ShopHour\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.ShopSettings.orderHoursEnabled",
+    "label": "Add column \"orderHoursEnabled\" to \"ShopSettings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "orderHoursEnabled",
+        "table": "ShopSettings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"orderHoursEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderHoursEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"orderHoursEnabled\" on \"ShopSettings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"orderHoursEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"ShopSettings\" ADD COLUMN \"orderHoursEnabled\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"orderHoursEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderHoursEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"orderHoursEnabled\" on \"ShopSettings\""
+        }
+      },
+      {
+        "description": "verify column \"orderHoursEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderHoursEnabled",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"orderHoursEnabled\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopSettings",
+          "orderHoursEnabled",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ShopHour.ShopHour_dayOfWeek_startMinute_idx_bdec92f9",
+    "label": "Create index \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\" on \"ShopHour\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ShopHour_dayOfWeek_startMinute_idx_bdec92f9",
+        "table": "ShopHour"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\"",
+        "sql": "CREATE INDEX \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\" ON \"public\".\"ShopHour\" (\"dayOfWeek\", \"startMinute\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\" exists on \"ShopHour\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ShopHour_dayOfWeek_startMinute_idx_bdec92f9\"",
+          "i",
+          "I",
+          "\"public\".\"ShopHour\"",
+          "btree",
+          "[\"dayOfWeek\",\"startMinute\"]"
+        ]
+      }
+    ]
+  }
+]

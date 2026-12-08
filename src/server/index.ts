@@ -3898,6 +3898,7 @@ app.get("/api/orders/catalog", async (c) => {
   return c.json({
     services: config.services.filter((service) => service.active),
     settings: config.settings,
+    schedule: config.schedule,
   });
 });
 
@@ -3913,6 +3914,7 @@ app.put("/api/orders/config", async (c) => {
     updateOrderConfig(tx, {
       actorId: actor.id,
       ...(body.settings && typeof body.settings === "object" ? { settings: body.settings as never } : {}),
+      ...(Array.isArray(body.hours) ? { hours: body.hours as never } : {}),
       ...(Array.isArray(body.services) ? { services: body.services as never } : {}),
       ...(Array.isArray(body.rules) ? { rules: body.rules as never } : {}),
     }),

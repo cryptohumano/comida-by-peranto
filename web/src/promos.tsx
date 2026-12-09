@@ -343,6 +343,18 @@ export function PromosPage() {
                   </article>
                 );
               })}
+              {featured.length < 4 ? (
+                <Link
+                  to="/menu"
+                  className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-paper p-4 text-center"
+                >
+                  <span className="text-3xl" aria-hidden>
+                    🍽️
+                  </span>
+                  <span className="mt-2 text-sm font-semibold text-pine">Ver menú completo</span>
+                  <span className="mt-1 text-[11px] text-ink/55">Más productos y precios</span>
+                </Link>
+              ) : null}
             </div>
           )}
         </section>

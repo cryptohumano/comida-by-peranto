@@ -5343,24 +5343,51 @@ app.get("/.well-known/did-configuration.json", (c) => {
 
 const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 if (existsSync(dist)) {
-  const shopHtml = async () => {
+  const shopHtml = async (path = "/", origin = "") => {
     const html = readFileSync(`${dist}/index.html`, "utf8");
     const profile = await shopProfile();
-    const title = htmlEscape(profile.name);
-    const description = htmlEscape(`${profile.name} · Pedidos en línea, menú y entrega.`);
+    const isPromos = path === "/promos" || path.startsWith("/promos/");
+    const title = isPromos ? `Promociones · ${profile.name}` : profile.name;
+    const description = isPromos
+      ? `Promociones y productos de ${profile.name}. Pide en línea con CoDi sin comisión.`
+      : `${profile.name} · Pedidos en línea, menú y entrega.`;
+    let ogImage = "";
+    if (isPromos) {
+      const hero =
+        (await db.orm.public.Item.where({
+          sku: "PAPADECEMBRI",
+          kind: "PRODUCTO",
+          active: true,
+          publicVisible: true,
+        }).first()) ??
+        (await db.orm.public.Item.where({ kind: "PRODUCTO", active: true, publicVisible: true })
+          .where((row) => row.imageData.isNotNull())
+          .first());
+      if (hero?.imageData && origin) {
+        ogImage = `${origin.replace(/\/$/, "")}/api/items/${hero.id}/image?v=${hero.imageRev}`;
+      }
+    }
+    const meta = [
+      `<meta property="og:title" content="${htmlEscape(title)}" />`,
+      `<meta property="og:description" content="${htmlEscape(description)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:site_name" content="${htmlEscape(profile.name)}" />`,
+      ...(ogImage ? [`<meta property="og:image" content="${htmlEscape(ogImage)}" />`] : []),
+    ].join("\n    ");
     return html
-      .replace(/<title>.*?<\/title>/, `<title>${title}</title>`)
+      .replace(/<title>.*?<\/title>/, `<title>${htmlEscape(title)}</title>`)
       .replace(
         /<meta name="description" content="[^"]*"\s*\/?>/,
-        `<meta name="description" content="${description}" />`,
-      );
+        `<meta name="description" content="${htmlEscape(description)}" />`,
+      )
+      .replace("</head>", `    ${meta}\n  </head>`);
   };
-  app.get("/", async (c) => c.html(await shopHtml()));
-  app.get("/index.html", async (c) => c.html(await shopHtml()));
+  app.get("/", async (c) => c.html(await shopHtml("/", env.publicOrigin || requestOrigin(c))));
+  app.get("/index.html", async (c) => c.html(await shopHtml("/", env.publicOrigin || requestOrigin(c))));
   app.use("/*", serveStatic({ root: dist }));
   app.get("*", async (c) => {
     if (c.req.path.startsWith("/api") || c.req.path.startsWith("/.well-known")) return c.notFound();
-    return c.html(await shopHtml());
+    return c.html(await shopHtml(c.req.path, env.publicOrigin || requestOrigin(c)));
   });
 }
 

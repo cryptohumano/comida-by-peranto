@@ -594,6 +594,12 @@ export function MenuPage() {
               >
                 Pedir en línea
               </Link>
+              <Link
+                to="/promos"
+                className="block rounded-xl border border-line px-3 py-2 text-center font-semibold text-ink/70"
+              >
+                Promociones
+              </Link>
               {isClient ? (
                 <Link
                   to="/mis-pedidos"
@@ -687,6 +693,12 @@ export function MenuPage() {
                     className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink"
                   >
                     Pedir en línea
+                  </Link>
+                  <Link
+                    to="/promos"
+                    className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white"
+                  >
+                    Promociones
                   </Link>
                   <a
                     href="#del-horno"

@@ -10,6 +10,7 @@ import { MetasPage } from "./metas";
 import { PedidosPage } from "./pedidos";
 import { PedidosConfigPage } from "./pedidos-config";
 import { PedirPage } from "./pedir";
+import { PromosPage } from "./promos";
 import { CigoLogin, GuestShell, MenuPage, PublicMenu } from "./guest";
 import { ContabilidadPage } from "./libros";
 import { Button, PasswordInput, StaffBottomNav } from "./components";
@@ -63,6 +64,7 @@ export function App() {
         <SessionProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/promos" element={<PromosPage />} />
             <Route path="/*" element={<Shell />} />
           </Routes>
         </SessionProvider>

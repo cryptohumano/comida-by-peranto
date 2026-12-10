@@ -3,9 +3,13 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import { PageHeader, StatCard } from "./components";
 import { money, qty } from "./format";
+import { canSeeStats, useSession } from "./session";
+import { useShop } from "./shop";
 import { Banner, Loading } from "./ui";
 
 export function TableroPage() {
+  const { actor } = useSession();
+  const { shop } = useShop();
   const [data, setData] = useState<{
     salesCents: number;
     salesCount: number;
@@ -46,15 +50,19 @@ export function TableroPage() {
       <Banner error={error} />
       <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <StatCard title="Ventas" value={money(data.salesCents)} note={`${data.salesCount} tickets`} />
-        <StatCard title="Producción" value={String(data.producedUnits)} note="piezas" />
-        <StatCard title="Merma" value={money(data.wasteCents)} />
+        <StatCard title="Producción" value={String(data.producedUnits)} note="piezas horneadas" />
+        <StatCard title="Merma" value={money(data.wasteCents)} note="costo del producto perdido" />
         <StatCard
-          title="Efectivo"
+          title="Efectivo ahora"
           value={money(data.cashTotalCents)}
-          note={`Cambio ${money(data.cajaCents)} · Reserva ${money(data.reservaCents)}`}
+          note={`En libros · cambio ${money(data.cajaCents)} · reserva ${money(data.reservaCents)}`}
         />
         {data.profitCents !== null ? (
-          <StatCard title="Utilidad hoy" value={money(data.profitCents)} note={`Bruta ${money(data.grossProfitCents ?? 0)}`} />
+          <StatCard
+            title="Utilidad hoy"
+            value={money(data.profitCents)}
+            note={`Bruta ${money(data.grossProfitCents ?? 0)} · después de gastos`}
+          />
         ) : null}
       </section>
       <section className="rounded-2xl border border-line bg-card p-4">
@@ -83,6 +91,14 @@ export function TableroPage() {
         <Link className="text-pine underline" to="/ventas">
           Ver todas las ventas
         </Link>
+        {canSeeStats(actor, shop.appEnv) ? (
+          <>
+            {" · "}
+            <Link className="text-pine underline" to="/estadisticas">
+              Estadísticas por día
+            </Link>
+          </>
+        ) : null}
         {" · "}
         <Link className="text-pine underline" to="/finanzas">
           Finanzas

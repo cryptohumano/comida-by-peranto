@@ -80,3 +80,10 @@ const PLATFORM = new Set(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"])
 export function platformDid(actor: Actor | null) {
   return Boolean(actor && actor.authMethod === "DID" && actor.did && PLATFORM.has(actor.role));
 }
+
+/** En desarrollo se puede abrir el tablero con la cuenta de puesto; en producción exige DID. */
+export function canSeeStats(actor: Actor | null, appEnv: string) {
+  if (!actor) return false;
+  if (platformDid(actor)) return true;
+  return appEnv !== "production" && PLATFORM.has(actor.role) && allowed(actor, "tablero.read");
+}

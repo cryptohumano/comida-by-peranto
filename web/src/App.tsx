@@ -24,7 +24,7 @@ import { TableroPage } from "./tablero";
 import { AdminPage } from "./admin";
 import { AuditoriaPage } from "./auditoria";
 import { PrivacyPage, TermsPage } from "./legal";
-import { allowed, platformDid, SessionProvider, useSession, type Actor } from "./session";
+import { allowed, canSeeStats, SessionProvider, useSession, type Actor } from "./session";
 import { ShopLockup, ShopProvider, useShop } from "./shop";
 import { ToastProvider, useToast } from "./toast";
 import { appVersion } from "./version";
@@ -114,10 +114,16 @@ function PosGate({ children }: { children: ReactNode }) {
 
 function DidGate({ children }: { children: ReactNode }) {
   const { actor, loading } = useSession();
+  const { shop } = useShop();
   if (loading) return <p className="p-8 text-pine">Cargando…</p>;
   if (!actor) return <Navigate to="/login" replace />;
-  if (!platformDid(actor)) {
-    return <p className="p-8">Las estadísticas se abren con el DID de administración, caja, horno o contabilidad.</p>;
+  if (!canSeeStats(actor, shop.appEnv)) {
+    return (
+      <p className="p-8">
+        Las estadísticas se abren con el DID de administración, caja, horno o contabilidad.
+        {shop.appEnv !== "production" ? " En desarrollo también puedes entrar con tu cuenta de puesto." : ""}
+      </p>
+    );
   }
   return children;
 }
@@ -157,7 +163,7 @@ function Shell() {
 
   if (actor.role === "CLIENTE") return <GuestShell actor={actor} onLogout={() => void logout()} />;
 
-  const links = NAV.filter((item) => item.permission === "platform.did" ? platformDid(actor) : allowed(actor, item.permission));
+  const links = NAV.filter((item) => item.permission === "platform.did" ? canSeeStats(actor, shop.appEnv) : allowed(actor, item.permission));
   const section = links.find((item) => location.pathname.startsWith(item.to))?.label ?? shop.name;
   const dev = shop.appEnv !== "production";
 

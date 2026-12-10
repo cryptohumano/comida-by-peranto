@@ -183,7 +183,7 @@ import {
   recoverShare,
   retoLink,
 } from "../domain/cigo.ts";
-import { mexicoDay, monthBounds, monthDays } from "../domain/stats.ts";
+import { dayRange, isDayKey, mexicoDay, monthBounds, previousRange, percentChange, shiftDay } from "../domain/stats.ts";
 import { isSalesChannel } from "../domain/sales-channel.ts";
 import { finishDelivery, parkDelivery, readDelivery } from "../domain/delivery.ts";
 import {
@@ -6018,25 +6018,268 @@ app.post("/api/crm/merge", async (c) => {
 });
 
 app.get("/api/stats", async (c) => {
-  await requirePlatformDid(c);
-  const key = monthKey();
-  const bounds = monthBounds(key);
+  const actor = env.isProduction
+    ? await requirePlatformDid(c)
+    : await requireActor(c, "tablero.read");
   const today = mexicoDay();
-  const [actors, credentials, sales] = await Promise.all([
+  const key = monthKey();
+  const requestedFrom = c.req.query("from")?.trim() || `${key}-01`;
+  const requestedTo = c.req.query("to")?.trim() || today;
+  if (!isDayKey(requestedFrom) || !isDayKey(requestedTo)) throw new AppError("Fecha inválida");
+  if (requestedTo < requestedFrom) throw new AppError("El rango debe terminar después de empezar");
+  const days = dayRange(requestedFrom, requestedTo);
+  if (days.length > 366) throw new AppError("El rango máximo es 366 días");
+  const previous = previousRange(requestedFrom, requestedTo);
+  const boundsOf = (from: string, to: string) => ({
+    start: new Date(`${from}T00:00:00-06:00`),
+    end: new Date(`${shiftDay(to, 1)}T00:00:00-06:00`),
+  });
+  const currentBounds = boundsOf(requestedFrom, requestedTo);
+  const previousBounds = boundsOf(previous.from, previous.to);
+  const canSeeProfit = can(actor.role, "reports.profit");
+
+  async function salesFor(start: Date, end: Date) {
+    const rows = await db.orm.public.Sale.where((sale) => sale.createdAt.gte(start))
+      .where((sale) => sale.createdAt.lt(end))
+      .include("lines", (line) => line.include("item", (item) => item.select("name")))
+      .all();
+    const byDay = new Map<
+      string,
+      { salesCents: number; salesCount: number; pieces: number; discountCents: number }
+    >();
+    const payments = new Map<string, { count: number; cents: number }>();
+    const channels = new Map<string, { count: number; cents: number }>();
+    const products = new Map<string, { name: string; units: number; salesCents: number }>();
+    let salesCents = 0;
+    let salesCount = 0;
+    let pieces = 0;
+    let discountCents = 0;
+    for (const sale of rows) {
+      if (sale.status !== "PAID") continue;
+      const day = mexicoDay(sale.createdAt);
+      const dayRow = byDay.get(day) ?? { salesCents: 0, salesCount: 0, pieces: 0, discountCents: 0 };
+      dayRow.salesCents += sale.totalCents;
+      dayRow.salesCount += 1;
+      dayRow.discountCents += sale.discountCents;
+      salesCents += sale.totalCents;
+      salesCount += 1;
+      discountCents += sale.discountCents;
+      const payment = payments.get(sale.payMethod) ?? { count: 0, cents: 0 };
+      payment.count += 1;
+      payment.cents += sale.totalCents;
+      payments.set(sale.payMethod, payment);
+      const channel = channels.get(sale.channel) ?? { count: 0, cents: 0 };
+      channel.count += 1;
+      channel.cents += sale.totalCents;
+      channels.set(sale.channel, channel);
+      for (const line of sale.lines) {
+        const linePieces = line.qtyMilli / 1000;
+        dayRow.pieces += linePieces;
+        pieces += linePieces;
+        const itemName = line.item?.name ?? "Producto";
+        const product = products.get(line.itemId) ?? { name: itemName, units: 0, salesCents: 0 };
+        product.units += linePieces;
+        product.salesCents += lineValue(line.qtyMilli, line.unitPriceCents);
+        products.set(line.itemId, product);
+      }
+      byDay.set(day, dayRow);
+    }
+    return { salesCents, salesCount, pieces, discountCents, byDay, payments, channels, products };
+  }
+
+  async function wasteFor(start: Date, end: Date) {
+    const rows = await db.orm.public.WasteRecord.where((row) => row.createdAt.gte(start))
+      .where((row) => row.createdAt.lt(end))
+      .all();
+    const byDay = new Map<string, number>();
+    let totalCents = 0;
+    for (const row of rows) {
+      const value = lineValue(row.qtyMilli, row.unitCostCents);
+      totalCents += value;
+      const day = mexicoDay(row.createdAt);
+      byDay.set(day, (byDay.get(day) ?? 0) + value);
+    }
+    return { totalCents, byDay };
+  }
+
+  async function productionFor(start: Date, end: Date) {
+    const rows = await db.orm.public.ProductionBatch.where((row) => row.createdAt.gte(start))
+      .where((row) => row.createdAt.lt(end))
+      .all();
+    const byDay = new Map<string, number>();
+    let units = 0;
+    for (const row of rows) {
+      const value = row.qtyMilli / 1000;
+      units += value;
+      const day = mexicoDay(row.createdAt);
+      byDay.set(day, (byDay.get(day) ?? 0) + value);
+    }
+    return { units, byDay };
+  }
+
+  const [
+    currentSales,
+    previousSales,
+    currentWaste,
+    previousWaste,
+    currentProduction,
+    previousProduction,
+    actors,
+    credentials,
+    books,
+    profit,
+    previousProfit,
+  ] = await Promise.all([
+    salesFor(currentBounds.start, currentBounds.end),
+    salesFor(previousBounds.start, previousBounds.end),
+    wasteFor(currentBounds.start, currentBounds.end),
+    wasteFor(previousBounds.start, previousBounds.end),
+    productionFor(currentBounds.start, currentBounds.end),
+    productionFor(previousBounds.start, previousBounds.end),
     db.orm.public.Actor.all(),
     db.orm.public.IssuedCredential.all(),
-    db.orm.public.Sale.where((sale) => sale.createdAt.gte(bounds.start))
-      .where((sale) => sale.createdAt.lt(bounds.end))
-      .include("lines", (line) => line.select("qtyMilli"))
-      .all(),
+    trialBalance(),
+    canSeeProfit
+      ? profitReport({ from: requestedFrom, to: requestedTo, groupBy: "day" })
+      : Promise.resolve(null),
+    canSeeProfit
+      ? profitReport({ from: previous.from, to: previous.to, groupBy: "day" })
+      : Promise.resolve(null),
   ]);
-  const paid = sales.filter((sale) => sale.status === "PAID" && mexicoDay(sale.createdAt).startsWith(key));
-  const pieces = new Map<string, number>();
-  for (const sale of paid) {
-    pieces.set(sale.id, sale.lines.reduce((sum, line) => sum + line.qtyMilli, 0));
+
+  const newCustomers = (start: Date, end: Date) =>
+    actors.filter(
+      (person) =>
+        person.role === "CLIENTE" &&
+        !person.mergedAt &&
+        person.createdAt.getTime() >= start.getTime() &&
+        person.createdAt.getTime() < end.getTime(),
+    ).length;
+
+  type SalesData = Awaited<ReturnType<typeof salesFor>>;
+  type WasteData = Awaited<ReturnType<typeof wasteFor>>;
+  type ProductionData = Awaited<ReturnType<typeof productionFor>>;
+  type ProfitData = { grossProfitCents: number; grossMarginPct: number; netProfitCents: number; netMarginPct: number; expensesCents: number; waste: { totalCents: number } };
+
+  function summaryOf(
+    sales: SalesData,
+    waste: WasteData,
+    production: ProductionData,
+    customersNew: number,
+    report: ProfitData | null,
+  ) {
+    return {
+      salesCents: sales.salesCents,
+      salesCount: sales.salesCount,
+      averageTicketCents: sales.salesCount ? Math.round(sales.salesCents / sales.salesCount) : 0,
+      pieces: sales.pieces,
+      discountCents: sales.discountCents,
+      wasteCents: report?.waste.totalCents ?? waste.totalCents,
+      producedUnits: production.units,
+      customersNew,
+      grossProfitCents: report?.grossProfitCents ?? null,
+      grossMarginPct: report?.grossMarginPct ?? null,
+      netProfitCents: report?.netProfitCents ?? null,
+      netMarginPct: report?.netMarginPct ?? null,
+      expensesCents: report?.expensesCents ?? null,
+    };
   }
-  const todaySales = paid.filter((sale) => mexicoDay(sale.createdAt) === today);
-  const sum = (rows: typeof paid, pick: (sale: (typeof paid)[number]) => number) => rows.reduce((total, sale) => total + pick(sale), 0);
+
+  const summary = summaryOf(
+    currentSales,
+    currentWaste,
+    currentProduction,
+    newCustomers(currentBounds.start, currentBounds.end),
+    profit,
+  );
+  const previousSummary = summaryOf(
+    previousSales,
+    previousWaste,
+    previousProduction,
+    newCustomers(previousBounds.start, previousBounds.end),
+    previousProfit,
+  );
+
+  const change = {
+    salesCents: percentChange(summary.salesCents, previousSummary.salesCents),
+    salesCount: percentChange(summary.salesCount, previousSummary.salesCount),
+    averageTicketCents: percentChange(summary.averageTicketCents, previousSummary.averageTicketCents),
+    pieces: percentChange(summary.pieces, previousSummary.pieces),
+    wasteCents: percentChange(summary.wasteCents, previousSummary.wasteCents),
+    producedUnits: percentChange(summary.producedUnits, previousSummary.producedUnits),
+    customersNew: percentChange(summary.customersNew, previousSummary.customersNew),
+    grossProfitCents:
+      summary.grossProfitCents === null || previousSummary.grossProfitCents === null
+        ? null
+        : percentChange(summary.grossProfitCents, previousSummary.grossProfitCents),
+    netProfitCents:
+      summary.netProfitCents === null || previousSummary.netProfitCents === null
+        ? null
+        : percentChange(summary.netProfitCents, previousSummary.netProfitCents),
+  };
+
+  const profitDays = new Map(profit?.byDay.map((row) => [row.day, row]) ?? []);
+  const daily = days.map((day) => {
+    const sale = currentSales.byDay.get(day);
+    const report = profitDays.get(day);
+    return {
+      day,
+      salesCents: sale?.salesCents ?? 0,
+      salesCount: sale?.salesCount ?? 0,
+      averageTicketCents: sale?.salesCount ? Math.round(sale.salesCents / sale.salesCount) : 0,
+      pieces: sale?.pieces ?? 0,
+      discountCents: sale?.discountCents ?? 0,
+      wasteCents: report?.wasteCents ?? currentWaste.byDay.get(day) ?? 0,
+      producedUnits: currentProduction.byDay.get(day) ?? 0,
+      grossProfitCents: report?.grossProfitCents ?? null,
+      netProfitCents: report?.netProfitCents ?? null,
+      marginPct: report?.marginPct ?? null,
+    };
+  });
+
+  const paymentLabels: Record<string, string> = {
+    CASH: "Efectivo",
+    CARD: "Tarjeta",
+    TRANSFER: "Transferencia",
+  };
+  const channelLabels: Record<string, string> = {
+    RUTA: "Puesto",
+    DOMICILIO: "Domicilio",
+    UBER_EATS: "Uber Eats",
+  };
+  const payments = Object.entries(paymentLabels).map(([method, label]) => {
+    const row = currentSales.payments.get(method) ?? { count: 0, cents: 0 };
+    return { method, label, salesCount: row.count, salesCents: row.cents };
+  });
+  const channels = Object.entries(channelLabels).map(([channel, label]) => {
+    const row = currentSales.channels.get(channel) ?? { count: 0, cents: 0 };
+    return { channel, label, salesCount: row.count, salesCents: row.cents };
+  });
+
+  const products = profit
+    ? profit.byProduct
+        .filter((row) => row.revenueCents > 0)
+        .slice(0, 10)
+        .map((row) => ({
+          itemId: row.itemId,
+          name: row.name,
+          units: row.unitsMilli / 1000,
+          salesCents: row.revenueCents,
+          grossProfitCents: row.grossProfitCents,
+          marginPct: row.marginPct,
+        }))
+    : [...currentSales.products.entries()]
+        .sort((a, b) => b[1].salesCents - a[1].salesCents)
+        .slice(0, 10)
+        .map(([itemId, row]) => ({
+          itemId,
+          name: row.name,
+          units: row.units,
+          salesCents: row.salesCents,
+          grossProfitCents: null,
+          marginPct: null,
+        }));
+
   const staff = actors.filter((person) => person.role !== "CLIENTE");
   const customers = actors.filter((person) => person.role === "CLIENTE" && !person.mergedAt);
   const activeCreds = credentials.filter((row) => row.status === "ACTIVE" && row.actorId);
@@ -6044,9 +6287,22 @@ app.get("/api/stats", async (c) => {
   for (const person of staff) {
     if (person.status === "ACTIVE" && person.role in byRole) byRole[person.role as keyof typeof byRole] += 1;
   }
+  const caja = books.rows.find((row) => row.systemKey === "CAJA");
+  const reserva = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS");
+
   return c.json({
-    monthKey: key,
+    from: requestedFrom,
+    to: requestedTo,
     today,
+    range: { from: requestedFrom, to: requestedTo, dayCount: days.length, previous },
+    summary,
+    previousSummary,
+    change,
+    days: daily,
+    payments,
+    channels,
+    products,
+    canSeeProfit,
     users: {
       total: staff.length,
       active: staff.filter((person) => person.status === "ACTIVE").length,
@@ -6058,25 +6314,12 @@ app.get("/api/stats", async (c) => {
       withCredential: new Set(activeCreds.map((row) => row.actorId).filter(Boolean)).size,
       revoked: credentials.filter((row) => row.status === "REVOKED").length,
     },
-    todaySales: {
-      salesCount: todaySales.length,
-      salesCents: sum(todaySales, (sale) => sale.totalCents),
-      discountCents: sum(todaySales, (sale) => sale.discountCents),
-      pieces: todaySales.reduce((total, sale) => total + Math.round((pieces.get(sale.id) ?? 0) / 1000), 0),
+    cash: {
+      cajaCents: caja?.balance ?? 0,
+      reservaCents: reserva?.balance ?? 0,
+      totalCents: (caja?.balance ?? 0) + (reserva?.balance ?? 0),
     },
-    month: {
-      salesCount: paid.length,
-      salesCents: sum(paid, (sale) => sale.totalCents),
-      days: monthDays(key).map((day) => {
-        const rows = paid.filter((sale) => mexicoDay(sale.createdAt) === day);
-        return {
-          day,
-          salesCount: rows.length,
-          salesCents: sum(rows, (sale) => sale.totalCents),
-          pieces: rows.reduce((total, sale) => total + Math.round((pieces.get(sale.id) ?? 0) / 1000), 0),
-        };
-      }),
-    },
+    booksBalanced: books.balanced,
   });
 });
 

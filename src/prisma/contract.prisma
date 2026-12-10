@@ -290,6 +290,7 @@ model Session {
   authMethod auth_method
   expiresAt  DateTime
   createdAt  DateTime    @default(now()) @onCreate(now())
+  lastSeenAt DateTime    @default(now())
   userAgent  String?
   ip         String?
 

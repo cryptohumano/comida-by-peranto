@@ -26,8 +26,19 @@ function AccountActions({
   onError: (message: string) => void;
 }) {
   const toast = useToast();
+  const { actor } = useSession();
+  const canManage = allowed(actor, "users.manage");
   const [nextDid, setNextDid] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [revokeArmed, setRevokeArmed] = useState(false);
+
+  if (!canManage) {
+    return (
+      <p className="mt-4 border-t border-line pt-3 text-sm text-ink/60">
+        Solo Administración puede cambiar esta cuenta.
+      </p>
+    );
+  }
 
   function saveDid(value: string | null) {
     api(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ did: value }) })
@@ -57,6 +68,30 @@ function AccountActions({
         {did ? <button className="rounded-xl border border-line px-3 py-2 text-sm" onClick={() => saveDid(null)}>Quitar DID</button> : null}
       </div>
       <p className="text-xs text-ink/60">Si la cuenta tenía una credencial vigente, queda revocada al cambiar o quitar el DID.</p>
+      <div className="rounded-2xl border border-line px-3 py-3 text-sm">
+        <p className="font-medium">Sesiones abiertas</p>
+        <p className="mt-1 text-xs text-ink/60">
+          Cierra todas las sesiones de esta cuenta. Si es tu propia cuenta, también se cerrará esta sesión.
+        </p>
+        <div className="mt-2">
+          <ConfirmAction
+            idleLabel="Cerrar todas las sesiones"
+            confirmLabel="¿Cerrar todas?"
+            armed={revokeArmed}
+            tone="pine"
+            onArm={() => setRevokeArmed(true)}
+            onConfirm={() => {
+              setRevokeArmed(false);
+              api<{ revoked: number }>(`/api/users/${id}/sessions/revoke`, { method: "POST" })
+                .then((result) => {
+                  toast.ok(`Sesiones cerradas: ${result.revoked}`);
+                  onChanged();
+                })
+                .catch((err: Error) => onError(err.message));
+            }}
+          />
+        </div>
+      </div>
       {self ? <p className="text-sm text-ink/60">Esta es tu cuenta.</p> : confirm ? (
         <div className="rounded-2xl bg-paper px-3 py-3 text-sm">
           <p>Se borra esta cuenta. Si tenía una credencial vigente, queda revocada.</p>

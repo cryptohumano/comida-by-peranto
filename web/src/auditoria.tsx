@@ -3,6 +3,7 @@ import { api } from "./api";
 import { PageHeader, Segmented, StatCard } from "./components";
 import { qty } from "./format";
 import { Banner, mexicoTime } from "./ui";
+import { AccessPanel } from "./accesos";
 
 type AuditEvent = {
   id: string;
@@ -58,6 +59,12 @@ const ACTION_LABEL: Record<string, string> = {
   "user.delete": "Persona eliminada",
   "auth.password.change": "Contraseña cambiada",
   "auth.password.create": "Contraseña creada",
+  "auth.login": "Entrada",
+  "auth.logout": "Salida",
+  "auth.login.failed": "Intento fallido",
+  "auth.session.expired": "Sesión expirada",
+  "auth.sessions.revoked": "Sesiones revocadas",
+  "access.ip.view": "IP consultada",
   "shop.reset": "Base borrada",
   "shop.restore": "Respaldo cargado",
 };
@@ -73,7 +80,7 @@ const CATEGORIES = [
   { id: "sistema", label: "Sistema" },
 ] as const;
 
-type Tab = "bitacora" | "cuadre";
+type Tab = "bitacora" | "cuadre" | "accesos";
 type Category = (typeof CATEGORIES)[number]["id"];
 
 function fmtDetail(detail: string | null) {
@@ -165,6 +172,7 @@ export function AuditoriaPage() {
         options={[
           { id: "bitacora", label: "Bitácora" },
           { id: "cuadre", label: "Cuadre" },
+          { id: "accesos", label: "Accesos" },
         ]}
         value={tab}
         onChange={(id) => setTab(id as Tab)}
@@ -300,6 +308,8 @@ export function AuditoriaPage() {
           )}
         </div>
       ) : null}
+
+      {tab === "accesos" ? <AccessPanel /> : null}
     </div>
   );
 }

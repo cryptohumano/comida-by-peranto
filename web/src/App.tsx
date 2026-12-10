@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { presentCredential, signDid } from "./aura";
 import { ComprasPage } from "./compras";
@@ -23,6 +23,7 @@ import { EstadisticasPage } from "./estadisticas";
 import { TableroPage } from "./tablero";
 import { AdminPage } from "./admin";
 import { AuditoriaPage } from "./auditoria";
+import { PrivacyPage, TermsPage } from "./legal";
 import { allowed, platformDid, SessionProvider, useSession, type Actor } from "./session";
 import { ShopLockup, ShopProvider, useShop } from "./shop";
 import { ToastProvider, useToast } from "./toast";
@@ -66,6 +67,8 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/promos" element={<PromosPage />} />
+            <Route path="/privacidad" element={<PrivacyPage />} />
+            <Route path="/terminos" element={<TermsPage />} />
             <Route path="/*" element={<Shell />} />
           </Routes>
         </SessionProvider>
@@ -661,6 +664,10 @@ function LoginPage() {
           </div>
           <p className="mt-4 text-center text-[11px] leading-relaxed text-ink/40">
             Al entrar aceptas que tu visita quede en tu cuenta. No compartimos tus datos.
+          </p>
+          <p className="mt-2 text-center text-[11px] text-ink/50">
+            <Link to="/privacidad" className="underline">Aviso de Privacidad</Link> ·{" "}
+            <Link to="/terminos" className="underline">Términos y Condiciones</Link>
           </p>
         </div>
       </main>

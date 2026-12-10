@@ -921,6 +921,8 @@ export function MenuPage() {
                 <Link to={isClient ? "/perfil" : "/login"} className="text-ink/55">
                   {isClient ? "Mi perfil" : "Entrar"}
                 </Link>
+                <Link to="/privacidad" className="text-ink/55">Privacidad</Link>
+                <Link to="/terminos" className="text-ink/55">Términos</Link>
               </div>
             </div>
             <p className="mt-6 text-[11px] text-ink/40">

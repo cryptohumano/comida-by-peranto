@@ -34,26 +34,6 @@
       "issuanceDate": "2026-11-25T09:11:45.915Z",
       "credentialSubject": {
         "id": "did:peranto:paseo:0xDFB9f4607863aE539458B067D69c1da87BA53F67",
-        "origin": "https://ensayo.example.com"
-      },
-      "proof": {
-        "type": "JwtProof2020",
-        "jwt": "eyJhbGciOiJFUzI1NksiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJkaWQ6cGVyYW50bzpwYXNlbzoweERGQjlmNDYwNzg2M2FFNTM5NDU4QjA2N0Q2OWMxZGE4N0JBNTNGNjciLCJzdWIiOiJkaWQ6cGVyYW50bzpwYXNlbzoweERGQjlmNDYwNzg2M2FFNTM5NDU4QjA2N0Q2OWMxZGE4N0JBNTNGNjciLCJpYXQiOjE3OTU1OTc5MDUsInZjIjp7IkBjb250ZXh0IjpbImh0dHBzOi8vd3d3LnczLm9yZy8yMDE4L2NyZWRlbnRpYWxzL3YxIl0sInR5cGUiOlsiVmVyaWZpYWJsZUNyZWRlbnRpYWwiLCJEb21haW5MaW5rYWdlQ3JlZGVudGlhbCJdLCJpc3N1ZXIiOiJkaWQ6cGVyYW50bzpwYXNlbzoweERGQjlmNDYwNzg2M2FFNTM5NDU4QjA2N0Q2OWMxZGE4N0JBNTNGNjciLCJpc3N1YW5jZURhdGUiOiIyMDI2LTExLTI1VDA5OjExOjQ1Ljg4OFoiLCJjcmVkZW50aWFsU3ViamVjdCI6eyJpZCI6ImRpZDpwZXJhbnRvOnBhc2VvOjB4REZCOWY0NjA3ODYzYUU1Mzk0NThCMDY3RDY5YzFkYTg3QkE1M0Y2NyIsIm9yaWdpbiI6Imh0dHBzOi8vZW5zYXlvLWNvbWlkYS5wZXJhbnRvLmFwcCJ9LCJjcmVkZW50aWFsU2NoZW1hIjp7ImlkIjoicGVyYW50bzpEb21haW5MaW5rYWdlOnYxIiwidHlwZSI6Ikpzb25TY2hlbWEifX19.HpABJZC41CIfOQMhfvdjIgCvJMxlZbEh6MMn66FU5Vx5qfWbZip5_IXXM1lphxTn2GBm_HIrT7rb9DsK45GarA"
-      }
-    },
-    {
-      "@context": [
-        "https://www.w3.org/2018/credentials/v1",
-        "https://identity.foundation/.well-known/did-configuration/v1"
-      ],
-      "type": [
-        "VerifiableCredential",
-        "DomainLinkageCredential"
-      ],
-      "issuer": "did:peranto:paseo:0xDFB9f4607863aE539458B067D69c1da87BA53F67",
-      "issuanceDate": "2026-11-25T09:11:45.915Z",
-      "credentialSubject": {
-        "id": "did:peranto:paseo:0xDFB9f4607863aE539458B067D69c1da87BA53F67",
         "origin": "http://localhost:8788"
       },
       "proof": {

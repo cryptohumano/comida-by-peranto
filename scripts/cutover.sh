@@ -624,7 +624,7 @@ confirm_cutover() {
   else
     echo
     echo "Cambia a mano el CNAME de comida.peranto.app en Cloudflare al túnel local:"
-    echo "  destino: <TUNNEL_UUID>.cfargotunnel.com"
+    echo "  destino: $(awk '/^tunnel:/{print $2; exit}' "$TUNNEL_CONFIG").cfargotunnel.com"
     echo "  proxy: activado · TTL: automático/60 s"
     echo "Después verifica https://comida.peranto.app/api/health y ejecuta:"
     echo "  ./scripts/cutover.sh --finish"

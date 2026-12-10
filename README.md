@@ -28,6 +28,8 @@ npm run dev
 
 Abre http://localhost:5173. La API queda en http://127.0.0.1:8787.
 
+El ambiente de desarrollo se distingue con una banda y un encabezado **fucsia**. Producción conserva el color normal, para no confundir las capturas entre entornos.
+
 Contraseña de desarrollo, la misma para las cuatro cuentas: `Irlandes.2026`
 
 | Correo | Puesto |

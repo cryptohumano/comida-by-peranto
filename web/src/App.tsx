@@ -519,7 +519,11 @@ function LoginPage() {
       });
       await enter(data.actor);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "No se pudo presentar la credencial";
+      const raw = err instanceof Error ? err.message : "No se pudo presentar la credencial";
+      const message =
+        raw.includes("Faltan holderDid") || raw.includes("Presentación inválida")
+          ? `${raw} Si tu credencial está en CiGo, usa «Entrar con CiGo» en lugar de la presentación de Aura.`
+          : raw;
       setError(message);
       toast.bad(message);
     } finally {

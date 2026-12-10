@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'df8c6e993213706f95e747c48732b730b61973dab6918e606001b87e3d7b0503'>;
+  StorageHashBase<'5884adfdb2917aceb70fcf2ad09d579b6b98eace0b55204783fbb8b90a262a4a'>;
 export type ExecutionHash =
   ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
@@ -1349,6 +1349,7 @@ export namespace Models {
     expiresAt: FieldOutputTypes['public']['Session']['expiresAt'];
     id: FieldOutputTypes['public']['Session']['id'];
     ip: FieldOutputTypes['public']['Session']['ip'];
+    lastSeenAt: FieldOutputTypes['public']['Session']['lastSeenAt'];
     tokenHash: FieldOutputTypes['public']['Session']['tokenHash'];
     userAgent: FieldOutputTypes['public']['Session']['userAgent'];
     actor: public_Actor;
@@ -5618,6 +5619,14 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lastSeenAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly tokenHash: {
@@ -9992,6 +10001,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly lastSeenAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly tokenHash: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -10025,6 +10042,7 @@ type ContractBase = Omit<
                 readonly expiresAt: { readonly column: 'expiresAt' };
                 readonly id: { readonly column: 'id' };
                 readonly ip: { readonly column: 'ip' };
+                readonly lastSeenAt: { readonly column: 'lastSeenAt' };
                 readonly tokenHash: { readonly column: 'tokenHash' };
                 readonly userAgent: { readonly column: 'userAgent' };
               };

@@ -6746,6 +6746,16 @@
                   "kind": "scalar"
                 }
               },
+              "lastSeenAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "tokenHash": {
                 "nullable": false,
                 "type": {
@@ -6798,6 +6808,9 @@
                 },
                 "ip": {
                   "column": "ip"
+                },
+                "lastSeenAt": {
+                  "column": "lastSeenAt"
                 },
                 "tokenHash": {
                   "column": "tokenHash"
@@ -12629,6 +12642,18 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "lastSeenAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "tokenHash": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -13481,7 +13506,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "df8c6e993213706f95e747c48732b730b61973dab6918e606001b87e3d7b0503"
+    "storageHash": "5884adfdb2917aceb70fcf2ad09d579b6b98eace0b55204783fbb8b90a262a4a"
   },
   "execution": {
     "executionHash": "8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161",

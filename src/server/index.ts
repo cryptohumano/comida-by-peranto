@@ -163,6 +163,7 @@ import {
 } from "../domain/peranto.ts";
 import { can, isReadOnlyRole, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
 import { FixedWindowRateLimiter } from "../domain/rate-limit.ts";
+import { accessOverview, cleanupAccessData, eventFullIp, sessionFullIp } from "../domain/access.ts";
 import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
 import {
   activePromotionsByItem,
@@ -766,6 +767,10 @@ async function openSession(c: Context) {
   if (!session || session.expiresAt.getTime() < Date.now()) return null;
   const actor = await db.orm.public.Actor.where({ id: session.actorId }).first();
   if (!actor || actor.status !== "ACTIVE") return null;
+  const now = Date.now();
+  if (now - session.lastSeenAt.getTime() > 5 * 60_000) {
+    await db.orm.public.Session.where({ id: session.id }).update({ lastSeenAt: new Date(now) });
+  }
   return { actor, authMethod: session.authMethod };
 }
 
@@ -845,13 +850,24 @@ function presentActor(actor: {
 
 async function issueSession(c: Context, actorId: string, authMethod: "PASSWORD" | "DID" | "GOOGLE") {
   const token = newSessionToken();
-  await db.orm.public.Session.create({
-    actorId,
-    tokenHash: hashSessionToken(token),
-    authMethod,
-    expiresAt: new Date(Date.now() + SESSION_MS),
-    userAgent: c.req.header("user-agent") ?? null,
-    ip: clientIp(c),
+  const ip = clientIp(c);
+  const userAgent = c.req.header("user-agent") ?? null;
+  await db.transaction(async (tx) => {
+    await tx.orm.public.Session.create({
+      actorId,
+      tokenHash: hashSessionToken(token),
+      authMethod,
+      expiresAt: new Date(Date.now() + SESSION_MS),
+      userAgent,
+      ip,
+    });
+    await audit(tx, {
+      actorId,
+      action: "auth.login",
+      entity: "Actor",
+      entityId: actorId,
+      detail: { method: authMethod, ip, userAgent },
+    });
   });
   setCookie(c, COOKIE, token, {
     httpOnly: true,
@@ -964,8 +980,20 @@ app.post("/api/auth/login", async (c) => {
   const actor = await db.orm.public.Actor.where({ email }).first();
   const valid = actor?.passwordHash ? await verifyPassword(password, actor.passwordHash) : false;
   if (!actor || !valid || actor.status !== "ACTIVE") {
-    await db.orm.public.LoginAttempt.create({ key: email });
-    if (ip) await db.orm.public.LoginAttempt.create({ key: `ip:${ip}` });
+    const userAgent = c.req.header("user-agent") ?? null;
+    await db.transaction(async (tx) => {
+      await tx.orm.public.LoginAttempt.create({ key: email });
+      if (ip) await tx.orm.public.LoginAttempt.create({ key: `ip:${ip}` });
+      if (actor) {
+        await audit(tx, {
+          actorId: actor.id,
+          action: "auth.login.failed",
+          entity: "Actor",
+          entityId: actor.id,
+          detail: { email, ip, userAgent },
+        });
+      }
+    });
     throw new AppError("Correo o contraseña incorrectos", 401);
   }
   await issueSession(c, actor.id, "PASSWORD");
@@ -976,7 +1004,22 @@ app.post("/api/auth/logout", async (c) => {
   const token = getCookie(c, COOKIE);
   if (token) {
     const session = await db.orm.public.Session.where({ tokenHash: hashSessionToken(token) }).first();
-    if (session) await db.orm.public.Session.where({ id: session.id }).delete();
+    if (session) {
+      await db.transaction(async (tx) => {
+        await audit(tx, {
+          actorId: session.actorId,
+          action: "auth.logout",
+          entity: "Actor",
+          entityId: session.actorId,
+          detail: {
+            method: session.authMethod,
+            ip: clientIp(c),
+            userAgent: c.req.header("user-agent") ?? null,
+          },
+        });
+        await tx.orm.public.Session.where({ id: session.id }).deleteAll();
+      });
+    }
   }
   deleteCookie(c, COOKIE, {
     path: "/",
@@ -2816,6 +2859,25 @@ app.delete("/api/users/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+app.post("/api/users/:id/sessions/revoke", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = c.req.param("id");
+  const target = await db.orm.public.Actor.where({ id }).first();
+  if (!target) throw new AppError("Persona no encontrada", 404);
+  const sessions = await db.orm.public.Session.where({ actorId: id }).all();
+  await db.transaction(async (tx) => {
+    await tx.orm.public.Session.where({ actorId: id }).deleteAll();
+    await audit(tx, {
+      actorId: actor.id,
+      action: "auth.sessions.revoked",
+      entity: "Actor",
+      entityId: id,
+      detail: { count: sessions.length, target: target.displayName },
+    });
+  });
+  return c.json({ revoked: sessions.length });
+});
+
 app.get("/api/audit", async (c) => {
   await requireActor(c, "audit.read");
   const category = c.req.query("category")?.trim() || "todo";
@@ -2824,6 +2886,45 @@ app.get("/api/audit", async (c) => {
   const { listAuditEvents } = await import("../domain/audit-report.ts");
   const result = await listAuditEvents(db, { category, limit, offset });
   return c.json(result);
+});
+
+app.get("/api/audit/access", async (c) => {
+  await requireActor(c, "audit.read");
+  return c.json(await accessOverview(db));
+});
+
+app.get("/api/audit/access/session/:id/ip", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = c.req.param("id");
+  const ip = await sessionFullIp(db, id);
+  if (!ip) throw new AppError("Sesión no encontrada", 404);
+  await db.transaction((tx) =>
+    audit(tx, {
+      actorId: actor.id,
+      action: "access.ip.view",
+      entity: "Session",
+      entityId: id,
+      detail: { kind: "session" },
+    }),
+  );
+  return c.json({ ip });
+});
+
+app.get("/api/audit/access/event/:id/ip", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const id = c.req.param("id");
+  const ip = await eventFullIp(db, id);
+  if (!ip) throw new AppError("Evento sin IP registrada", 404);
+  await db.transaction((tx) =>
+    audit(tx, {
+      actorId: actor.id,
+      action: "access.ip.view",
+      entity: "AuditLog",
+      entityId: id,
+      detail: { kind: "event" },
+    }),
+  );
+  return c.json({ ip });
 });
 
 app.get("/api/audit/reconcile", async (c) => {
@@ -5512,6 +5613,22 @@ await ensureChart();
 await ensureCounters();
 await ensureOrderDefaults();
 await ensureOtrosInsumo();
+
+async function runAccessCleanup() {
+  try {
+    const result = await cleanupAccessData(db);
+    if (result.expiredSessions || result.oldLoginAttempts || result.expiredChallenges || result.oldAccessEvents) {
+      console.log("access cleanup", result);
+    }
+  } catch (error) {
+    console.error("access cleanup:", error);
+  }
+}
+
+void runAccessCleanup();
+const accessCleanupTimer = setInterval(runAccessCleanup, 24 * 60 * 60 * 1000);
+accessCleanupTimer.unref();
+
 const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
 if (!settings) await db.orm.public.ShopSettings.create({ id: "shop" });
 else maintenanceMode = env.maintenanceMode || settings.maintenanceMode;

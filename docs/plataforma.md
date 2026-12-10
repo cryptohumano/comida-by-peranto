@@ -75,7 +75,7 @@ mostrador, un pedido en línea y un pago CoDi terminan en los mismos libros.
 - **Administración:** control total.
 - **Contabilidad:** finanzas, compras, libros y activos.
 - **Horno, Caja, Pedidos y Repartidor:** operación por puesto.
-- **Auditoría:** consulta todas las áreas y libros, pero el servidor rechaza cualquier alta, cambio, cancelación o movimiento.
+- **Auditoría:** consulta todas las áreas y libros, incluida la caja en solo lectura, pero el servidor rechaza cualquier alta, cambio, cancelación o movimiento.
 
 ---
 

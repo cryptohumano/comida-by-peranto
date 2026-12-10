@@ -351,7 +351,10 @@ export async function mergeAccounts(
   if (!targetActor.googleSub && sourceActor.googleSub) {
     targetPatch.googleSub = sourceActor.googleSub;
     sourcePatch.googleSub = null;
-    if (sourceActor.googleName) targetPatch.googleName = sourceActor.googleName;
+    const movedName =
+      sourceActor.googleName ??
+      (sourceActor.displayName !== "Cuenta unificada" ? sourceActor.displayName : null);
+    if (movedName) targetPatch.googleName = movedName;
   }
   if (!targetActor.email && sourceActor.email) {
     targetPatch.email = sourceActor.email;
@@ -360,10 +363,20 @@ export async function mergeAccounts(
   if (!targetActor.did && sourceActor.did) {
     targetPatch.did = sourceActor.did;
     targetPatch.address = sourceActor.address;
-    if (sourceActor.didName) targetPatch.didName = sourceActor.didName;
+    const movedName =
+      sourceActor.didName ??
+      (sourceActor.displayName !== "Cuenta unificada" ? sourceActor.displayName : null);
+    if (movedName) targetPatch.didName = movedName;
     sourcePatch.did = null;
     sourcePatch.address = null;
     didMoved = true;
+  }
+  // Si el nombre del proveedor nunca se guardó, el nombre visible sirve de respaldo.
+  if (targetActor.googleSub && !targetActor.googleName && !targetPatch.googleName) {
+    targetPatch.googleName = targetActor.displayName;
+  }
+  if (targetActor.did && !targetActor.didName && !targetPatch.didName) {
+    targetPatch.didName = targetActor.displayName;
   }
   if (!targetActor.passwordHash && sourceActor.passwordHash) {
     targetPatch.passwordHash = sourceActor.passwordHash;

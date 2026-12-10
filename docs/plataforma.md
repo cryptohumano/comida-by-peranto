@@ -135,6 +135,7 @@ flowchart LR
 - **Contabilidad:** motor propio de partida doble.
 - **Pagos:** PEY para CoDi y links; SPEI manual y efectivo como respaldo.
 - **Identidad:** `did:peranto` (Aura/CiGo), Google ID token y correo/contraseña.
+- **Vinculación:** en Perfil → Cuenta y accesos el cliente puede vincular Google, Aura o CiGo. Si la cuenta ya tiene correo, la cuenta de Google debe usar ese mismo correo para evitar duplicados.
 - **Despliegue:** Docker; producción en `comida.peranto.app`.
 
 ### Archivos clave

@@ -1,6 +1,22 @@
 import type { db } from "../prisma/db.ts";
+import { ACCESS_ACTIONS, maskIp } from "./access.ts";
 
 type DbClient = typeof db;
+
+const ACCESS_ACTION_SET = new Set<string>(ACCESS_ACTIONS);
+
+function maskAccessDetail(action: string, detail: string | null): string | null {
+  if (!detail || !ACCESS_ACTION_SET.has(action)) return detail;
+  try {
+    const parsed = JSON.parse(detail) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object" && typeof parsed.ip === "string") {
+      return JSON.stringify({ ...parsed, ip: maskIp(parsed.ip) });
+    }
+  } catch {
+    /* deja el detalle como estaba */
+  }
+  return detail;
+}
 
 const CATEGORY_ACTIONS: Record<string, string[]> = {
   todo: [],
@@ -36,7 +52,7 @@ export async function listAuditEvents(
       action: event.action,
       entity: event.entity,
       entityId: event.entityId,
-      detail: event.detail,
+      detail: maskAccessDetail(event.action, event.detail),
       createdAt: event.createdAt,
       actorName: event.actorId ? names.get(event.actorId) ?? "—" : "Sistema",
     })),

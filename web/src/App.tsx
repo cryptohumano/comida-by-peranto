@@ -159,19 +159,24 @@ function Shell() {
 
   const links = NAV.filter((item) => item.permission === "platform.did" ? platformDid(actor) : allowed(actor, item.permission));
   const section = links.find((item) => location.pathname.startsWith(item.to))?.label ?? shop.name;
+  const dev = shop.appEnv !== "production";
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-line bg-paper/95 px-3 backdrop-blur">
+      <header
+        className={`sticky top-0 z-20 flex h-12 items-center gap-2 border-b px-3 backdrop-blur ${
+          dev ? "border-fuchsia-900 bg-fuchsia-700 text-white" : "border-line bg-paper/95"
+        }`}
+      >
         <button
-          className="rounded-xl border border-line bg-card px-3 py-1 text-sm"
+          className={`rounded-xl border px-3 py-1 text-sm ${dev ? "border-white/30 bg-white/10 text-white" : "border-line bg-card"}`}
           aria-expanded={navOpen}
           onClick={() => setNavOpen((open) => !open)}
         >
           {navOpen ? "Cerrar" : "Menú"}
         </button>
-        <p className="type-h2 text-pine">{section}</p>
-        <p className="ml-auto truncate text-sm text-ink/60">{actor.displayName}</p>
+        <p className={`type-h2 ${dev ? "text-white" : "text-pine"}`}>{section}</p>
+        <p className={`ml-auto truncate text-sm ${dev ? "text-white/80" : "text-ink/60"}`}>{actor.displayName}</p>
       </header>
       {shop.maintenance ? (
         <div

@@ -3954,6 +3954,8 @@ async function shopProfile() {
     transferClabeFormatted: transferClabe ? formatClabe(transferClabe) : "",
     transferQr: "",
     acceptCard,
+    appEnv: env.appEnv,
+    instance: env.instance,
   };
 }
 

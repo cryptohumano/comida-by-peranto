@@ -36,14 +36,14 @@ const NAV = [
   { to: "/ventas", label: "Ventas", permission: "sales.read" },
   { to: "/operacion", label: "Operación", permission: "inventory.read" },
   { to: "/inventario", label: "Inventario", permission: "inventory.read" },
-  { to: "/compras", label: "Compras", permission: "purchases.manage" },
+  { to: "/compras", label: "Compras", permission: "purchases.read" },
   { to: "/finanzas", label: "Finanzas", permission: "ledger.read" },
   { to: "/activos", label: "Activos", permission: "assets.read" },
   { to: "/pedidos", label: "Pedidos", permission: "orders.read" },
   { to: "/ganancias", label: "Ganancias", permission: "reports.profit" },
   { to: "/metas", label: "Metas", permission: "reports.profit" },
   { to: "/contabilidad", label: "Contabilidad", permission: "ledger.read" },
-  { to: "/admin", label: "Administración", permission: "users.manage" },
+  { to: "/admin", label: "Administración", permission: "users.read" },
   { to: "/auditoria", label: "Auditoría", permission: "audit.read" },
 ];
 
@@ -54,6 +54,7 @@ const ROLE: Record<string, string> = {
   CAJERO: "Caja",
   PEDIDOS: "Pedidos",
   REPARTIDOR: "Repartidor",
+  AUDITOR: "Auditoría",
   CLIENTE: "Cliente",
 };
 
@@ -178,6 +179,15 @@ function Shell() {
           Puesto en mantenimiento: no se pueden registrar operaciones hasta que se desactive.
         </div>
       ) : null}
+      {actor.role === "AUDITOR" ? (
+        <div
+          role="status"
+          data-no-print
+          className="border-b border-sky-300 bg-sky-50 px-3 py-2 text-center text-sm text-sky-900"
+        >
+          Modo auditoría: puedes consultar toda la información, pero no modificar nada.
+        </div>
+      ) : null}
       {/* El menú va por encima de barras fijas y modales; las barras se ocultan con body.menu-open. */}
       {navOpen ? (
         <div className="fixed inset-0 z-[60] bg-ink/70 backdrop-blur-sm" onClick={() => setNavOpen(false)}>
@@ -224,16 +234,16 @@ function Shell() {
           <Route path="/ventas" element={<Gate permission="sales.read"><VentasPage /></Gate>} />
           <Route path="/operacion" element={<Gate permission="inventory.read"><OperacionPage /></Gate>} />
           <Route path="/inventario" element={<Gate permission="inventory.read"><InventarioPage /></Gate>} />
-          <Route path="/compras" element={<Gate permission="purchases.manage"><ComprasPage /></Gate>} />
+          <Route path="/compras" element={<Gate permission="purchases.read"><ComprasPage /></Gate>} />
           <Route path="/finanzas" element={<Gate permission="ledger.read"><FinanzasPage /></Gate>} />
           <Route path="/activos" element={<Gate permission="assets.read"><ActivosPage /></Gate>} />
           <Route path="/ganancias" element={<Gate permission="reports.profit"><GananciasPage /></Gate>} />
           <Route path="/metas" element={<Gate permission="reports.profit"><MetasPage /></Gate>} />
           <Route path="/pedidos" element={<Gate permission="orders.read"><PedidosPage /></Gate>} />
-          <Route path="/pedidos/config" element={<Gate permission="orders.settings"><PedidosConfigPage /></Gate>} />
+          <Route path="/pedidos/config" element={<Gate permission="orders.settings.read"><PedidosConfigPage /></Gate>} />
           <Route path="/pedir" element={<Gate permission="menu.read"><PedirPage /></Gate>} />
           <Route path="/contabilidad" element={<Gate permission="ledger.read"><ContabilidadPage /></Gate>} />
-          <Route path="/admin" element={<Gate permission="users.manage"><AdminPage /></Gate>} />
+          <Route path="/admin" element={<Gate permission="users.read"><AdminPage /></Gate>} />
           <Route path="/auditoria" element={<Gate permission="audit.read"><AuditoriaPage /></Gate>} />
         </Routes>
       </main>

@@ -171,6 +171,7 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
                 <option value="OPERADOR">Horno</option>
                 <option value="PEDIDOS">Pedidos</option>
                 <option value="REPARTIDOR">Repartidor</option>
+                <option value="AUDITOR">Auditoría</option>
                 <option value="CONTADOR">Contabilidad</option>
                 <option value="ADMIN">Administración</option>
               </select>
@@ -1712,12 +1713,16 @@ const PERM: Record<string, string> = {
   "production.run": "Producir",
   "waste.record": "Registrar merma",
   "purchases.manage": "Comprar insumos",
+  "purchases.read": "Ver compras",
   "catalog.manage": "Editar catálogo",
+  "catalog.read": "Ver catálogo",
   "ledger.read": "Ver libros",
   "ledger.post": "Hacer asientos",
   "reports.profit": "Ver ganancias",
   "users.manage": "Administrar personas",
+  "users.read": "Ver personas",
   "audit.read": "Ver auditoría",
+  "orders.settings.read": "Ver configuración de pedidos",
 };
 
 export function AdminPage() {
@@ -1744,6 +1749,7 @@ export function AdminPage() {
     CAJERO: "Caja",
     PEDIDOS: "Pedidos",
     REPARTIDOR: "Repartidor",
+    AUDITOR: "Auditoría",
     CLIENTE: "Cliente",
   };
   const editing = users.find((user) => user.id === editingId) ?? null;
@@ -1836,6 +1842,7 @@ export function AdminPage() {
               <option value="OPERADOR">Horno</option>
               <option value="PEDIDOS">Pedidos</option>
               <option value="REPARTIDOR">Repartidor</option>
+              <option value="AUDITOR">Auditoría</option>
               <option value="CONTADOR">Contabilidad</option>
               <option value="ADMIN">Administración</option>
             </select>
@@ -1885,6 +1892,7 @@ export function AdminPage() {
                   <option value="OPERADOR">Horno</option>
                   <option value="PEDIDOS">Pedidos</option>
                   <option value="REPARTIDOR">Repartidor</option>
+                  <option value="AUDITOR">Auditoría</option>
                   <option value="CONTADOR">Contabilidad</option>
                   <option value="ADMIN">Administración</option>
                 </select>

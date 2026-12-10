@@ -162,6 +162,7 @@ import {
   recoverSigner,
 } from "../domain/peranto.ts";
 import { can, isReadOnlyRole, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
+import { FixedWindowRateLimiter } from "../domain/rate-limit.ts";
 import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
 import {
   activePromotionsByItem,
@@ -255,6 +256,25 @@ const KINDS = new Set(["INSUMO", "PRODUCTO"]);
 const UNITS = new Set(["KG", "G", "L", "ML", "PZA"]);
 const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"]);
 let maintenanceMode = env.maintenanceMode;
+
+// Límites en memoria por proceso. Protegen contra ráfagas y credenciales
+// compartidas; si algún día hay varias réplicas, deben compartirse.
+const RATE_WINDOW_MS = 60_000;
+const apiIpLimiter = new FixedWindowRateLimiter(240, RATE_WINDOW_MS);
+const apiSessionLimiter = new FixedWindowRateLimiter(120, RATE_WINDOW_MS);
+const apiActorLimiter = new FixedWindowRateLimiter(180, RATE_WINDOW_MS);
+const authIpLimiter = new FixedWindowRateLimiter(20, RATE_WINDOW_MS);
+let lastRateLimitPrune = 0;
+
+function isCredentialAuthPath(path: string): boolean {
+  return (
+    path === "/api/auth/login" ||
+    path === "/api/auth/did/challenge" ||
+    path === "/api/auth/did/verify" ||
+    path.startsWith("/api/auth/cigo/") ||
+    path.startsWith("/api/auth/google")
+  );
+}
 
 type Actor = NonNullable<Awaited<ReturnType<typeof actorFromRequest>>>;
 
@@ -760,6 +780,11 @@ async function requireActor(c: Context, permission: Permission) {
   if (isReadOnlyRole(actor.role) && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     throw new AppError("El rol de auditoría es de solo lectura", 403);
   }
+  const actorResult = apiActorLimiter.consume(`actor:${actor.id}`);
+  if (!actorResult.allowed) {
+    c.header("Retry-After", String(actorResult.retryAfterSeconds));
+    throw new AppError("Demasiadas solicitudes. Espera un momento.", 429);
+  }
   return actor;
 }
 
@@ -854,6 +879,42 @@ async function tooManyAttempts(key: string, limit = 8) {
     .all();
   return attempts.length >= limit;
 }
+
+app.use("/api/*", async (c, next) => {
+  const path = c.req.path;
+  if (path === "/api/health" || path === "/api/ready") {
+    await next();
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastRateLimitPrune > RATE_WINDOW_MS) {
+    apiIpLimiter.prune(now);
+    apiSessionLimiter.prune(now);
+    apiActorLimiter.prune(now);
+    authIpLimiter.prune(now);
+    lastRateLimitPrune = now;
+  }
+
+  const ip = clientIp(c) ?? "unknown";
+  const ipLimiter = isCredentialAuthPath(path) ? authIpLimiter : apiIpLimiter;
+  const ipResult = ipLimiter.consume(`ip:${ip}`, now);
+  if (!ipResult.allowed) {
+    c.header("Retry-After", String(ipResult.retryAfterSeconds));
+    return c.json({ error: "Demasiadas solicitudes. Espera un momento." }, 429);
+  }
+
+  const token = getCookie(c, COOKIE);
+  if (token) {
+    const sessionResult = apiSessionLimiter.consume(`session:${hashSessionToken(token)}`, now);
+    if (!sessionResult.allowed) {
+      c.header("Retry-After", String(sessionResult.retryAfterSeconds));
+      return c.json({ error: "Demasiadas solicitudes. Espera un momento." }, 429);
+    }
+  }
+
+  await next();
+});
 
 app.use("*", async (c, next) => {
   if (maintenanceMode && c.req.path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {

@@ -12,7 +12,9 @@ export type MergePerson = {
   displayName: string;
   email: string | null;
   did: string | null;
+  didName: string | null;
   googleLinked: boolean;
+  googleName: string | null;
   hasPassword: boolean;
   createdAt: string;
 };
@@ -78,8 +80,10 @@ type ActorRow = {
   mustChangePassword: boolean;
   passwordChangedAt: Date | null;
   did: string | null;
+  didName: string | null;
   nickname: string | null;
   googleSub: string | null;
+  googleName: string | null;
   address: string | null;
   phone: string | null;
   role: string;
@@ -103,7 +107,9 @@ function person(actor: ActorRow): MergePerson {
     displayName: actor.displayName,
     email: actor.email,
     did: actor.did,
+    didName: actor.didName,
     googleLinked: Boolean(actor.googleSub),
+    googleName: actor.googleName,
     hasPassword: Boolean(actor.passwordHash),
     createdAt: actor.createdAt.toISOString(),
   };
@@ -334,6 +340,8 @@ export async function mergeAccounts(
     mustChangePassword: false,
     passwordChangedAt: null,
     nickname: null,
+    googleName: null,
+    didName: null,
     phone: null,
     status: "SUSPENDED",
     mergedIntoId: targetActor.id,
@@ -343,6 +351,7 @@ export async function mergeAccounts(
   if (!targetActor.googleSub && sourceActor.googleSub) {
     targetPatch.googleSub = sourceActor.googleSub;
     sourcePatch.googleSub = null;
+    if (sourceActor.googleName) targetPatch.googleName = sourceActor.googleName;
   }
   if (!targetActor.email && sourceActor.email) {
     targetPatch.email = sourceActor.email;
@@ -351,6 +360,7 @@ export async function mergeAccounts(
   if (!targetActor.did && sourceActor.did) {
     targetPatch.did = sourceActor.did;
     targetPatch.address = sourceActor.address;
+    if (sourceActor.didName) targetPatch.didName = sourceActor.didName;
     sourcePatch.did = null;
     sourcePatch.address = null;
     didMoved = true;

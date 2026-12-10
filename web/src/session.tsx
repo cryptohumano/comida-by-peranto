@@ -7,7 +7,9 @@ export type Actor = {
   displayName: string;
   email: string | null;
   did: string | null;
+  didName: string | null;
   googleLinked: boolean;
+  googleName: string | null;
   address: string | null;
   phone: string | null;
   role: string;

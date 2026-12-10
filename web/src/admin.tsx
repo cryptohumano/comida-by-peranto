@@ -113,8 +113,8 @@ function AccountActions({
 
 type CrmMergePreview = {
   monthKey: string;
-  target: { id: string; displayName: string; email: string | null; did: string | null };
-  source: { id: string; displayName: string; email: string | null; did: string | null };
+  target: { id: string; displayName: string; email: string | null; did: string | null; didName: string | null; googleName: string | null };
+  source: { id: string; displayName: string; email: string | null; did: string | null; didName: string | null; googleName: string | null };
   counts: {
     orders: number;
     activeOrders: number;
@@ -146,6 +146,8 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
     displayName: string;
     email: string | null;
     did: string | null;
+    didName: string | null;
+    googleName: string | null;
     status: string;
     stars: number;
     visits: number;
@@ -272,6 +274,10 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
       {open ? (
         <Sheet title={open.displayName} onClose={() => setOpenId(null)}>
           <p className="text-sm">{open.phone || "Sin teléfono"} · {open.visits} visitas · {open.stars} estrellas este mes · {money(open.spentCents)}</p>
+          <p className="mt-1 text-xs text-ink/55">
+            Google: {open.googleName ?? (open.googleLinked ? "vinculado, sin nombre" : "sin vincular")} · Aura:{" "}
+            {open.didName ?? (open.did ? "sin nombre" : "sin DID")}
+          </p>
           <p className="mt-2"><CopyId value={open.did} empty="Sin DID" /></p>
           {open.credentials.length === 0 ? <p className="mt-3 text-sm">Todavía sin credencial.</p> : null}
           <div className="mt-4 space-y-2 rounded-2xl border border-pine/25 bg-paper px-3 py-3">
@@ -388,6 +394,13 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
                     Se integra {mergePreview.source.displayName}
                     {mergePreview.source.email ? ` · ${mergePreview.source.email}` : ""}
                   </p>
+                  {mergePreview.source.googleName || mergePreview.source.didName ? (
+                    <p className="mt-1 text-[11px] text-ink/50">
+                      {mergePreview.source.googleName ? `Google: ${mergePreview.source.googleName}` : ""}
+                      {mergePreview.source.googleName && mergePreview.source.didName ? " · " : ""}
+                      {mergePreview.source.didName ? `Aura: ${mergePreview.source.didName}` : ""}
+                    </p>
+                  ) : null}
                   <ul className="mt-2 space-y-0.5 text-ink/70">
                     <li>Pedidos: {mergePreview.counts.orders} ({mergePreview.counts.activeOrders} en curso)</li>
                     <li>Compras en puesto: {mergePreview.counts.sales}</li>

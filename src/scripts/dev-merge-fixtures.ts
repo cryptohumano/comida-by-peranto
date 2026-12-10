@@ -120,6 +120,7 @@ async function main() {
       email: EMAILS.b,
       passwordHash: passB,
       did: sourceDid,
+      didName: "Cliente Fusión B (Aura)",
       address: sourceDid.split(":").pop() ?? null,
       nickname: "fusion-b",
       role: "CLIENTE",

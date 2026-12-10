@@ -30,7 +30,7 @@ export async function ensureProgram(tx: Tx) {
   });
 }
 
-function memberContextFromPresentation(presentation: unknown): { fullName?: string; credHash?: string } {
+export function memberContextFromPresentation(presentation: unknown): { fullName?: string; credHash?: string } {
   if (!presentation || typeof presentation !== "object") return {};
   const body = presentation as Record<string, unknown>;
   const credential = body.credential as Record<string, unknown> | undefined;
@@ -70,9 +70,15 @@ export async function ensureCustomer(tx: Tx, did: string, displayName?: string) 
       throw new AppError("Esa cuenta se unificó con otra. Entra con tu cuenta principal.");
     }
     if (existing.status !== "ACTIVE") throw new AppError("Esa cuenta está suspendida");
-    if (name && existing.role === "CLIENTE" && name !== existing.displayName) {
-      await tx.orm.public.Actor.where({ id: existing.id }).update({ displayName: name });
-      return { ...existing, displayName: name };
+    if (name && existing.role === "CLIENTE") {
+      const autoNamed = /^Cliente 0x/i.test(existing.displayName);
+      const nextDisplay = autoNamed ? name : existing.displayName;
+      if (name !== existing.didName || nextDisplay !== existing.displayName) {
+        const patch: Record<string, string> = { didName: name };
+        if (nextDisplay !== existing.displayName) patch.displayName = nextDisplay;
+        await tx.orm.public.Actor.where({ id: existing.id }).update(patch);
+        return { ...existing, ...patch };
+      }
     }
     return existing;
   }
@@ -81,6 +87,7 @@ export async function ensureCustomer(tx: Tx, did: string, displayName?: string) 
   return tx.orm.public.Actor.create({
     displayName: name || `Cliente ${short}`,
     did: canonical,
+    didName: name || null,
     address: parsed.address,
     role: "CLIENTE",
     status: "ACTIVE",

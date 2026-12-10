@@ -164,7 +164,7 @@ import {
 import { can, isReadOnlyRole, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
 import { FixedWindowRateLimiter } from "../domain/rate-limit.ts";
 import { accessOverview, cleanupAccessData, eventFullIp, sessionFullIp } from "../domain/access.ts";
-import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
+import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, memberContextFromPresentation, monthKey } from "../domain/loyalty.ts";
 import { mergeAccounts, mergePreview, type MergeProofMethod } from "../domain/merge.ts";
 import {
   activePromotionsByItem,
@@ -824,7 +824,9 @@ function presentActor(actor: {
   displayName: string;
   email: string | null;
   did: string | null;
+  didName?: string | null;
   googleSub?: string | null;
+  googleName?: string | null;
   address: string | null;
   phone?: string | null;
   role: Role;
@@ -838,7 +840,9 @@ function presentActor(actor: {
     displayName: actor.displayName,
     email: actor.email,
     did: actor.did,
+    didName: actor.didName ?? null,
     googleLinked: Boolean(actor.googleSub),
+    googleName: actor.googleName ?? null,
     address: actor.address,
     phone: actor.phone ?? null,
     role: actor.role,
@@ -1232,7 +1236,12 @@ app.post("/api/auth/did/link", async (c) => {
       );
     }
     const parsed = parseDid(linked);
-    await tx.orm.public.Actor.where({ id: actor.id }).update({ did: linked, address: parsed.address });
+    const { fullName } = memberContextFromPresentation(body.presentation);
+    await tx.orm.public.Actor.where({ id: actor.id }).update({
+      did: linked,
+      address: parsed.address,
+      ...(fullName ? { didName: fullName } : {}),
+    });
     await audit(tx, {
       actorId: actor.id,
       action: "auth.link",
@@ -1290,6 +1299,10 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
       if (bySub.role !== "CLIENTE") {
         throw new AppError("Ese acceso es para clientes; el personal usa su acceso normal", 403);
       }
+      if (bySub.googleName !== displayName) {
+        await tx.orm.public.Actor.where({ id: bySub.id }).update({ googleName: displayName });
+        return { ...bySub, googleName: displayName };
+      }
       return bySub;
     }
     const byEmail = await tx.orm.public.Actor.where({ email }).first();
@@ -1304,7 +1317,7 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
       if (byEmail.googleSub && byEmail.googleSub !== sub) {
         throw new AppError("Ese correo ya está vinculado a otra cuenta de Google", 409);
       }
-      await tx.orm.public.Actor.where({ id: byEmail.id }).update({ googleSub: sub });
+      await tx.orm.public.Actor.where({ id: byEmail.id }).update({ googleSub: sub, googleName: displayName });
       await audit(tx, {
         actorId: byEmail.id,
         action: "auth.google.link",
@@ -1312,10 +1325,11 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
         entityId: byEmail.id,
         detail: { email, source: "login" },
       });
-      return { ...byEmail, googleSub: sub };
+      return { ...byEmail, googleSub: sub, googleName: displayName };
     }
     const created = await tx.orm.public.Actor.create({
       displayName,
+      googleName: displayName,
       email,
       googleSub: sub,
       role: "CLIENTE",
@@ -1335,7 +1349,7 @@ app.post("/api/auth/google/link", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("El acceso con Google es para clientes", 403);
   const body = await readJson(c);
-  const { email, sub } = await verifyGoogleCredential(text(body.credential, "Credencial de Google"), clientIp(c));
+  const { email, sub, displayName } = await verifyGoogleCredential(text(body.credential, "Credencial de Google"), clientIp(c));
   const updated = await db.transaction(async (tx) => {
     const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
     if (bySub && bySub.id !== actor.id) {
@@ -1347,6 +1361,7 @@ app.post("/api/auth/google/link", async (c) => {
     }
     const next = await tx.orm.public.Actor.where({ id: actor.id }).update({
       googleSub: sub,
+      googleName: displayName,
       ...(actor.email ? {} : { email }),
     });
     if (!next) throw new AppError("No se pudo vincular Google", 500);
@@ -1370,7 +1385,7 @@ app.post("/api/auth/google/unlink", async (c) => {
     throw new AppError("Antes de desvincular Google, crea una contraseña o vincula tu DID.", 409);
   }
   const updated = await db.transaction(async (tx) => {
-    const next = await tx.orm.public.Actor.where({ id: actor.id }).update({ googleSub: null });
+    const next = await tx.orm.public.Actor.where({ id: actor.id }).update({ googleSub: null, googleName: null });
     if (!next) throw new AppError("No se pudo desvincular Google", 500);
     await audit(tx, {
       actorId: actor.id,
@@ -1408,6 +1423,7 @@ app.post("/api/auth/did/unlink", async (c) => {
     });
     const next = await tx.orm.public.Actor.where({ id: actor.id }).update({
       did: null,
+      didName: null,
       address: null,
     });
     if (!next) throw new AppError("No se pudo desvincular el DID", 500);
@@ -4029,6 +4045,8 @@ app.get("/api/me/export", async (c) => {
       email: actor.email,
       phone: actor.phone,
       did: actor.did,
+      didName: actor.didName,
+      googleName: actor.googleName,
       address: actor.address,
       nickname: actor.nickname,
       createdAt: actor.createdAt,
@@ -4148,8 +4166,10 @@ app.delete("/api/me", async (c) => {
       mustChangePassword: false,
       passwordChangedAt: null,
       did: null,
+      didName: null,
       nickname: null,
       googleSub: null,
+      googleName: null,
       address: null,
       phone: null,
       status: "SUSPENDED",
@@ -5890,6 +5910,8 @@ app.get("/api/crm", async (c) => {
         displayName: person.displayName,
         email: person.email,
         did: person.did,
+        didName: person.didName ?? null,
+        googleName: person.googleName ?? null,
         status: person.status,
         stars: stars.get(person.id) ?? 0,
         visits: visit.count,

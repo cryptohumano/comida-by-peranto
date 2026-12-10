@@ -1,0 +1,122 @@
+[
+  {
+    "id": "column.public.Actor.didName",
+    "label": "Add column \"didName\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "didName",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"didName\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "didName"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"didName\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"didName\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"didName\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"didName\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "didName"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"didName\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"didName\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "didName",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.googleName",
+    "label": "Add column \"googleName\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "googleName",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"googleName\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleName"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"googleName\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"googleName\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"googleName\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"googleName\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleName"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"googleName\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"googleName\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "googleName",
+          "text"
+        ]
+      }
+    ]
+  }
+]

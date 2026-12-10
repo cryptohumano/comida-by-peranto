@@ -97,6 +97,9 @@ Puedes revisar o revocar el sitio en Aura → **Ajustes → Sitios de confianza*
   puede entrar, ni con contraseña, ni con Google, ni con DID.
 - Los pedidos, compras, reseñas, direcciones, cargos, credenciales y sesiones de
   la cuenta integrada pasan a la que conserva.
+- Se conservan por separado el nombre de Google y el nombre de Aura/DID. El
+  **nombre visible** (`displayName`) sigue siendo el de la cuenta y el que se usa
+  para contactar; entrar con Aura ya no lo sobrescribe.
 - La lealtad del mes en curso queda en el **mayor saldo**, nunca en la suma. Los
   meses anteriores conservan su historial.
 - Si cualquiera de las dos cuentas se dio de baja de marketing, la cuenta

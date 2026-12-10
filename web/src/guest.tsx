@@ -1111,8 +1111,8 @@ type OrderTicket = {
 };
 type MergePreview = {
   monthKey: string;
-  target: { id: string; displayName: string; email: string | null; did: string | null };
-  source: { id: string; displayName: string; email: string | null; did: string | null };
+  target: { id: string; displayName: string; email: string | null; did: string | null; didName: string | null; googleName: string | null };
+  source: { id: string; displayName: string; email: string | null; did: string | null; didName: string | null; googleName: string | null };
   counts: {
     orders: number;
     activeOrders: number;
@@ -1464,6 +1464,13 @@ export function ProfilePage() {
       <header>
         <p className="text-xs tracking-[0.12em] text-copper uppercase">Tu mesa</p>
         <h1 className="type-display mt-2 text-pine">{actor?.displayName ?? "Cliente"}</h1>
+        {actor && (actor.googleName || actor.didName) ? (
+          <p className="mt-1 text-xs text-ink/50">
+            {actor.googleName ? `Google: ${actor.googleName}` : ""}
+            {actor.googleName && actor.didName ? " · " : ""}
+            {actor.didName ? `Aura: ${actor.didName}` : ""}
+          </p>
+        ) : null}
         <p className="mt-3 text-ink/70">
           {profile ? `Cliente desde ${profile.memberSince}` : "Cargando tus visitas…"}
           {profile?.phone ? ` · ${profile.phone}` : ""}
@@ -1656,6 +1663,9 @@ export function ProfilePage() {
                   <div>
                     <p className="text-sm font-semibold text-ink">Google</p>
                     <p className="text-xs text-ink/55">Entra sin contraseña y conserva tu historial.</p>
+                    {actor?.googleName ? (
+                      <p className="mt-1 text-xs text-ink/65">Nombre en Google: <span className="font-medium text-ink/85">{actor.googleName}</span></p>
+                    ) : null}
                   </div>
                 </div>
                 {actor?.googleLinked ? (
@@ -1709,6 +1719,9 @@ export function ProfilePage() {
                   <div>
                     <p className="text-sm font-semibold text-ink">DID / Aura</p>
                     <p className="text-xs text-ink/55">Tu identidad did:peranto.</p>
+                    {actor?.didName ? (
+                      <p className="mt-1 text-xs text-ink/65">Nombre en Aura: <span className="font-medium text-ink/85">{actor.didName}</span></p>
+                    ) : null}
                   </div>
                 </div>
                 {actor?.did ? (
@@ -1860,6 +1873,13 @@ export function ProfilePage() {
                     Se integra {mergeProposal.preview.source.displayName}
                     {mergeProposal.preview.source.email ? ` · ${mergeProposal.preview.source.email}` : ""}
                   </p>
+                  {mergeProposal.preview.source.googleName || mergeProposal.preview.source.didName ? (
+                    <p className="mt-1 text-[11px] text-ink/50">
+                      {mergeProposal.preview.source.googleName ? `Google: ${mergeProposal.preview.source.googleName}` : ""}
+                      {mergeProposal.preview.source.googleName && mergeProposal.preview.source.didName ? " · " : ""}
+                      {mergeProposal.preview.source.didName ? `Aura: ${mergeProposal.preview.source.didName}` : ""}
+                    </p>
+                  ) : null}
                   <ul className="mt-2 space-y-0.5 text-xs text-ink/70">
                     <li>Pedidos: {mergeProposal.preview.counts.orders} ({mergeProposal.preview.counts.activeOrders} en curso)</li>
                     <li>Compras en puesto: {mergeProposal.preview.counts.sales}</li>

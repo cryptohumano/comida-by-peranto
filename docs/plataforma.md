@@ -85,6 +85,9 @@ mostrador, un pedido en línea y un pago CoDi terminan en los mismos libros.
 - `/api/health` y `/api/ready` no se limitan para no afectar el monitoreo.
 - Al **suspender o eliminar** una cuenta, sus sesiones dejan de funcionar de inmediato.
 - Para compartir acceso fuera de la organización se recomienda el rol **Auditoría**, no Administración.
+- **Registro de accesos:** Auditoría → Accesos muestra sesiones activas y entradas/salidas. La IP se enmascara; la IP completa solo la consulta Administración y esa consulta queda auditada.
+- **Retención:** eventos de acceso 90 días, intentos fallidos 24 horas y sesiones expiradas se eliminan.
+- **Legal:** Aviso de Privacidad y Términos en `/privacidad` y `/terminos` (versión preliminar pendiente de datos legales).
 
 ---
 

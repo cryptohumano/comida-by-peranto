@@ -1118,6 +1118,12 @@ type Profile = {
   totals: { visits: number; spentCents: number; pieces: number; discountCents: number };
   visits: Visit[];
   orders: OrderTicket[];
+  marketing: {
+    consentEmail: boolean;
+    consentWhatsapp: boolean;
+    status: string;
+    updatedAt: string;
+  } | null;
 };
 
 const ORDER_STATUS_LABEL: Record<string, string> = {
@@ -1172,6 +1178,11 @@ export function ProfilePage() {
   const [didBusy, setDidBusy] = useState(false);
   const [didHint, setDidHint] = useState("");
   const [accessOpen, setAccessOpen] = useState(false);
+  const [unlinkConfirm, setUnlinkConfirm] = useState<"google" | "did" | null>(null);
+  const [marketingBusy, setMarketingBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteWord, setDeleteWord] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   async function loadProfile() {
     const data = await api<Profile>("/api/me/visits");
@@ -1231,6 +1242,74 @@ export function ProfilePage() {
       setLinkError(err instanceof Error ? err.message : "No se pudo vincular CiGo");
     } finally {
       setDidBusy(false);
+    }
+  }
+
+  async function unlinkGoogle() {
+    setGoogleBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    try {
+      await api("/api/auth/google/unlink", { method: "POST" });
+      await refresh();
+      await loadProfile();
+      setUnlinkConfirm(null);
+      setLinkNote("Google desvinculado de tu cuenta.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo desvincular Google");
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  async function unlinkDid() {
+    setDidBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    try {
+      await api("/api/auth/did/unlink", { method: "POST" });
+      await refresh();
+      await loadProfile();
+      setUnlinkConfirm(null);
+      setLinkNote("DID desvinculado. Las credenciales activas quedaron revocadas.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo desvincular el DID");
+    } finally {
+      setDidBusy(false);
+    }
+  }
+
+  async function cancelMarketing() {
+    setMarketingBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    try {
+      await api("/api/me/beta-interest", {
+        method: "POST",
+        body: JSON.stringify({ consentEmail: false, consentWhatsapp: false }),
+      });
+      await loadProfile();
+      setLinkNote("Cancelamos los avisos de marketing. Tus correos y mensajes de pedido siguen funcionando.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo cancelar el consentimiento");
+    } finally {
+      setMarketingBusy(false);
+    }
+  }
+
+  async function deleteAccount() {
+    setDeleteBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    try {
+      await api("/api/me", {
+        method: "DELETE",
+        body: JSON.stringify({ confirmation: deleteWord }),
+      });
+      window.location.assign("/?cuenta=eliminada");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo eliminar la cuenta");
+      setDeleteBusy(false);
     }
   }
 
@@ -1460,7 +1539,40 @@ export function ProfilePage() {
                   <GoogleLinkButton onCredential={(credential) => void linkGoogle(credential)} />
                   {googleBusy ? <p className="mt-1 text-xs text-ink/55">Vinculando…</p> : null}
                 </div>
-              ) : null}
+              ) : actor?.did || actor?.hasPassword ? (
+                unlinkConfirm === "google" ? (
+                  <div className="mt-3 rounded-xl border border-brick/25 bg-white px-3 py-2.5">
+                    <p className="text-xs leading-relaxed text-ink/70">
+                      ¿Desvincular Google? Podrás seguir entrando {actor?.hasPassword ? "con tu contraseña" : "con tu DID"}.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="rounded-lg bg-brick px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        disabled={googleBusy}
+                        onClick={() => void unlinkGoogle()}
+                      >
+                        {googleBusy ? "Desvinculando…" : "Sí, desvincular"}
+                      </button>
+                      <button type="button" className="rounded-lg px-3 py-1.5 text-xs text-ink/60" onClick={() => setUnlinkConfirm(null)}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-3 text-xs font-medium text-brick underline underline-offset-2"
+                    onClick={() => setUnlinkConfirm("google")}
+                  >
+                    Desvincular Google
+                  </button>
+                )
+              ) : (
+                <p className="mt-3 text-xs leading-relaxed text-ink/55">
+                  Para desvincular Google, primero crea una contraseña o vincula tu DID.
+                </p>
+              )}
             </div>
             <div className="rounded-2xl border border-line bg-paper px-3 py-3">
               <div className="flex items-start justify-between gap-3">
@@ -1476,7 +1588,44 @@ export function ProfilePage() {
                 ) : null}
               </div>
               {actor?.did ? (
-                <p className="mt-2 break-all rounded-xl bg-white/70 px-2 py-1 font-mono text-[11px] text-ink/60">{actor.did}</p>
+                <>
+                  <p className="mt-2 break-all rounded-xl bg-white/70 px-2 py-1 font-mono text-[11px] text-ink/60">{actor.did}</p>
+                  {actor?.googleLinked || actor?.hasPassword ? (
+                    unlinkConfirm === "did" ? (
+                      <div className="mt-2 rounded-xl border border-brick/25 bg-white px-3 py-2.5">
+                        <p className="text-xs leading-relaxed text-ink/70">
+                          ¿Desvincular tu DID? Se revocarán tus credenciales activas. Podrás seguir entrando{" "}
+                          {actor?.googleLinked ? "con Google" : "con tu contraseña"}.
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="rounded-lg bg-brick px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                            disabled={didBusy}
+                            onClick={() => void unlinkDid()}
+                          >
+                            {didBusy ? "Desvinculando…" : "Sí, desvincular"}
+                          </button>
+                          <button type="button" className="rounded-lg px-3 py-1.5 text-xs text-ink/60" onClick={() => setUnlinkConfirm(null)}>
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="mt-2 text-xs font-medium text-brick underline underline-offset-2"
+                        onClick={() => setUnlinkConfirm("did")}
+                      >
+                        Desvincular DID
+                      </button>
+                    )
+                  ) : (
+                    <p className="mt-2 text-xs leading-relaxed text-ink/55">
+                      Para desvincular tu DID, primero crea una contraseña o vincula Google.
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
@@ -1499,6 +1648,109 @@ export function ProfilePage() {
               )}
               {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
             </div>
+            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-copper/15 text-base text-copper">✉</span>
+                  <div>
+                    <p className="text-sm font-semibold text-ink">Avisos de marketing</p>
+                    <p className="text-xs text-ink/55">Beta de CiGo, promociones y novedades.</p>
+                  </div>
+                </div>
+                {profile?.marketing?.status === "INTERESTED" ? (
+                  <span className="rounded-full bg-[#e8f3ed] px-2 py-0.5 text-[11px] font-semibold text-moss">Activo</span>
+                ) : null}
+              </div>
+              {profile?.marketing?.status === "INTERESTED" ? (
+                <div className="mt-2">
+                  <p className="text-xs text-ink/60">
+                    Recibes avisos
+                    {profile.marketing.consentEmail ? " por correo" : ""}
+                    {profile.marketing.consentEmail && profile.marketing.consentWhatsapp ? " y" : ""}
+                    {profile.marketing.consentWhatsapp ? " por WhatsApp" : ""}.
+                  </p>
+                  <button
+                    type="button"
+                    className="mt-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink/70 disabled:opacity-50"
+                    disabled={marketingBusy}
+                    onClick={() => void cancelMarketing()}
+                  >
+                    {marketingBusy ? "Cancelando…" : "Cancelar avisos de marketing"}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-ink/55">
+                  No tienes avisos de marketing activos. Si quieres recibirlos, puedes unirte desde el checkout.
+                </p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+              <p className="text-sm font-semibold text-ink">Tus datos</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink/55">
+                Descarga una copia de tu cuenta, direcciones, pedidos, lealtad y consentimientos.
+              </p>
+              <a
+                className="mt-2 inline-block rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium text-pine"
+                href="/api/me/export"
+                download
+              >
+                Descargar mis datos (JSON)
+              </a>
+            </div>
+            <div className="rounded-2xl border border-brick/25 bg-brick/5 px-3 py-3">
+              <p className="text-sm font-semibold text-brick">Eliminar mi cuenta</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink/60">
+                Se borran tus datos personales y se revocan tus credenciales. Conservamos solo los registros
+                contables y de seguridad que la ley exige. Esta acción no se puede deshacer.
+              </p>
+              {deleteOpen ? (
+                <div className="mt-3 rounded-xl border border-brick/25 bg-white px-3 py-2.5">
+                  <p className="text-xs text-ink/70">
+                    Escribe <strong className="font-semibold">ELIMINAR</strong> para confirmar.
+                  </p>
+                  <input
+                    className="mt-2 w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs"
+                    value={deleteWord}
+                    onChange={(event) => setDeleteWord(event.target.value)}
+                    placeholder="ELIMINAR"
+                    autoComplete="off"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="rounded-lg bg-brick px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                      disabled={deleteBusy || deleteWord.trim().toUpperCase() !== "ELIMINAR"}
+                      onClick={() => void deleteAccount()}
+                    >
+                      {deleteBusy ? "Eliminando…" : "Eliminar definitivamente"}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-lg px-3 py-1.5 text-xs text-ink/60"
+                      onClick={() => {
+                        setDeleteOpen(false);
+                        setDeleteWord("");
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="mt-2 rounded-lg border border-brick/30 bg-white px-3 py-1.5 text-xs font-medium text-brick"
+                  onClick={() => {
+                    setDeleteWord("");
+                    setDeleteOpen(true);
+                    setLinkError("");
+                    setLinkNote("");
+                  }}
+                >
+                  Quiero eliminar mi cuenta
+                </button>
+              )}
+            </div>
           </div>
           {linkNote ? <p className="mt-3 text-sm text-moss">{linkNote}</p> : null}
           {linkError ? <p role="alert" className="mt-2 text-sm text-brick">{linkError}</p> : null}
@@ -1507,11 +1759,19 @@ export function ProfilePage() {
               Método de esta sesión:{" "}
               {actor?.authMethod === "GOOGLE" ? "Google" : actor?.authMethod === "DID" ? "DID" : "Correo y contraseña"}.
             </p>
-            {actor?.hasPassword || actor?.email ? (
-              <NavLink to="/cambiar-contrasena" className="text-pine underline" onClick={() => setAccessOpen(false)}>
-                Cambiar contraseña
+            <div className="flex flex-wrap gap-3">
+              {actor?.hasPassword || actor?.email ? (
+                <NavLink to="/cambiar-contrasena" className="text-pine underline" onClick={() => setAccessOpen(false)}>
+                  Cambiar contraseña
+                </NavLink>
+              ) : null}
+              <NavLink to="/privacidad" className="text-pine underline" onClick={() => setAccessOpen(false)}>
+                Privacidad
               </NavLink>
-            ) : null}
+              <NavLink to="/terminos" className="text-pine underline" onClick={() => setAccessOpen(false)}>
+                Términos
+              </NavLink>
+            </div>
           </div>
         </Modal>
       ) : null}

@@ -1343,6 +1343,67 @@ app.post("/api/auth/google/link", async (c) => {
   return c.json({ actor: presentActor(updated, null) });
 });
 
+app.post("/api/auth/google/unlink", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El acceso con Google es para clientes", 403);
+  if (!actor.googleSub) throw new AppError("Tu cuenta no tiene Google vinculado", 409);
+  if (!actor.did && !actor.passwordHash) {
+    throw new AppError("Antes de desvincular Google, crea una contraseña o vincula tu DID.", 409);
+  }
+  const updated = await db.transaction(async (tx) => {
+    const next = await tx.orm.public.Actor.where({ id: actor.id }).update({ googleSub: null });
+    if (!next) throw new AppError("No se pudo desvincular Google", 500);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "auth.google.unlink",
+      entity: "Actor",
+      entityId: actor.id,
+    });
+    return next;
+  });
+  return c.json({ actor: presentActor(updated, null) });
+});
+
+app.post("/api/auth/did/unlink", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El acceso con DID es para clientes", 403);
+  if (!actor.did) throw new AppError("Tu cuenta no tiene un DID vinculado", 409);
+  if (!actor.googleSub && !actor.passwordHash) {
+    throw new AppError("Antes de desvincular tu DID, crea una contraseña o vincula Google.", 409);
+  }
+  const updated = await db.transaction(async (tx) => {
+    await tx.orm.public.IssuedCredential.where({ actorId: actor.id, status: "ACTIVE" }).updateAll({
+      status: "REVOKED",
+      revokedAt: new Date(),
+      revokeReason: "El DID se desvinculó de la cuenta",
+    });
+    // La credencial revocada deja de pertenecer a la cuenta y no conserva
+    // nombre, teléfono, JWT ni el DID del titular.
+    await tx.orm.public.IssuedCredential.where({ actorId: actor.id }).updateAll({
+      actorId: null,
+      subjectDid: "",
+      fullName: "",
+      phone: null,
+      jwt: "",
+      note: null,
+    });
+    const next = await tx.orm.public.Actor.where({ id: actor.id }).update({
+      did: null,
+      address: null,
+    });
+    if (!next) throw new AppError("No se pudo desvincular el DID", 500);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "auth.did.unlink",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { did: actor.did, credentialsRevoked: true },
+    });
+    return next;
+  });
+  return c.json({ actor: presentActor(updated, null) });
+});
+
 app.post("/api/auth/google", async (c) => {
   const body = await readJson(c);
   const actor = await googleActorFromCredential(text(body.credential, "Credencial de Google"), clientIp(c));
@@ -3331,6 +3392,7 @@ app.post("/api/me/beta-interest", async (c) => {
     const taken = await db.orm.public.Actor.where({ email }).first();
     if (taken && taken.id !== actor.id) throw new AppError("Ese correo ya está en otra cuenta");
   }
+  const optedOut = !consentEmail && !consentWhatsapp;
   const beta = await db.transaction(async (tx) => {
     if (email || phone) {
       await tx.orm.public.Actor.where({ id: actor.id }).update({
@@ -3339,24 +3401,25 @@ app.post("/api/me/beta-interest", async (c) => {
       });
     }
     const data = {
-      displayName: actor.displayName,
+      displayName: optedOut ? null : actor.displayName,
       consentEmail,
       consentWhatsapp,
       consentVersion: BETA_CONSENT_VERSION,
-      status: consentEmail || consentWhatsapp ? "INTERESTED" : "OPTED_OUT",
+      status: optedOut ? "OPTED_OUT" : "INTERESTED",
     };
     const row = existingBeta
       ? await tx.orm.public.BetaInterest.where({ id: existingBeta.id }).update({
           ...data,
-          email: email ?? existingBeta.email ?? null,
-          phone: phone ?? existingBeta.phone ?? null,
+          email: optedOut ? null : (email ?? existingBeta.email ?? null),
+          phone: optedOut ? null : (phone ?? existingBeta.phone ?? null),
+          ...(optedOut ? { notes: "Consentimiento de marketing revocado por la persona" } : {}),
         })
       : await tx.orm.public.BetaInterest.create({
           actorId: actor.id,
           source: "checkout",
           ...data,
-          email: email ?? null,
-          phone: phone ?? null,
+          email: optedOut ? null : (email ?? null),
+          phone: optedOut ? null : (phone ?? null),
         });
     if (!row) throw new AppError("No se pudo guardar tu interés en la beta", 500);
     await audit(tx, {
@@ -3666,7 +3729,7 @@ app.delete("/api/me/addresses/:id", async (c) => {
 app.get("/api/me/visits", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("El perfil de consumo es de quien viene a comer", 403);
-  const [loyalty, promotions, cred, sales, catalog, stamps, orders] = await Promise.all([
+  const [loyalty, promotions, cred, sales, catalog, stamps, orders, marketing] = await Promise.all([
     db.transaction((tx) => loyaltyCard(tx, actor.id)),
     livePromotionSummaries(db),
     db.orm.public.IssuedCredential.where({ actorId: actor.id, status: "ACTIVE" })
@@ -3684,6 +3747,7 @@ app.get("/api/me/visits", async (c) => {
       .orderBy((order) => order.createdAt.desc())
       .limit(50)
       .all(),
+    db.orm.public.BetaInterest.where({ actorId: actor.id }).first(),
   ]);
   const names = new Map(catalog.map((item) => [item.id, item.name]));
   const starsBySale = new Map(stamps.map((stamp) => [stamp.saleId, stamp.stars]));
@@ -3758,7 +3822,192 @@ app.get("/api/me/visits", async (c) => {
     },
     visits,
     orders: orderRows,
+    marketing: marketing
+      ? {
+          consentEmail: marketing.consentEmail,
+          consentWhatsapp: marketing.consentWhatsapp,
+          status: marketing.status,
+          updatedAt: marketing.updatedAt.toISOString(),
+        }
+      : null,
   });
+});
+
+app.get("/api/me/export", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("La exportación es para clientes", 403);
+  const [addresses, marketing, credentials, orders, reviews, stamps, redemptions, sales] = await Promise.all([
+    db.orm.public.CustomerAddress.where({ actorId: actor.id }).orderBy((row) => row.createdAt.asc()).all(),
+    db.orm.public.BetaInterest.where({ actorId: actor.id }).first(),
+    db.orm.public.IssuedCredential.where({ actorId: actor.id }).all(),
+    db.orm.public.Order.where({ customerId: actor.id }).orderBy((order) => order.createdAt.desc()).all(),
+    db.orm.public.ItemReview.where({ customerId: actor.id }).all(),
+    db.orm.public.LoyaltyStamp.where({ actorId: actor.id }).all(),
+    db.orm.public.LoyaltyRedemption.where({ actorId: actor.id }).all(),
+    db.orm.public.Sale.where({ customerId: actor.id }).all(),
+  ]);
+  const orderDetails = await Promise.all(orders.map(async (order) => ({
+    ...order,
+    lines: await db.orm.public.OrderLine.where({ orderId: order.id }).all(),
+    payments: await db.orm.public.OrderPayment.where({ orderId: order.id }).all(),
+    events: await db.orm.public.OrderEvent.where({ orderId: order.id }).all(),
+  })));
+  await db.orm.public.AuditLog.create({
+    actorId: actor.id,
+    action: "account.export",
+    entity: "Actor",
+    entityId: actor.id,
+    detail: JSON.stringify({ orders: orders.length, addresses: addresses.length, reviews: reviews.length }),
+  });
+  c.header("Cache-Control", "no-store");
+  c.header("Content-Disposition", 'attachment; filename="mis-datos-el-irlandes.json"');
+  return c.json({
+    exportedAt: new Date().toISOString(),
+    account: {
+      displayName: actor.displayName,
+      email: actor.email,
+      phone: actor.phone,
+      did: actor.did,
+      address: actor.address,
+      nickname: actor.nickname,
+      createdAt: actor.createdAt,
+      authMethods: {
+        password: Boolean(actor.passwordHash),
+        google: Boolean(actor.googleSub),
+        did: Boolean(actor.did),
+      },
+    },
+    addresses,
+    marketing,
+    credentials: credentials.map((credential) => ({
+      subjectDid: credential.subjectDid,
+      fullName: credential.fullName,
+      phone: credential.phone,
+      schemaKey: credential.schemaKey,
+      status: credential.status,
+      createdAt: credential.createdAt,
+      revokedAt: credential.revokedAt,
+      revokeReason: credential.revokeReason,
+    })),
+    orders: orderDetails,
+    reviews,
+    loyalty: { stamps, redemptions },
+    sales,
+  });
+});
+
+app.delete("/api/me", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("La eliminación de cuenta es para clientes", 403);
+  const body = await readJson(c);
+  const confirmation = text(body.confirmation, "Confirmación");
+  if (confirmation.toUpperCase() !== "ELIMINAR") {
+    throw new AppError("Escribe ELIMINAR para confirmar la eliminación", 400);
+  }
+  const orders = await db.orm.public.Order.where({ customerId: actor.id }).all();
+  const active = orders.find(
+    (order) => !["DELIVERED", "PICKED_UP", "CLOSED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(order.status),
+  );
+  if (active) {
+    throw new AppError(
+      `Tienes el pedido #${active.number} en curso. Espera a que se cierre o pide a administración que elimine la cuenta.`,
+      409,
+    );
+  }
+  const email = actor.email;
+  const did = actor.did;
+  await db.transaction(async (tx) => {
+    const current = await tx.orm.public.Actor.where({ id: actor.id }).forUpdate().first();
+    if (!current) throw new AppError("La cuenta ya no existe", 404);
+    const credentialCleanup = {
+      actorId: null,
+      subjectDid: "",
+      fullName: "",
+      phone: null,
+      jwt: "",
+      note: null,
+    };
+    await tx.orm.public.BetaInterest.where({ actorId: actor.id }).updateAll({
+      actorId: null,
+      displayName: null,
+      email: null,
+      phone: null,
+      consentEmail: false,
+      consentWhatsapp: false,
+      status: "OPTED_OUT",
+      notes: "Consentimiento de marketing revocado por eliminación de cuenta",
+    });
+    await tx.orm.public.CustomerAddress.where({ actorId: actor.id }).deleteAll();
+    await tx.orm.public.ItemReview.where({ customerId: actor.id }).deleteAll();
+    await tx.orm.public.LoyaltyStamp.where({ actorId: actor.id }).deleteAll();
+    await tx.orm.public.LoyaltyRedemption.where({ actorId: actor.id }).deleteAll();
+    await tx.orm.public.Session.where({ actorId: actor.id }).deleteAll();
+    await tx.orm.public.IssuedCredential.where({ actorId: actor.id, status: "ACTIVE" }).updateAll({
+      status: "REVOKED",
+      revokedAt: new Date(),
+      revokeReason: "La cuenta fue eliminada por su titular",
+    });
+    await tx.orm.public.IssuedCredential.where({ actorId: actor.id }).updateAll(credentialCleanup);
+    if (did) {
+      // También cubre credenciales que ya se habían desligado de la cuenta.
+      await tx.orm.public.IssuedCredential.where({ subjectDid: did }).updateAll(credentialCleanup);
+    }
+    await tx.orm.public.Order.where({ customerId: actor.id }).updateAll({
+      deliveryAddress: null,
+      latitude: null,
+      longitude: null,
+      distanceMeters: null,
+      deviceLatitude: null,
+      deviceLongitude: null,
+      deviceAccuracyMeters: null,
+      gpsMismatchMeters: null,
+      notes: null,
+      cancelReason: null,
+    });
+    for (const order of orders) {
+      await tx.orm.public.OrderLine.where({ orderId: order.id }).updateAll({ notes: null });
+      await tx.orm.public.OrderEvent.where({ orderId: order.id }).updateAll({ note: null, detail: null });
+      await tx.orm.public.OrderCancellation.where({ orderId: order.id }).updateAll({
+        reason: "Detalle eliminado por el titular",
+      });
+    }
+    await tx.orm.public.Sale.where({ customerId: actor.id }).updateAll({
+      latitude: null,
+      longitude: null,
+      accuracyMeters: null,
+      locationNote: null,
+    });
+    await tx.orm.public.CustomerCharge.where({ customerId: actor.id }).updateAll({ note: null });
+    await tx.orm.public.AuditLog.where({ actorId: actor.id }).updateAll({ detail: null });
+    if (email) await tx.orm.public.LoginAttempt.where({ key: email }).deleteAll();
+    await tx.orm.public.Actor.where({ id: actor.id }).update({
+      displayName: "Cliente eliminado",
+      email: null,
+      passwordHash: null,
+      mustChangePassword: false,
+      passwordChangedAt: null,
+      did: null,
+      nickname: null,
+      googleSub: null,
+      address: null,
+      phone: null,
+      status: "SUSPENDED",
+    });
+    // Se crea al final para que la limpieza de detalles no borre el rastro
+    // de la propia eliminación. Solo conserva el conteo, sin datos personales.
+    await audit(tx, {
+      actorId: actor.id,
+      action: "account.delete",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { orders: orders.length },
+    });
+  });
+  deleteCookie(c, COOKIE, {
+    path: "/",
+    secure: env.cookieSecure,
+  });
+  return c.json({ ok: true });
 });
 
 app.get("/api/loyalty/program", async (c) => {

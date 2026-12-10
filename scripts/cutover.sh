@@ -232,7 +232,7 @@ preflight() {
       fi
       ;;
   esac
-  if [ "${INSTANCE_ID:-}" = "instancia-local" ]; then ok "INSTANCE_ID=instancia-local"; else block "INSTANCE_ID debe ser instancia-local"; fi
+  if [ -n "${INSTANCE_ID:-}" ]; then ok "INSTANCE_ID=${INSTANCE_ID}"; else block "Falta INSTANCE_ID en .env.production"; fi
   case "${MAINTENANCE_MODE:-0}" in
     0|false|"") ok "MAINTENANCE_MODE=0 en el entorno" ;;
     *) block "MAINTENANCE_MODE está activo en .env.production" ;;
@@ -254,7 +254,7 @@ preflight() {
     fail "La API local no responde en $LOCAL_BASE"
   else
     json_flag "$body" ok true && json_flag "$body" db true && ok "API local y base listas" || fail "API local no reporta ok/db"
-    if json_text "$body" instance "instancia-local"; then ok "La API local se identifica como instancia-local"; else fail "Falta INSTANCE_ID local (¿app sin reconstruir?)"; fi
+    if json_text "$body" instance "${INSTANCE_ID:-}"; then ok "La API local se identifica como ${INSTANCE_ID}"; else fail "La API local no coincide con INSTANCE_ID (¿app sin reconstruir?)"; fi
     local maintenance
     maintenance="$(printf '%s' "$body" | sed -n 's/.*"maintenance":\(true\|false\).*/\1/p')"
     if [ "$MODE" = "finish" ]; then
@@ -386,7 +386,7 @@ preflight() {
   pub="$(public_health)"
   if [ -z "$pub" ]; then
     ok "El dominio público no responde (compatible con Railway detenido)"
-  elif json_text "$pub" instance "instancia-local"; then
+  elif json_text "$pub" instance "${INSTANCE_ID:-}"; then
     if [ "$MODE" = "confirm" ]; then
       block "El DNS ya apunta a esta instancia local; no es un corte nuevo"
     else
@@ -449,16 +449,16 @@ finish_checks() {
     true|1|yes) ok "COOKIE_SECURE activo" ;;
     *) fail "COOKIE_SECURE debe ser true antes de --finish" ;;
   esac
-  if [ "${INSTANCE_ID:-}" = "instancia-local" ]; then
-    ok "INSTANCE_ID=instancia-local"
+  if [ -n "${INSTANCE_ID:-}" ]; then
+    ok "INSTANCE_ID=${INSTANCE_ID}"
   else
-    fail "INSTANCE_ID no identifica a la instancia local"
+    fail "Falta INSTANCE_ID en .env.production"
   fi
   pub="$(public_health)"
   if [ -z "$pub" ]; then
     fail "El dominio público no responde"
   else
-    if json_text "$pub" instance "instancia-local"; then
+    if json_text "$pub" instance "${INSTANCE_ID:-}"; then
       ok "$PUBLIC_ORIGIN responde desde la instancia local"
     else
       fail "$PUBLIC_ORIGIN no responde desde la instancia local (¿DNS sin cambiar?)"
@@ -482,7 +482,7 @@ finish_checks() {
   fi
   local body
   body="$(local_ready)"
-  if [ -n "$body" ] && json_flag "$body" maintenance true && json_text "$body" instance "instancia-local"; then
+  if [ -n "$body" ] && json_flag "$body" maintenance true && json_text "$body" instance "${INSTANCE_ID:-}"; then
     ok "La API local sigue en mantenimiento"
   else
     fail "La API local no está en mantenimiento o no es la instancia local"
@@ -659,7 +659,7 @@ finish_cutover() {
   if [ -z "$pub" ] || ! json_flag "$pub" maintenance false; then
     cutover_failed "El dominio público no confirma el fin del mantenimiento"
   fi
-  if ! json_text "$pub" instance "instancia-local"; then
+  if ! json_text "$pub" instance "${INSTANCE_ID:-}"; then
     cutover_failed "El dominio público dejó de apuntar a la instancia local"
   fi
   ok "Producción local atendiendo en $PUBLIC_ORIGIN"

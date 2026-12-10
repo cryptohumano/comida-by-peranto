@@ -1706,6 +1706,7 @@ const PERM: Record<string, string> = {
   "menu.read": "Ver el menú",
   "tablero.read": "Ver tablero",
   "inventory.read": "Ver existencias",
+  "pos.read": "Ver caja",
   "pos.sell": "Cobrar",
   "sales.read": "Ver ventas",
   "pos.void": "Cancelar ventas",

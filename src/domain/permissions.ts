@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   "tablero.read": ["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"],
   "inventory.read": ["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"],
   "inventory.adjust": ["ADMIN", "CONTADOR", "OPERADOR"],
+  "pos.read": ["ADMIN", "CAJERO", "AUDITOR"],
   "pos.sell": ["ADMIN", "CAJERO"],
   "pos.void": ["ADMIN", "CONTADOR", "CAJERO"],
   "sales.read": ["ADMIN", "CONTADOR", "CAJERO", "AUDITOR"],

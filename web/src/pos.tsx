@@ -95,7 +95,112 @@ function ProductPhoto({ id, hasImage, rev, className, alt }: { id: string; hasIm
   return <img key={rev} src={itemPhoto(id, rev)} alt={alt} className={className} onError={() => setFailed(true)} />;
 }
 
+type PosOverview = {
+  shift: {
+    id: string;
+    openedAt: string;
+    openingFloatCents: number;
+    status: string;
+  } | null;
+  cashierName: string | null;
+  cajaCents: number;
+  reservaCents: number;
+  expectedCents: number | null;
+  sales: Ticket[];
+};
+
+function PosReadOnly() {
+  const [data, setData] = useState<PosOverview | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<PosOverview>("/api/pos/overview")
+      .then(setData)
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  if (!data) {
+    return (
+      <div className="space-y-3">
+        <PageHeader title="Punto de venta" subtitle="Caja y ventas del turno · solo lectura" />
+        <Banner error={error} />
+        <p className="text-sm text-ink/60">Cargando…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <PageHeader title="Punto de venta" subtitle="Caja y ventas del turno · solo lectura" />
+      <Banner error={error} />
+      <div role="status" className="rounded-2xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        Modo lectura: no puedes cobrar, abrir ni cerrar turno.
+      </div>
+      <section className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="text-sm font-semibold text-pine">Turno</h2>
+        {data.shift ? (
+          <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+            <p>
+              <span className="text-ink/60">Cajero:</span> {data.cashierName ?? "—"}
+            </p>
+            <p>
+              <span className="text-ink/60">Abierto:</span> {mexicoTime(data.shift.openedAt)}
+            </p>
+            <p>
+              <span className="text-ink/60">Fondo:</span> {money(data.shift.openingFloatCents)}
+            </p>
+            <p>
+              <span className="text-ink/60">Esperado en caja:</span>{" "}
+              {data.expectedCents != null ? money(data.expectedCents) : "—"}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-ink/60">No hay turno abierto.</p>
+        )}
+        <div className="mt-3 grid gap-2 border-t border-line pt-3 text-sm sm:grid-cols-2">
+          <p>
+            <span className="text-ink/60">Caja de cambio:</span> {money(data.cajaCents)}
+          </p>
+          <p>
+            <span className="text-ink/60">Reserva de insumos:</span> {money(data.reservaCents)}
+          </p>
+        </div>
+      </section>
+      <section className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="text-sm font-semibold text-pine">
+          {data.shift ? "Ventas del turno" : "Ventas de hoy"}
+        </h2>
+        {data.sales.length === 0 ? (
+          <p className="mt-2 text-sm text-ink/60">Sin ventas registradas.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {data.sales.map((sale) => (
+              <li key={sale.id} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    #{sale.number} · {PAY_NAME[sale.payMethod] ?? sale.payMethod}
+                  </p>
+                  <p className="truncate text-xs text-ink/55">{ticketLabel(sale)}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="tabular-nums">{money(sale.totalCents)}</p>
+                  <p className="text-xs text-ink/55">{mexicoTime(sale.createdAt)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export function PosPage() {
+  const { actor } = useSession();
+  return allowed(actor, "pos.sell") ? <PosRegister /> : <PosReadOnly />;
+}
+
+function PosRegister() {
   const { actor } = useSession();
   const { shop } = useShop();
   const toast = useToast();

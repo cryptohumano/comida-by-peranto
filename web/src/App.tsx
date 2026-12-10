@@ -32,7 +32,7 @@ const NAV = [
   { to: "/menu", label: "Menú", permission: "menu.read" },
   { to: "/tablero", label: "Tablero", permission: "tablero.read" },
   { to: "/estadisticas", label: "Estadísticas", permission: "platform.did" },
-  { to: "/pos", label: "Punto de venta", permission: "pos.sell" },
+  { to: "/pos", label: "Punto de venta", permission: "pos.read" },
   { to: "/ventas", label: "Ventas", permission: "sales.read" },
   { to: "/operacion", label: "Operación", permission: "inventory.read" },
   { to: "/inventario", label: "Inventario", permission: "inventory.read" },
@@ -92,7 +92,7 @@ function PosGate({ children }: { children: ReactNode }) {
   const { actor, loading } = useSession();
   if (loading) return <p className="p-8 text-pine">Cargando…</p>;
   if (!actor) return <Navigate to="/login" replace />;
-  if (!allowed(actor, "pos.sell")) return <p className="p-8">Esta área no está en tu puesto.</p>;
+  if (!allowed(actor, "pos.read")) return <p className="p-8">Esta área no está en tu puesto.</p>;
   if (actor.role === "CAJERO" && !actor.did) {
     return (
       <div className="space-y-3 rounded-2xl border border-line bg-card p-5">

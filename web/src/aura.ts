@@ -10,8 +10,8 @@ const NETWORKS = ["paseo", "hardhat", "localhost", "baseSepolia", "arbitrumSepol
 const NEEDS_APPROVAL = "AURA_NEEDS_APPROVAL";
 const APPROVAL_WAIT_MS = 90_000;
 /** Reintentos lentos: cada `request` sensible puede abrir UI en la extensión. */
-const APPROVAL_POLL_INITIAL_MS = 2_000;
-const APPROVAL_POLL_MAX_MS = 6_000;
+const APPROVAL_POLL_INITIAL_MS = 3_000;
+const APPROVAL_POLL_MAX_MS = 8_000;
 
 export type AuraWaitCallback = (hint: string) => void;
 
@@ -69,12 +69,19 @@ function needsApproval(e: unknown) {
   return errMsg(e).includes(NEEDS_APPROVAL);
 }
 
-function approvalUserMessage(e: unknown): string {
-  const base = errMsg(e);
-  if (base.includes("domain linkage")) {
-    return `${base} Confirma que el sitio publica /.well-known/did-configuration.json.`;
-  }
-  return "Abrimos Aura para autorizar este sitio. Apruébalo en esa ventana (solo una) y espera unos segundos.";
+function needsUnlock(e: unknown) {
+  const msg = errMsg(e).toLowerCase();
+  return (
+    msg.includes("aura_locked") ||
+    msg.includes("wallet bloqueada") ||
+    msg.includes("aura está bloqueada") ||
+    msg.includes("vault is locked") ||
+    msg.includes("wallet is locked")
+  );
+}
+
+function approvalUserMessage(_e: unknown): string {
+  return "En la ventana de Aura desbloquea el vault y pulsa «Aprobar» para autorizar este sitio (solo una vez). Si no ves la ventana, abre el icono de Aura.";
 }
 
 async function requestWithApproval(
@@ -104,6 +111,38 @@ async function requestWithApproval(
   throw last instanceof Error
     ? last
     : new Error("Aura: tiempo agotado. Aprueba el sitio en la extensión y vuelve a intentar.");
+}
+
+/** Firma esperando a que el usuario desbloquee Aura si el vault está cerrado. */
+async function personalSignWithUnlock(
+  provider: Provider,
+  message: string,
+  address: string,
+  onWaiting?: AuraWaitCallback
+): Promise<string> {
+  const start = Date.now();
+  let last: unknown;
+  let notified = false;
+  let pollMs = 2_000;
+  while (Date.now() - start < APPROVAL_WAIT_MS) {
+    try {
+      return (await provider.request({ method: "personal_sign", params: [message, address] })) as string;
+    } catch (e) {
+      last = e;
+      if (!needsUnlock(e)) throw e;
+      if (!notified) {
+        notified = true;
+        onWaiting?.(
+          "Aura está bloqueada. Desbloquéala en la extensión; seguimos intentando y no cierres esta ventana."
+        );
+      }
+      await sleep(pollMs);
+      pollMs = Math.min(pollMs + 1_000, 6_000);
+    }
+  }
+  throw last instanceof Error
+    ? last
+    : new Error("Aura sigue bloqueada. Desbloquéala y vuelve a intentar.");
 }
 
 async function auraProvider(): Promise<Provider> {
@@ -195,7 +234,7 @@ export async function signDid(
             ? "el-irlandes.merge.v1"
             : "el-irlandes.auth.v1";
     const message = `${head}\norigin:${challenge.origin}\nchallenge:${challenge.nonce}\ndid:${did}`;
-    const signature = (await provider.request({ method: "personal_sign", params: [message, address] })) as string;
+    const signature = await personalSignWithUnlock(provider, message, address, onWaiting);
     return { ...challenge, did, signature, purpose };
   });
 }

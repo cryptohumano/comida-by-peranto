@@ -3899,7 +3899,12 @@ app.post("/api/me/merge/preview", async (c) => {
     }
     throw new AppError("Método de comprobación inválido", 400);
   });
-  if (source.id === actor.id) throw new AppError("Esa es tu cuenta actual", 409);
+  if (source.id === actor.id) {
+    throw new AppError(
+      "Esa es la cuenta con la que ya entraste. Comprueba tu otra cuenta para unificarla.",
+      409,
+    );
+  }
   if (source.role !== "CLIENTE") throw new AppError("Solo se pueden unificar cuentas de cliente", 403);
   if (source.status !== "ACTIVE") throw new AppError("La cuenta que quieres unificar está suspendida", 409);
   if (source.mergedAt) throw new AppError("Esa cuenta ya fue unificada", 409);

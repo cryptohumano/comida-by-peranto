@@ -72,6 +72,17 @@ En **Unificar otra cuenta**, pulsa **Probar con Aura** y firma con tu DID de
 desarrollo. La cuenta con ese DID se propone como la que se integra. Igual que
 con Google, el resumen es solo lectura hasta que escribas `FUSIONAR`.
 
+Si Aura muestra **“Aura está bloqueada”**:
+
+1. Introduce tu contraseña en esa misma ventana de Aura.
+2. Después de desbloquear, pulsa **Aprobar** en la pantalla de autorización del
+   sitio. No basta con desbloquear el vault: la primera vez hay que autorizar
+   `ensayo-comida.peranto.app`.
+3. Si no aparece la ventana, haz clic en el icono de Aura en la barra del
+   navegador. La app espera hasta 90 segundos y reintenta sola.
+
+Puedes revisar o revocar el sitio en Aura → **Ajustes → Sitios de confianza**.
+
 > Si confirmas con tu DID o tu Google reales, esa identidad se mueve a la cuenta
 > de prueba que estés usando. Es desarrollo, pero avísame para dejar los datos
 > como estaban.

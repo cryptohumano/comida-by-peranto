@@ -1784,6 +1784,14 @@ export function ProfilePage() {
                       {didBusy ? "Firmando…" : "Probar con Aura"}
                     </button>
                   </div>
+                  <p className="text-[11px] leading-relaxed text-ink/50">
+                    En Aura: desbloquea el vault si aparece bloqueada y pulsa <strong>Aprobar</strong> para
+                    autorizar el sitio. Si no ves la ventana, abre el icono de Aura. Esperamos hasta 90
+                    segundos.
+                  </p>
+                  {didBusy && didHint ? (
+                    <p className="rounded-lg bg-[#e8f3ed] px-2 py-1.5 text-[11px] text-pine">{didHint}</p>
+                  ) : null}
                   <GoogleLinkButton onCredential={(credential) => void previewMerge({ method: "GOOGLE", credential })} />
                   <details className="rounded-xl border border-line bg-white px-3 py-2">
                     <summary className="cursor-pointer text-xs font-medium text-ink/70">

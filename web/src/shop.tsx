@@ -12,6 +12,8 @@ export type Shop = {
   transferQr: string;
   acceptCard: boolean;
   maintenance: boolean;
+  appEnv: string;
+  instance: string;
 };
 
 const emptyShop = (): Shop => ({
@@ -23,6 +25,8 @@ const emptyShop = (): Shop => ({
   transferQr: "",
   acceptCard: false,
   maintenance: false,
+  appEnv: "production",
+  instance: "",
 });
 
 const ShopContext = createContext<{ shop: Shop; setShop: (shop: Shop) => void }>({
@@ -82,7 +86,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     link.href = `data:image/jpeg;base64,${shop.mark}`;
     if (!current) document.head.append(link);
   }, [shop]);
-  return <ShopContext.Provider value={{ shop, setShop }}>{children}</ShopContext.Provider>;
+  return (
+    <ShopContext.Provider value={{ shop, setShop }}>
+      {shop.appEnv !== "production" ? (
+        <div className="bg-fuchsia-700 px-3 py-1 text-center text-[11px] font-bold uppercase tracking-[0.18em] text-white">
+          Ambiente de desarrollo · {shop.instance || "dev"}
+        </div>
+      ) : null}
+      {children}
+    </ShopContext.Provider>
+  );
 }
 
 export function useShop() {

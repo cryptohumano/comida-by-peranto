@@ -63,6 +63,16 @@ El archivo incluye siempre `https://comida.peranto.app`, el dominio de Railway y
 LINK_ORIGINS="https://ensayo.example.com,http://localhost:8788" npm run did:config
 ```
 
+En desarrollo puedes generar un archivo local que **no se sube a Git** y que solo se sirve cuando `APP_ENV` no es `production`:
+
+```bash
+LINK_ORIGINS="http://localhost:8788,http://192.168.1.10:5173" \
+DID_CONFIG_OUT=well-known/did-configuration.local.json \
+npm run did:config
+```
+
+El servidor reordena la credencial que coincide con el origen de la página, así Aura funciona en localhost, en la IP de la LAN o en el túnel de ensayo sin tocar el archivo público.
+
 Después de regenerar, reconstruye la imagen de producción para que el contenedor sirva el archivo nuevo:
 
 ```bash

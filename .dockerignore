@@ -3,8 +3,11 @@ web/dist
 .git
 .env
 .env.local
+.env.production
 .tunnel-url
 well-known/*.local.json
+_local/
+backups/
 *.md
 !vendor/peranto-sdk/**
 *.md

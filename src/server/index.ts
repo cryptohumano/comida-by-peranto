@@ -1225,7 +1225,12 @@ app.post("/api/auth/did/link", async (c) => {
     const linked = await didFromBody(body, challenge.nonce, challenge.origin, "link");
     await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
     const taken = await tx.orm.public.Actor.where({ did: linked }).first();
-    if (taken && taken.id !== actor.id) throw new AppError("Ese DID ya está vinculado a otra persona");
+    if (taken && taken.id !== actor.id) {
+      throw new AppError(
+        "Ese DID ya pertenece a otra cuenta. Para combinar su historial usa «Unificar otra cuenta» con «Probar con Aura».",
+        409,
+      );
+    }
     const parsed = parseDid(linked);
     await tx.orm.public.Actor.where({ id: actor.id }).update({ did: linked, address: parsed.address });
     await audit(tx, {

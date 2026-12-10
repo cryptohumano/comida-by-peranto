@@ -83,6 +83,10 @@ Si Aura muestra **“Aura está bloqueada”**:
 
 Puedes revisar o revocar el sitio en Aura → **Ajustes → Sitios de confianza**.
 
+> **No uses “Vincular con Aura” para esto.** Ese botón agrega un DID que todavía
+> no tiene cuenta. Si el DID ya pertenece a otra cuenta, el sistema te manda a
+> **Unificar otra cuenta**, que es el flujo correcto para combinar historial.
+
 > Si confirmas con tu DID o tu Google reales, esa identidad se mueve a la cuenta
 > de prueba que estés usando. Es desarrollo, pero avísame para dejar los datos
 > como estaban.

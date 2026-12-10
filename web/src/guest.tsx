@@ -1776,7 +1776,12 @@ export function ProfilePage() {
               )}
               {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
             </div>
-            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+            {linkError ? (
+              <p role="alert" className="rounded-xl bg-[#fdf1e7] px-3 py-2 text-xs leading-relaxed text-brick">
+                {linkError}
+              </p>
+            ) : null}
+            <div id="unificar-cuenta" className="rounded-2xl border border-line bg-paper px-3 py-3">
               <div className="flex items-start gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-copper/15 text-base text-copper">⇄</span>
                 <div>
@@ -2014,7 +2019,6 @@ export function ProfilePage() {
             </div>
           </div>
           {linkNote ? <p className="mt-3 text-sm text-moss">{linkNote}</p> : null}
-          {linkError ? <p role="alert" className="mt-2 text-sm text-brick">{linkError}</p> : null}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-ink/50">
             <p>
               Método de esta sesión:{" "}

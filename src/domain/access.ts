@@ -10,6 +10,7 @@ export const ACCESS_ACTIONS = [
   "auth.login.failed",
   "auth.session.expired",
   "auth.sessions.revoked",
+  "access.ip.view",
 ] as const;
 
 export type AccessAction = (typeof ACCESS_ACTIONS)[number];
@@ -125,17 +126,23 @@ export async function cleanupAccessData(client: Client, now = new Date()) {
       }),
     });
   }
-  const sessions = await client.orm.public.Session.where((session) => session.expiresAt.lt(now)).deleteAll();
-  const attempts = await client.orm.public.LoginAttempt.where((row) => row.failedAt.lt(failedBefore)).deleteAll();
-  const challenges = await client.orm.public.DidChallenge.where((row) => row.expiresAt.lt(now)).deleteAll();
-  const accessLogs = await client.orm.public.AuditLog.where((row) => row.action.in([...ACCESS_ACTIONS]))
+  const oldAttempts = await client.orm.public.LoginAttempt.where((row) => row.failedAt.lt(failedBefore)).all();
+  const expiredChallenges = await client.orm.public.DidChallenge.where((row) => row.expiresAt.lt(now)).all();
+  const oldAccessEvents = await client.orm.public.AuditLog.where((row) => row.action.in([...ACCESS_ACTIONS]))
+    .where((row) => row.createdAt.lt(accessBefore))
+    .all();
+
+  await client.orm.public.Session.where((session) => session.expiresAt.lt(now)).deleteAll();
+  await client.orm.public.LoginAttempt.where((row) => row.failedAt.lt(failedBefore)).deleteAll();
+  await client.orm.public.DidChallenge.where((row) => row.expiresAt.lt(now)).deleteAll();
+  await client.orm.public.AuditLog.where((row) => row.action.in([...ACCESS_ACTIONS]))
     .where((row) => row.createdAt.lt(accessBefore))
     .deleteAll();
 
   return {
-    expiredSessions: sessions,
-    oldLoginAttempts: attempts,
-    expiredChallenges: challenges,
-    oldAccessEvents: accessLogs,
+    expiredSessions: expiredSessions.length,
+    oldLoginAttempts: oldAttempts.length,
+    expiredChallenges: expiredChallenges.length,
+    oldAccessEvents: oldAccessEvents.length,
   };
 }

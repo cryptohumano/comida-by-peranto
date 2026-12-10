@@ -56,6 +56,7 @@ const EVENT: Record<string, string> = {
   "auth.login.failed": "Intento fallido",
   "auth.session.expired": "Sesión expirada",
   "auth.sessions.revoked": "Sesiones revocadas",
+  "access.ip.view": "IP consultada",
 };
 
 function deviceLabel(userAgent: string | null) {
@@ -86,7 +87,7 @@ function deviceLabel(userAgent: string | null) {
 
 function actionTone(action: string) {
   if (action === "auth.login.failed") return "bad";
-  if (action === "auth.logout" || action === "auth.session.expired") return "mute";
+  if (action === "auth.logout" || action === "auth.session.expired" || action === "access.ip.view") return "mute";
   return "ok";
 }
 

@@ -20,5 +20,6 @@ test("los eventos de acceso tienen retención y dashboard", () => {
     "auth.login.failed",
     "auth.session.expired",
     "auth.sessions.revoked",
+    "access.ip.view",
   ]);
 });

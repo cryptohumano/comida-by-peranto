@@ -24,6 +24,15 @@ Código: `web/src/legal.tsx`.
    - Sesiones: hasta expirar o cerrarse.
 5. Confirmar las transferencias reales: Pey/CoDi, Google, Telegram, Resend, Cloudflare y reparto.
 6. Quitar la banda de “Versión preliminar” cuando el documento esté aprobado.
+7. Validar con asesoría legal que el borrado de cuenta conserve únicamente los registros contables, fiscales y de seguridad exigidos, y que el plazo de conservación sea el correcto.
+8. Confirmar que el aviso describa con precisión los controles de autoservicio: desvincular Google/DID, cancelar marketing, descargar datos y eliminar cuenta.
+
+## Controles de autoservicio
+
+- **Desvincular Google o DID:** exige conservar contraseña o la otra identidad. Al desvincular el DID se revocan y limpian las credenciales activas.
+- **Cancelar marketing:** deja el registro de la beta en `OPTED_OUT` y borra nombre, correo y teléfono de ese registro; los datos de la cuenta y los mensajes operativos se conservan.
+- **Descargar datos:** entrega un JSON con cuenta, direcciones, marketing, pedidos, reseñas, lealtad y metadatos de credenciales; no incluye el token de sesión ni el JWT.
+- **Eliminar cuenta:** requiere escribir `ELIMINAR`, se bloquea con pedido en curso y anonimiza los datos personales sin borrar importes ni registros contables/fiscales.
 
 ## Qué monitorea la plataforma
 

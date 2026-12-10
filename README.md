@@ -97,7 +97,13 @@ Además de Aura/CiGo, los clientes pueden entrar con Google. Se usa Google Ident
    ```
 5. Reconstruye y reinicia `app`. El botón **Entrar con Google** aparece en `/login`.
 
-El servidor verifica el ID token contra el Client ID, exige correo verificado y crea o vincula un `Actor` con rol `CLIENTE`. Si el correo ya es de personal, rechaza el acceso. Aura/CiGo siguen siendo el acceso principal; Google es adicional. Si un cliente ya existía con DID/CiGo pero sin correo, Google crea una cuenta nueva; más adelante se puede agregar un flujo de vinculación.
+El servidor verifica el ID token contra el Client ID, exige correo verificado y crea o vincula un `Actor` con rol `CLIENTE`. Si el correo ya es de personal, rechaza el acceso. Aura/CiGo siguen siendo el acceso principal; Google es adicional. La vinculación manual se hace en **Perfil → Accesos y seguridad**. Si el correo o el DID ya pertenecen a otra cuenta, el servidor rechaza la vinculación en lugar de fusionar historiales automáticamente.
+
+## Cuenta y privacidad
+
+En **Perfil → Accesos y seguridad** el cliente puede vincular o desvincular Google y su DID, cancelar los avisos de marketing, descargar una copia de sus datos en JSON y eliminar su cuenta. Para desvincular una identidad debe conservar otro método de acceso (contraseña o la otra identidad). Al desvincular el DID se revocan las credenciales activas y se limpian sus datos personales.
+
+La eliminación de cuenta pide escribir `ELIMINAR`, se bloquea si hay un pedido en curso y, al completarse, anonimiza al cliente, borra direcciones, reseñas, lealtad y sesiones, limpia los datos personales de pedidos y credenciales, y conserva solo los importes, asientos contables/fiscales y registros mínimos de seguridad. Los textos publicados están en `/privacidad` y `/terminos`; los pendientes legales se llevan en [`docs/legal/checklist.md`](docs/legal/checklist.md).
 
 ## QR de la colonia (zona de entrega a pie)
 

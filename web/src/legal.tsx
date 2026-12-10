@@ -79,9 +79,12 @@ export function PrivacyPage() {
 
       <H2>4. Finalidades secundarias</H2>
       <P>
-        Enviar promociones, novedades y recordatorios por correo, WhatsApp o medios equivalentes. Si no
-        deseas que tus datos se usen para estas finalidades, puedes solicitar la negativa en el mismo
-        canal de contacto, sin que ello afecte el servicio principal.
+        Enviar promociones, novedades y recordatorios por correo, WhatsApp o medios equivalentes. Puedes
+        cancelar este consentimiento en cualquier momento desde <strong>Perfil → Accesos y seguridad →
+        Avisos de marketing</strong>. Al cancelarlo, tu registro de la beta queda como opt-out y borramos
+        de él nombre, correo y teléfono; conservamos los datos de tu cuenta y los mensajes necesarios para
+        operar tus pedidos. También puedes solicitar la negativa por nuestros canales de contacto, sin que
+        ello afecte el servicio principal.
       </P>
 
       <H2>5. Transferencias y encargados</H2>
@@ -100,6 +103,11 @@ export function PrivacyPage() {
         sesiones activas se eliminan al expirar o al cerrarse. Después de esos plazos se eliminan o
         anonimizan, salvo que exista una obligación legal o una investigación de seguridad en curso.
       </P>
+      <P>
+        Si eliminas tu cuenta, anonimizamos tus datos personales y borramos direcciones, reseñas,
+        lealtad, sesiones y datos personales contenidos en credenciales y pedidos. Conservamos los
+        importes, asientos contables y fiscales, y los registros mínimos de seguridad que la ley exige.
+      </P>
 
       <H2>7. Seguridad y monitoreo de accesos</H2>
       <P>
@@ -109,12 +117,24 @@ export function PrivacyPage() {
         autorizado; la IP completa solo la consulta Administración y esa consulta queda auditada.
       </P>
 
-      <H2>8. Derechos ARCO</H2>
+      <H2>8. Derechos ARCO y controles de la cuenta</H2>
       <P>
         Puedes solicitar el acceso, rectificación, cancelación u oposición al tratamiento de tus datos,
         así como revocar tu consentimiento, escribiendo a <Pending>[correo de privacidad]</Pending> o por
         WhatsApp. Indica tu nombre, el dato que deseas ejercer y un medio para contactarte. Responderemos
         en los plazos que marca la ley.
+      </P>
+      <P>
+        Desde <strong>Perfil → Accesos y seguridad</strong> también puedes descargar una copia de tus
+        datos en JSON, cancelar los avisos de marketing y desvincular Google o tu DID. Para desvincular
+        una identidad debes conservar otro método de acceso, como contraseña o la otra identidad, para no
+        dejar tu cuenta sin entrada.
+      </P>
+      <P>
+        Para eliminar tu cuenta escribe <strong>ELIMINAR</strong> en la confirmación. La eliminación no
+        procede mientras tengas un pedido en curso. Al completarse, anonimizamos tus datos personales,
+        revocamos y limpiamos tus credenciales, y conservamos únicamente los registros contables,
+        fiscales y de seguridad exigidos por ley.
       </P>
 
       <H2>9. Cookies y tecnologías</H2>
@@ -149,6 +169,13 @@ export function TermsPage() {
         Eres responsable de mantener tus credenciales seguras y de la actividad de tu cuenta. No compartas
         tu contraseña. Si detectas un acceso no autorizado, avísanos de inmediato para suspender la cuenta
         y cerrar sus sesiones.
+      </P>
+      <P>
+        Desde <strong>Perfil → Accesos y seguridad</strong> puedes vincular o desvincular Google y tu DID,
+        descargar tus datos, cancelar los avisos de marketing y eliminar tu cuenta. Para desvincular una
+        identidad debes conservar otro método de acceso. La eliminación requiere confirmación con la
+        palabra <strong>ELIMINAR</strong>, no está disponible con un pedido en curso y conserva solo los
+        registros contables, fiscales y de seguridad exigidos por ley.
       </P>
 
       <H2>3. Pedidos y disponibilidad</H2>

@@ -70,6 +70,13 @@ mostrador, un pedido en línea y un pago CoDi terminan en los mismos libros.
 | Administración | Personas, roles, credenciales, configuración, respaldos y mantenimiento. |
 | Avisos | Telegram, correo y eventos de pedido/pago. |
 
+### Roles
+
+- **Administración:** control total.
+- **Contabilidad:** finanzas, compras, libros y activos.
+- **Horno, Caja, Pedidos y Repartidor:** operación por puesto.
+- **Auditoría:** consulta todas las áreas y libros, pero el servidor rechaza cualquier alta, cambio, cancelación o movimiento.
+
 ---
 
 ## 4. Arquitectura

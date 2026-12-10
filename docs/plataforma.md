@@ -77,6 +77,15 @@ mostrador, un pedido en línea y un pago CoDi terminan en los mismos libros.
 - **Horno, Caja, Pedidos y Repartidor:** operación por puesto.
 - **Auditoría:** consulta todas las áreas y libros, incluida la caja en solo lectura, pero el servidor rechaza cualquier alta, cambio, cancelación o movimiento.
 
+### Límites de acceso
+
+- API general: **240 solicitudes/minuto por IP** y **120 por sesión**.
+- Por cuenta: **180 solicitudes/minuto**, aunque abra varias sesiones.
+- Autenticación (login, DID/CoDi y Google): **20 solicitudes/minuto por IP**, además del bloqueo por intentos fallidos.
+- `/api/health` y `/api/ready` no se limitan para no afectar el monitoreo.
+- Al **suspender o eliminar** una cuenta, sus sesiones dejan de funcionar de inmediato.
+- Para compartir acceso fuera de la organización se recomienda el rol **Auditoría**, no Administración.
+
 ---
 
 ## 4. Arquitectura

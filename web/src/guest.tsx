@@ -1203,6 +1203,7 @@ export function ProfilePage() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [didBusy, setDidBusy] = useState(false);
   const [didHint, setDidHint] = useState("");
+  const [mergeDidHint, setMergeDidHint] = useState("");
   const [accessOpen, setAccessOpen] = useState(false);
   const [unlinkConfirm, setUnlinkConfirm] = useState<"google" | "did" | null>(null);
   const [marketingBusy, setMarketingBusy] = useState(false);
@@ -1318,6 +1319,7 @@ export function ProfilePage() {
 
   async function previewMerge(payload: Record<string, unknown>) {
     setMergeBusy(true);
+    setMergeDidHint("");
     setMergeError("");
     setMergeNote("");
     setMergeProposal(null);
@@ -1338,16 +1340,33 @@ export function ProfilePage() {
     }
   }
 
+  function mergeAuraError(err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    const lower = message.toLowerCase();
+    if (lower.includes("aura_locked") || lower.includes("bloqueada") || lower.includes("locked")) {
+      return "Aura sigue con el vault cerrado para la firma. Abre el icono de Aura, desbloquea el vault, y si aparece la pantalla «Autorizar dapp» pulsa Aprobar. Luego vuelve a pulsar «Probar con Aura».";
+    }
+    if (lower.includes("domain linkage")) {
+      return `${message} Revisa que /.well-known/did-configuration.json responda en este dominio.`;
+    }
+    if (lower.includes("needs_approval")) {
+      return "Aura todavía no autorizó este sitio. En la ventana de Aura pulsa Aprobar; si no aparece, abre el icono de Aura.";
+    }
+    return message;
+  }
+
   async function previewDidMerge() {
     setDidBusy(true);
-    setDidHint("");
+    setMergeDidHint("");
     setMergeError("");
     setMergeNote("");
     try {
-      const proof = await signDid("merge", "paseo", setDidHint);
+      const proof = await signDid("merge", "paseo", setMergeDidHint);
+      setMergeDidHint("");
       await previewMerge({ method: "DID", ...proof });
     } catch (err) {
-      setMergeError(err instanceof Error ? err.message : "No se pudo firmar con Aura");
+      setMergeDidHint("");
+      setMergeError(mergeAuraError(err));
     } finally {
       setDidBusy(false);
     }
@@ -1789,8 +1808,8 @@ export function ProfilePage() {
                     autorizar el sitio. Si no ves la ventana, abre el icono de Aura. Esperamos hasta 90
                     segundos.
                   </p>
-                  {didBusy && didHint ? (
-                    <p className="rounded-lg bg-[#e8f3ed] px-2 py-1.5 text-[11px] text-pine">{didHint}</p>
+                  {mergeDidHint ? (
+                    <p className="rounded-lg bg-[#e8f3ed] px-2 py-1.5 text-[11px] text-pine">{mergeDidHint}</p>
                   ) : null}
                   <GoogleLinkButton onCredential={(credential) => void previewMerge({ method: "GOOGLE", credential })} />
                   <details className="rounded-xl border border-line bg-white px-3 py-2">
@@ -1881,6 +1900,7 @@ export function ProfilePage() {
                         setMergeWord("");
                         setMergeNote("");
                         setMergeError("");
+                        setMergeDidHint("");
                       }}
                     >
                       Cancelar

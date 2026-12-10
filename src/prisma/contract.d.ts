@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'5884adfdb2917aceb70fcf2ad09d579b6b98eace0b55204783fbb8b90a262a4a'>;
+  StorageHashBase<'64f91cf2eb22f932caf8f6126395e7749bfd50d7c166bc05b350362d54f621e7'>;
 export type ExecutionHash =
-  ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
+  ExecutionHashBase<'4d5171da8494be8c21b45221a1f9c3d373e728f6654e79266b1c7d2bb31452da'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -740,6 +740,20 @@ export namespace Models {
     lines: public_JournalLine[];
     readonly [RelationKeys]?: 'lines';
   };
+  export type public_AccountMerge = {
+    confirmedAt: FieldOutputTypes['public']['AccountMerge']['confirmedAt'];
+    createdAt: FieldOutputTypes['public']['AccountMerge']['createdAt'];
+    expiresAt: FieldOutputTypes['public']['AccountMerge']['expiresAt'];
+    id: FieldOutputTypes['public']['AccountMerge']['id'];
+    mode: FieldOutputTypes['public']['AccountMerge']['mode'];
+    proofMethod: FieldOutputTypes['public']['AccountMerge']['proofMethod'];
+    requestedById: FieldOutputTypes['public']['AccountMerge']['requestedById'];
+    sourceActorId: FieldOutputTypes['public']['AccountMerge']['sourceActorId'];
+    status: FieldOutputTypes['public']['AccountMerge']['status'];
+    summary: FieldOutputTypes['public']['AccountMerge']['summary'];
+    targetActorId: FieldOutputTypes['public']['AccountMerge']['targetActorId'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Actor = {
     address: FieldOutputTypes['public']['Actor']['address'];
     createdAt: FieldOutputTypes['public']['Actor']['createdAt'];
@@ -748,6 +762,8 @@ export namespace Models {
     email: FieldOutputTypes['public']['Actor']['email'];
     googleSub: FieldOutputTypes['public']['Actor']['googleSub'];
     id: FieldOutputTypes['public']['Actor']['id'];
+    mergedAt: FieldOutputTypes['public']['Actor']['mergedAt'];
+    mergedIntoId: FieldOutputTypes['public']['Actor']['mergedIntoId'];
     mustChangePassword: FieldOutputTypes['public']['Actor']['mustChangePassword'];
     nickname: FieldOutputTypes['public']['Actor']['nickname'];
     passwordChangedAt: FieldOutputTypes['public']['Actor']['passwordChangedAt'];
@@ -1431,6 +1447,7 @@ export namespace Models {
 export declare const models: {
   public: {
     Account: Models.public_Account;
+    AccountMerge: Models.public_AccountMerge;
     Actor: Models.public_Actor;
     Asset: Models.public_Asset;
     AuditLog: Models.public_AuditLog;
@@ -1545,6 +1562,111 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly AccountMerge: {
+              columns: {
+                readonly confirmedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly expiresAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly mode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'SELF'>;
+                  };
+                  readonly many: false;
+                };
+                readonly proofMethod: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly requestedById: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly sourceActorId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'PREVIEW'>;
+                  };
+                  readonly many: false;
+                };
+                readonly summary: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly targetActorId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'AccountMerge_expiresAt_idx_6b6b8c10';
+                  readonly prefix: 'AccountMerge_expiresAt_idx';
+                  readonly columns: readonly ['expiresAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'AccountMerge_sourceActorId_idx_a186fa38';
+                  readonly prefix: 'AccountMerge_sourceActorId_idx';
+                  readonly columns: readonly ['sourceActorId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'AccountMerge_targetActorId_status_idx_36a245a8';
+                  readonly prefix: 'AccountMerge_targetActorId_status_idx';
+                  readonly columns: readonly ['targetActorId', 'status'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly Actor: {
               columns: {
                 readonly address: {
@@ -1589,6 +1711,19 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/uuid';
                   readonly codecId: 'pg/uuid@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly mergedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly mergedIntoId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly mustChangePassword: {
@@ -6317,6 +6452,10 @@ type ContractBase = Omit<
   readonly targetFamily: 'sql';
   readonly roots: {
     readonly Account: { readonly namespace: 'public' & NamespaceId; readonly model: 'Account' };
+    readonly AccountMerge: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'AccountMerge';
+    };
     readonly Actor: { readonly namespace: 'public' & NamespaceId; readonly model: 'Actor' };
     readonly Asset: { readonly namespace: 'public' & NamespaceId; readonly model: 'Asset' };
     readonly AuditLog: { readonly namespace: 'public' & NamespaceId; readonly model: 'AuditLog' };
@@ -6492,6 +6631,84 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly AccountMerge: {
+            readonly fields: {
+              readonly confirmedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly expiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly mode: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly proofMethod: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly requestedById: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly sourceActorId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly summary: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly targetActorId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'AccountMerge';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly confirmedAt: { readonly column: 'confirmedAt' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly expiresAt: { readonly column: 'expiresAt' };
+                readonly id: { readonly column: 'id' };
+                readonly mode: { readonly column: 'mode' };
+                readonly proofMethod: { readonly column: 'proofMethod' };
+                readonly requestedById: { readonly column: 'requestedById' };
+                readonly sourceActorId: { readonly column: 'sourceActorId' };
+                readonly status: { readonly column: 'status' };
+                readonly summary: { readonly column: 'summary' };
+                readonly targetActorId: { readonly column: 'targetActorId' };
+              };
+            };
+          };
           readonly Actor: {
             readonly fields: {
               readonly address: {
@@ -6524,6 +6741,18 @@ type ContractBase = Omit<
               };
               readonly id: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly mergedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly mergedIntoId: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
               readonly mustChangePassword: {
@@ -6753,6 +6982,8 @@ type ContractBase = Omit<
                 readonly email: { readonly column: 'email' };
                 readonly googleSub: { readonly column: 'googleSub' };
                 readonly id: { readonly column: 'id' };
+                readonly mergedAt: { readonly column: 'mergedAt' };
+                readonly mergedIntoId: { readonly column: 'mergedIntoId' };
                 readonly mustChangePassword: { readonly column: 'mustChangePassword' };
                 readonly nickname: { readonly column: 'nickname' };
                 readonly passwordChangedAt: { readonly column: 'passwordChangedAt' };
@@ -10861,6 +11092,26 @@ type ContractBase = Omit<
           readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'Account';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'AccountMerge';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'AccountMerge';
             readonly field: 'id';
             readonly namespace: 'public';
           };

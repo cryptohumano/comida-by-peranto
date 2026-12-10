@@ -165,6 +165,7 @@ import { can, isReadOnlyRole, isRole, isStaffRole, permissionMatrix, permissions
 import { FixedWindowRateLimiter } from "../domain/rate-limit.ts";
 import { accessOverview, cleanupAccessData, eventFullIp, sessionFullIp } from "../domain/access.ts";
 import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
+import { mergeAccounts, mergePreview, type MergeProofMethod } from "../domain/merge.ts";
 import {
   activePromotionsByItem,
   effectiveUnitPriceCents,
@@ -1076,8 +1077,14 @@ app.post("/api/auth/password", async (c) => {
 app.post("/api/auth/did/challenge", async (c) => {
   const body = await readJson(c);
   const purpose: AuthPurpose =
-    body.purpose === "link" ? "link" : body.purpose === "customer" ? "customer" : "login";
-  if (purpose === "link") await requireActor(c, "menu.read");
+    body.purpose === "link"
+      ? "link"
+      : body.purpose === "merge"
+        ? "merge"
+        : body.purpose === "customer"
+          ? "customer"
+          : "login";
+  if (purpose === "link" || purpose === "merge") await requireActor(c, "menu.read");
   const nonce = newSessionToken();
   const origin = requestOrigin(c);
   const row = await db.orm.public.DidChallenge.create({
@@ -1271,6 +1278,9 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
   return db.transaction(async (tx) => {
     const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
     if (bySub) {
+      if (bySub.mergedAt) {
+        throw new AppError("Esa cuenta se unificó con otra. Entra con tu cuenta principal.", 409);
+      }
       if (bySub.status !== "ACTIVE") throw new AppError("Tu cuenta está suspendida", 403);
       if (bySub.role !== "CLIENTE") {
         throw new AppError("Ese acceso es para clientes; el personal usa su acceso normal", 403);
@@ -1279,9 +1289,13 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
     }
     const byEmail = await tx.orm.public.Actor.where({ email }).first();
     if (byEmail) {
+      if (byEmail.mergedAt) {
+        throw new AppError("Esa cuenta se unificó con otra. Entra con tu cuenta principal.", 409);
+      }
       if (byEmail.role !== "CLIENTE") {
         throw new AppError("Ese correo es de personal; usa tu acceso normal", 403);
       }
+      if (byEmail.status !== "ACTIVE") throw new AppError("Tu cuenta está suspendida", 403);
       if (byEmail.googleSub && byEmail.googleSub !== sub) {
         throw new AppError("Ese correo ya está vinculado a otra cuenta de Google", 409);
       }
@@ -3833,6 +3847,143 @@ app.get("/api/me/visits", async (c) => {
   });
 });
 
+app.post("/api/me/merge/preview", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("La unificación de cuentas es para clientes", 403);
+  if (actor.mergedAt) throw new AppError("Tu cuenta ya fue unificada", 409);
+  const body = await readJson(c);
+  const method = text(body.method, "Método de comprobación").toUpperCase();
+  const ip = clientIp(c);
+  const source = await db.transaction(async (tx) => {
+    if (method === "GOOGLE") {
+      const { email, sub } = await verifyGoogleCredential(
+        text(body.credential, "Credencial de Google"),
+        ip,
+      );
+      const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
+      if (bySub) return bySub;
+      const byEmail = await tx.orm.public.Actor.where({ email }).first();
+      if (byEmail?.googleSub && byEmail.googleSub !== sub) {
+        throw new AppError("Ese correo tiene otro acceso de Google vinculado", 409);
+      }
+      if (!byEmail) throw new AppError("Esa cuenta de Google no tiene historial aquí", 404);
+      return byEmail;
+    }
+    if (method === "DID") {
+      const challengeId = text(body.challengeId, "Reto");
+      const challenge = await tx.orm.public.DidChallenge.where({ id: challengeId }).forUpdate().first();
+      if (!challenge || challenge.consumedAt || challenge.expiresAt.getTime() < Date.now()) {
+        throw new AppError("El reto expiró. Pide otro.", 401);
+      }
+      if (challenge.purpose !== "merge") throw new AppError("Este reto no es para unificar cuentas", 401);
+      const did = await didFromBody(body, challenge.nonce, challenge.origin, "merge");
+      await tx.orm.public.DidChallenge.where({ id: challenge.id }).update({ consumedAt: new Date() });
+      const found = await tx.orm.public.Actor.where({ did }).first();
+      if (!found) throw new AppError("Ese DID no tiene una cuenta con historial aquí", 404);
+      return found;
+    }
+    if (method === "PASSWORD") {
+      const email = text(body.email, "Correo").toLowerCase();
+      const password = text(body.password, "Contraseña");
+      if ((await tooManyAttempts(email, 5)) || (ip && (await tooManyAttempts(`ip:${ip}`, 20)))) {
+        throw new AppError("Demasiados intentos. Espera unos minutos.", 429);
+      }
+      const found = await tx.orm.public.Actor.where({ email }).first();
+      const valid = found?.passwordHash ? await verifyPassword(password, found.passwordHash) : false;
+      if (!found || !valid) {
+        await tx.orm.public.LoginAttempt.create({ key: email });
+        if (ip) await tx.orm.public.LoginAttempt.create({ key: `ip:${ip}` });
+        throw new AppError("Correo o contraseña incorrectos", 401);
+      }
+      return found;
+    }
+    throw new AppError("Método de comprobación inválido", 400);
+  });
+  if (source.id === actor.id) throw new AppError("Esa es tu cuenta actual", 409);
+  if (source.role !== "CLIENTE") throw new AppError("Solo se pueden unificar cuentas de cliente", 403);
+  if (source.status !== "ACTIVE") throw new AppError("La cuenta que quieres unificar está suspendida", 409);
+  if (source.mergedAt) throw new AppError("Esa cuenta ya fue unificada", 409);
+  const preview = await db.transaction((tx) =>
+    mergePreview(tx, { targetId: actor.id, sourceId: source.id }),
+  );
+  const proposal = await db.transaction(async (tx) => {
+    await tx.orm.public.AccountMerge.where({ targetActorId: actor.id, status: "PREVIEW" }).updateAll({
+      status: "EXPIRED",
+    });
+    const row = await tx.orm.public.AccountMerge.create({
+      targetActorId: actor.id,
+      sourceActorId: source.id,
+      requestedById: actor.id,
+      mode: "SELF",
+      proofMethod: method,
+      summary: JSON.stringify({
+        counts: preview.counts,
+        loyalty: preview.loyalty,
+        access: preview.access,
+      }),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    await audit(tx, {
+      actorId: actor.id,
+      action: "account.merge.preview",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { mode: "SELF", method, sourceId: source.id },
+    });
+    return row;
+  });
+  return c.json({
+    merge: {
+      id: proposal.id,
+      expiresAt: proposal.expiresAt.toISOString(),
+      preview,
+    },
+  });
+});
+
+app.post("/api/me/merge/:id/confirm", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("La unificación de cuentas es para clientes", 403);
+  if (actor.mergedAt) throw new AppError("Tu cuenta ya fue unificada", 409);
+  const body = await readJson(c);
+  if (text(body.confirmation, "Confirmación").toUpperCase() !== "FUSIONAR") {
+    throw new AppError("Escribe FUSIONAR para confirmar la unificación", 400);
+  }
+  const id = entityId(c.req.param("id"), "Unificación");
+  const result = await db.transaction(async (tx) => {
+    const proposal = await tx.orm.public.AccountMerge.where({ id }).forUpdate().first();
+    if (!proposal || proposal.targetActorId !== actor.id || proposal.mode !== "SELF") {
+      throw new AppError("No encontramos esa propuesta de unificación", 404);
+    }
+    if (proposal.status !== "PREVIEW") throw new AppError("Esa propuesta ya no está disponible", 409);
+    if (proposal.expiresAt.getTime() < Date.now()) {
+      await tx.orm.public.AccountMerge.where({ id }).update({ status: "EXPIRED" });
+      throw new AppError("La propuesta expiró. Vuelve a comprobar la otra cuenta.", 409);
+    }
+    const merged = await mergeAccounts(tx, {
+      targetId: actor.id,
+      sourceId: proposal.sourceActorId,
+      actorId: actor.id,
+      mode: "SELF",
+      proofMethod: proposal.proofMethod as MergeProofMethod,
+    });
+    await tx.orm.public.AccountMerge.where({ id }).update({
+      status: "DONE",
+      confirmedAt: new Date(),
+      summary: JSON.stringify({
+        counts: merged.counts,
+        loyalty: merged.loyalty,
+        access: merged.access,
+        moved: merged.moved,
+      }),
+    });
+    return merged;
+  });
+  const updated = await db.orm.public.Actor.where({ id: actor.id }).first();
+  if (!updated) throw new AppError("No se encontró tu cuenta después de unificar", 500);
+  return c.json({ ok: true, merge: result, actor: presentActor(updated, null) });
+});
+
 app.get("/api/me/export", async (c) => {
   const actor = await requireActor(c, "menu.read");
   if (actor.role !== "CLIENTE") throw new AppError("La exportación es para clientes", 403);
@@ -5721,7 +5872,7 @@ app.get("/api/crm", async (c) => {
   }
   return c.json({
     monthKey: key,
-    customers: people.map((person) => {
+    customers: people.filter((person) => !person.mergedAt).map((person) => {
       const own = credentials.filter((row) => row.actorId === person.id || row.subjectDid === person.did);
       const visit = visits.get(person.id) ?? { count: 0, cents: 0 };
       return {
@@ -5734,6 +5885,9 @@ app.get("/api/crm", async (c) => {
         visits: visit.count,
         spentCents: visit.cents,
         phone: person.phone ?? own.find((row) => row.phone)?.phone ?? null,
+        googleLinked: Boolean(person.googleSub),
+        hasPassword: Boolean(person.passwordHash),
+        mergedAt: null,
         credentials: own.map((row) => ({
           id: row.id,
           credHash: row.credHash,
@@ -5785,6 +5939,52 @@ app.post("/api/crm/credentials/:id/revoke", async (c) => {
   return c.json({ status: "REVOKED", note: chain.note, tx: chain.tx });
 });
 
+app.post("/api/crm/merge/preview", async (c) => {
+  await requireActor(c, "users.read");
+  const body = await readJson(c);
+  const targetId = entityId(body.targetId, "Cuenta que se conserva");
+  const sourceId = entityId(body.sourceId, "Cuenta que se integra");
+  const preview = await db.transaction((tx) => mergePreview(tx, { targetId, sourceId }));
+  return c.json({ preview });
+});
+
+app.post("/api/crm/merge", async (c) => {
+  const actor = await requireActor(c, "users.manage");
+  const body = await readJson(c);
+  if (text(body.confirmation, "Confirmación").toUpperCase() !== "FUSIONAR") {
+    throw new AppError("Escribe FUSIONAR para confirmar la unificación", 400);
+  }
+  const targetId = entityId(body.targetId, "Cuenta que se conserva");
+  const sourceId = entityId(body.sourceId, "Cuenta que se integra");
+  const result = await db.transaction(async (tx) => {
+    const merged = await mergeAccounts(tx, {
+      targetId,
+      sourceId,
+      actorId: actor.id,
+      mode: "ADMIN",
+      proofMethod: "ADMIN",
+    });
+    await tx.orm.public.AccountMerge.create({
+      targetActorId: targetId,
+      sourceActorId: sourceId,
+      requestedById: actor.id,
+      mode: "ADMIN",
+      proofMethod: "ADMIN",
+      status: "DONE",
+      summary: JSON.stringify({
+        counts: merged.counts,
+        loyalty: merged.loyalty,
+        access: merged.access,
+        moved: merged.moved,
+      }),
+      expiresAt: new Date(),
+      confirmedAt: new Date(),
+    });
+    return merged;
+  });
+  return c.json({ ok: true, merge: result });
+});
+
 app.get("/api/stats", async (c) => {
   await requirePlatformDid(c);
   const key = monthKey();
@@ -5806,8 +6006,8 @@ app.get("/api/stats", async (c) => {
   const todaySales = paid.filter((sale) => mexicoDay(sale.createdAt) === today);
   const sum = (rows: typeof paid, pick: (sale: (typeof paid)[number]) => number) => rows.reduce((total, sale) => total + pick(sale), 0);
   const staff = actors.filter((person) => person.role !== "CLIENTE");
-  const customers = actors.filter((person) => person.role === "CLIENTE");
-  const activeCreds = credentials.filter((row) => row.status === "ACTIVE");
+  const customers = actors.filter((person) => person.role === "CLIENTE" && !person.mergedAt);
+  const activeCreds = credentials.filter((row) => row.status === "ACTIVE" && row.actorId);
   const byRole = { ADMIN: 0, CONTADOR: 0, OPERADOR: 0, CAJERO: 0 };
   for (const person of staff) {
     if (person.status === "ACTIVE" && person.role in byRole) byRole[person.role as keyof typeof byRole] += 1;

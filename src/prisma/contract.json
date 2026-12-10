@@ -8,6 +8,10 @@
       "model": "Account",
       "namespace": "public"
     },
+    "AccountMerge": {
+      "model": "AccountMerge",
+      "namespace": "public"
+    },
     "Actor": {
       "model": "Actor",
       "namespace": "public"
@@ -830,6 +834,136 @@
               "table": "Account"
             }
           },
+          "AccountMerge": {
+            "fields": {
+              "confirmedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "expiresAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "mode": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "proofMethod": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "requestedById": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "sourceActorId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "summary": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "targetActorId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "confirmedAt": {
+                  "column": "confirmedAt"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "expiresAt": {
+                  "column": "expiresAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "mode": {
+                  "column": "mode"
+                },
+                "proofMethod": {
+                  "column": "proofMethod"
+                },
+                "requestedById": {
+                  "column": "requestedById"
+                },
+                "sourceActorId": {
+                  "column": "sourceActorId"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "summary": {
+                  "column": "summary"
+                },
+                "targetActorId": {
+                  "column": "targetActorId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "AccountMerge"
+            }
+          },
           "Actor": {
             "fields": {
               "address": {
@@ -879,6 +1013,23 @@
               },
               "id": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "mergedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "mergedIntoId": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/uuid@1",
                   "kind": "scalar"
@@ -1228,6 +1379,12 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "mergedAt": {
+                  "column": "mergedAt"
+                },
+                "mergedIntoId": {
+                  "column": "mergedIntoId"
                 },
                 "mustChangePassword": {
                   "column": "mustChangePassword"
@@ -7541,6 +7698,120 @@
                 }
               ]
             },
+            "AccountMerge": {
+              "columns": {
+                "confirmedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "expiresAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "mode": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "SELF"
+                  },
+                  "nullable": false
+                },
+                "proofMethod": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "requestedById": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "sourceActorId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PREVIEW"
+                  },
+                  "nullable": false
+                },
+                "summary": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "targetActorId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "expiresAt"
+                  ],
+                  "name": "AccountMerge_expiresAt_idx_6b6b8c10",
+                  "prefix": "AccountMerge_expiresAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "sourceActorId"
+                  ],
+                  "name": "AccountMerge_sourceActorId_idx_a186fa38",
+                  "prefix": "AccountMerge_sourceActorId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "targetActorId",
+                    "status"
+                  ],
+                  "name": "AccountMerge_targetActorId_status_idx_36a245a8",
+                  "prefix": "AccountMerge_targetActorId_status_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Actor": {
               "checks": [
                 {
@@ -7596,6 +7867,19 @@
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
                   "nullable": false
+                },
+                "mergedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "mergedIntoId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
                 },
                 "mustChangePassword": {
                   "codecId": "pg/bool@1",
@@ -13506,10 +13790,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5884adfdb2917aceb70fcf2ad09d579b6b98eace0b55204783fbb8b90a262a4a"
+    "storageHash": "64f91cf2eb22f932caf8f6126395e7749bfd50d7c166bc05b350362d54f621e7"
   },
   "execution": {
-    "executionHash": "8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161",
+    "executionHash": "4d5171da8494be8c21b45221a1f9c3d373e728f6654e79266b1c7d2bb31452da",
     "mutations": {
       "defaults": [
         {
@@ -13519,6 +13803,31 @@
           },
           "ref": {
             "entry": "Account",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "AccountMerge",
+            "field": "createdAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv7",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "AccountMerge",
             "field": "id",
             "namespace": "public"
           }

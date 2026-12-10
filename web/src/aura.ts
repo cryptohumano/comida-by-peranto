@@ -155,7 +155,7 @@ async function resolveHolderDid(provider: Provider, network: string, address: st
 }
 
 export async function signDid(
-  purpose: "login" | "link" | "customer",
+  purpose: "login" | "link" | "customer" | "merge",
   network: string,
   onWaiting?: AuraWaitCallback
 ) {
@@ -191,7 +191,9 @@ export async function signDid(
         ? "el-irlandes.link.v1"
         : purpose === "customer"
           ? "el-irlandes.customer.v1"
-          : "el-irlandes.auth.v1";
+          : purpose === "merge"
+            ? "el-irlandes.merge.v1"
+            : "el-irlandes.auth.v1";
     const message = `${head}\norigin:${challenge.origin}\nchallenge:${challenge.nonce}\ndid:${did}`;
     const signature = (await provider.request({ method: "personal_sign", params: [message, address] })) as string;
     return { ...challenge, did, signature, purpose };

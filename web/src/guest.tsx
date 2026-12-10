@@ -1109,6 +1109,32 @@ type OrderTicket = {
   lines: { itemId: string; name: string; unit: string; qtyMilli: number; unitPriceCents: number; totalCents: number }[];
   payments: OrderPaymentRow[];
 };
+type MergePreview = {
+  monthKey: string;
+  target: { id: string; displayName: string; email: string | null; did: string | null };
+  source: { id: string; displayName: string; email: string | null; did: string | null };
+  counts: {
+    orders: number;
+    activeOrders: number;
+    sales: number;
+    reviews: number;
+    addresses: number;
+    charges: number;
+    credentials: number;
+    sessions: number;
+  };
+  loyalty: {
+    targetStars: number;
+    sourceStars: number;
+    starsKept: number;
+    targetRedeemed: boolean;
+    sourceRedeemed: boolean;
+    redeemedAfter: boolean;
+  };
+  marketing: { target: boolean; source: boolean; statusAfter: string | null };
+  access: { google: boolean; did: boolean; password: boolean; moved: string[]; retired: string[] };
+};
+
 type Profile = {
   memberSince: string;
   phone: string | null;
@@ -1180,6 +1206,17 @@ export function ProfilePage() {
   const [accessOpen, setAccessOpen] = useState(false);
   const [unlinkConfirm, setUnlinkConfirm] = useState<"google" | "did" | null>(null);
   const [marketingBusy, setMarketingBusy] = useState(false);
+  const [mergeProposal, setMergeProposal] = useState<{
+    id: string;
+    expiresAt: string;
+    preview: MergePreview;
+  } | null>(null);
+  const [mergeWord, setMergeWord] = useState("");
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeError, setMergeError] = useState("");
+  const [mergeNote, setMergeNote] = useState("");
+  const [mergeEmail, setMergeEmail] = useState("");
+  const [mergePassword, setMergePassword] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteWord, setDeleteWord] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1276,6 +1313,78 @@ export function ProfilePage() {
       setLinkError(err instanceof Error ? err.message : "No se pudo desvincular el DID");
     } finally {
       setDidBusy(false);
+    }
+  }
+
+  async function previewMerge(payload: Record<string, unknown>) {
+    setMergeBusy(true);
+    setMergeError("");
+    setMergeNote("");
+    setMergeProposal(null);
+    setMergeWord("");
+    try {
+      const result = await api<{
+        merge: { id: string; expiresAt: string; preview: MergePreview };
+      }>("/api/me/merge/preview", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setMergeProposal(result.merge);
+      setMergeNote("Revisa el resumen. Si todo cuadra, escribe FUSIONAR para confirmar.");
+    } catch (err) {
+      setMergeError(err instanceof Error ? err.message : "No se pudo comprobar la otra cuenta");
+    } finally {
+      setMergeBusy(false);
+    }
+  }
+
+  async function previewDidMerge() {
+    setDidBusy(true);
+    setDidHint("");
+    setMergeError("");
+    setMergeNote("");
+    try {
+      const proof = await signDid("merge", "paseo", setDidHint);
+      await previewMerge({ method: "DID", ...proof });
+    } catch (err) {
+      setMergeError(err instanceof Error ? err.message : "No se pudo firmar con Aura");
+    } finally {
+      setDidBusy(false);
+    }
+  }
+
+  function previewPasswordMerge() {
+    if (!mergeEmail.trim() || !mergePassword) {
+      setMergeError("Escribe el correo y la contraseña de la otra cuenta.");
+      return;
+    }
+    void previewMerge({
+      method: "PASSWORD",
+      email: mergeEmail.trim(),
+      password: mergePassword,
+    });
+  }
+
+  async function confirmMerge() {
+    if (!mergeProposal || mergeWord.trim().toUpperCase() !== "FUSIONAR") return;
+    setMergeBusy(true);
+    setMergeError("");
+    setMergeNote("");
+    try {
+      await api(`/api/me/merge/${mergeProposal.id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ confirmation: mergeWord }),
+      });
+      await refresh();
+      await loadProfile();
+      setMergeProposal(null);
+      setMergeWord("");
+      setMergePassword("");
+      setMergeNote("Cuentas unificadas. Tus pedidos, visitas y lealtad ya están en esta cuenta.");
+    } catch (err) {
+      setMergeError(err instanceof Error ? err.message : "No se pudieron unificar las cuentas");
+    } finally {
+      setMergeBusy(false);
     }
   }
 
@@ -1647,6 +1756,130 @@ export function ProfilePage() {
                 </div>
               )}
               {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
+            </div>
+            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-copper/15 text-base text-copper">⇄</span>
+                <div>
+                  <p className="text-sm font-semibold text-ink">Unificar otra cuenta</p>
+                  <p className="text-xs text-ink/55">
+                    Si tienes otra cuenta con Google, DID o contraseña distinta, trae aquí sus pedidos,
+                    visitas y reseñas. Se conserva esta cuenta.
+                  </p>
+                </div>
+              </div>
+              {!mergeProposal ? (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs leading-relaxed text-ink/60">
+                    Comprueba la otra cuenta con el método que tenga activo. La lealtad del mes conserva
+                    el mayor saldo, no se suma.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine disabled:opacity-40"
+                      disabled={mergeBusy || didBusy}
+                      onClick={() => void previewDidMerge()}
+                    >
+                      {didBusy ? "Firmando…" : "Probar con Aura"}
+                    </button>
+                  </div>
+                  <GoogleLinkButton onCredential={(credential) => void previewMerge({ method: "GOOGLE", credential })} />
+                  <details className="rounded-xl border border-line bg-white px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-medium text-ink/70">
+                      Usar correo y contraseña de la otra cuenta
+                    </summary>
+                    <div className="mt-2 space-y-2">
+                      <input
+                        className="w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                        type="email"
+                        autoComplete="off"
+                        placeholder="Correo de la otra cuenta"
+                        value={mergeEmail}
+                        onChange={(event) => setMergeEmail(event.target.value)}
+                      />
+                      <input
+                        className="w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                        type="password"
+                        autoComplete="off"
+                        placeholder="Contraseña de la otra cuenta"
+                        value={mergePassword}
+                        onChange={(event) => setMergePassword(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink/70 disabled:opacity-40"
+                        disabled={mergeBusy}
+                        onClick={previewPasswordMerge}
+                      >
+                        {mergeBusy ? "Comprobando…" : "Comprobar cuenta"}
+                      </button>
+                    </div>
+                  </details>
+                  {mergeError ? <p className="text-xs text-brick">{mergeError}</p> : null}
+                  {mergeNote ? <p className="text-xs text-pine">{mergeNote}</p> : null}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-xl border border-copper/30 bg-white px-3 py-3">
+                  <p className="text-sm font-semibold text-ink">
+                    Se conserva {mergeProposal.preview.target.displayName}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink/60">
+                    Se integra {mergeProposal.preview.source.displayName}
+                    {mergeProposal.preview.source.email ? ` · ${mergeProposal.preview.source.email}` : ""}
+                  </p>
+                  <ul className="mt-2 space-y-0.5 text-xs text-ink/70">
+                    <li>Pedidos: {mergeProposal.preview.counts.orders} ({mergeProposal.preview.counts.activeOrders} en curso)</li>
+                    <li>Compras en puesto: {mergeProposal.preview.counts.sales}</li>
+                    <li>Reseñas: {mergeProposal.preview.counts.reviews} · Direcciones: {mergeProposal.preview.counts.addresses}</li>
+                    <li>
+                      Lealtad de {mergeProposal.preview.monthKey}: {mergeProposal.preview.loyalty.starsKept} estrellas
+                      {mergeProposal.preview.loyalty.redeemedAfter ? " · el premio de este mes ya fue usado" : ""}
+                    </li>
+                  </ul>
+                  {mergeProposal.preview.access.moved.length ? (
+                    <p className="mt-2 rounded-lg bg-[#e8f3ed] px-2 py-1.5 text-[11px] text-moss">
+                      Esta cuenta también podrá entrar con: {mergeProposal.preview.access.moved.join(", ")}.
+                    </p>
+                  ) : null}
+                  {mergeProposal.preview.access.retired.length ? (
+                    <p className="mt-2 rounded-lg bg-[#fdf1e7] px-2 py-1.5 text-[11px] text-brick">
+                      La otra cuenta queda suspendida y se retiran: {mergeProposal.preview.access.retired.join(", ")}.
+                    </p>
+                  ) : null}
+                  <label className="mt-2 block text-[11px] font-medium text-ink/70">
+                    Escribe FUSIONAR para confirmar
+                    <input
+                      className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                      value={mergeWord}
+                      onChange={(event) => setMergeWord(event.target.value)}
+                      placeholder="FUSIONAR"
+                    />
+                  </label>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="rounded-lg bg-brick px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                      disabled={mergeWord.trim().toUpperCase() !== "FUSIONAR" || mergeBusy}
+                      onClick={() => void confirmMerge()}
+                    >
+                      {mergeBusy ? "Unificando…" : "Unificar cuentas"}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-lg px-3 py-1.5 text-xs text-ink/60"
+                      onClick={() => {
+                        setMergeProposal(null);
+                        setMergeWord("");
+                        setMergeNote("");
+                        setMergeError("");
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="rounded-2xl border border-line bg-paper px-3 py-3">
               <div className="flex items-start justify-between gap-3">

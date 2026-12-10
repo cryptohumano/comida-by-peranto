@@ -111,8 +111,36 @@ function AccountActions({
   );
 }
 
+type CrmMergePreview = {
+  monthKey: string;
+  target: { id: string; displayName: string; email: string | null; did: string | null };
+  source: { id: string; displayName: string; email: string | null; did: string | null };
+  counts: {
+    orders: number;
+    activeOrders: number;
+    sales: number;
+    reviews: number;
+    addresses: number;
+    charges: number;
+    credentials: number;
+    sessions: number;
+  };
+  loyalty: {
+    targetStars: number;
+    sourceStars: number;
+    starsKept: number;
+    targetRedeemed: boolean;
+    sourceRedeemed: boolean;
+    redeemedAfter: boolean;
+  };
+  marketing: { target: boolean; source: boolean; statusAfter: string | null };
+  access: { google: boolean; did: boolean; password: boolean; moved: string[]; retired: string[] };
+};
+
 function CrmPanel({ onError }: { onError: (message: string) => void }) {
   const toast = useToast();
+  const { actor } = useSession();
+  const canMerge = allowed(actor, "users.manage");
   const [rows, setRows] = useState<{
     id: string;
     displayName: string;
@@ -123,10 +151,17 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
     visits: number;
     spentCents: number;
     phone: string | null;
+    googleLinked: boolean;
+    hasPassword: boolean;
+    mergedAt: string | null;
     credentials: { id: string; credHash: string; status: string; attesterDid: string; fullName: string; phone: string | null }[];
   }[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  const [mergeSourceId, setMergeSourceId] = useState("");
+  const [mergePreview, setMergePreview] = useState<CrmMergePreview | null>(null);
+  const [mergeWord, setMergeWord] = useState("");
+  const [mergeBusy, setMergeBusy] = useState(false);
   const [promoteRole, setPromoteRole] = useState("CAJERO");
   const [promoteEmail, setPromoteEmail] = useState("");
   const [promotePassword, setPromotePassword] = useState("");
@@ -140,13 +175,58 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
   }, []);
 
   const open = rows.find((person) => person.id === openId) ?? null;
+  const mergeCandidates = rows.filter(
+    (person) =>
+      person.id !== open?.id &&
+      person.status === "ACTIVE" &&
+      !person.mergedAt,
+  );
 
   useEffect(() => {
     if (!open) return;
     setPromoteRole("CAJERO");
     setPromoteEmail(open.email ?? "");
     setPromotePassword("");
+    setMergeSourceId("");
+    setMergePreview(null);
+    setMergeWord("");
   }, [open]);
+
+  function loadMergePreview() {
+    if (!open || !mergeSourceId) return;
+    setMergeBusy(true);
+    setMergePreview(null);
+    setMergeWord("");
+    api<{ preview: CrmMergePreview }>("/api/crm/merge/preview", {
+      method: "POST",
+      body: JSON.stringify({ targetId: open.id, sourceId: mergeSourceId }),
+    })
+      .then((data) => setMergePreview(data.preview))
+      .catch((err: Error) => onError(err.message))
+      .finally(() => setMergeBusy(false));
+  }
+
+  function confirmMerge() {
+    if (!open || !mergeSourceId || mergeWord.trim().toUpperCase() !== "FUSIONAR") return;
+    setMergeBusy(true);
+    api("/api/crm/merge", {
+      method: "POST",
+      body: JSON.stringify({
+        targetId: open.id,
+        sourceId: mergeSourceId,
+        confirmation: mergeWord,
+      }),
+    })
+      .then(() => {
+        toast.ok("Cuentas unificadas");
+        setMergeSourceId("");
+        setMergePreview(null);
+        setMergeWord("");
+        return load();
+      })
+      .catch((err: Error) => onError(err.message))
+      .finally(() => setMergeBusy(false));
+  }
 
   return (
     <section className="space-y-2">
@@ -263,6 +343,85 @@ function CrmPanel({ onError }: { onError: (message: string) => void }) {
               Pasar a personal
             </button>
           </div>
+          {canMerge && open.status === "ACTIVE" && !open.mergedAt ? (
+            <div className="mt-4 rounded-2xl border border-copper/30 bg-copper/5 px-3 py-3">
+              <h3 className="text-sm font-semibold text-pine">Unificar otra cuenta</h3>
+              <p className="mt-1 text-xs leading-relaxed text-ink/60">
+                Se conserva esta ficha. Los pedidos, visitas, reseñas y lealtad de la otra cuenta se integran;
+                sus métodos de acceso se retiran. La lealtad del mes conserva el mayor saldo, no la suma.
+              </p>
+              <label className="mt-2 block text-sm">
+                Cuenta que se integra
+                <select
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2"
+                  value={mergeSourceId}
+                  onChange={(event) => {
+                    setMergeSourceId(event.target.value);
+                    setMergePreview(null);
+                    setMergeWord("");
+                  }}
+                >
+                  <option value="">Elige una cuenta…</option>
+                  {mergeCandidates.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.displayName}
+                      {person.email ? ` · ${person.email}` : ""}
+                      {person.did ? " · DID" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="mt-2 rounded-xl border border-pine px-3 py-2 text-sm font-medium text-pine disabled:opacity-40"
+                disabled={!mergeSourceId || mergeBusy}
+                onClick={loadMergePreview}
+              >
+                {mergeBusy && !mergePreview ? "Calculando…" : "Ver resumen"}
+              </button>
+              {mergePreview ? (
+                <div className="mt-3 rounded-xl border border-line bg-white px-3 py-3 text-xs">
+                  <p className="text-sm font-semibold text-ink">
+                    Se conserva {mergePreview.target.displayName}
+                  </p>
+                  <p className="mt-0.5 text-ink/60">
+                    Se integra {mergePreview.source.displayName}
+                    {mergePreview.source.email ? ` · ${mergePreview.source.email}` : ""}
+                  </p>
+                  <ul className="mt-2 space-y-0.5 text-ink/70">
+                    <li>Pedidos: {mergePreview.counts.orders} ({mergePreview.counts.activeOrders} en curso)</li>
+                    <li>Compras en puesto: {mergePreview.counts.sales}</li>
+                    <li>Reseñas: {mergePreview.counts.reviews} · Direcciones: {mergePreview.counts.addresses}</li>
+                    <li>Lealtad de {mergePreview.monthKey}: {mergePreview.loyalty.starsKept} estrellas (mayor saldo)</li>
+                    <li>Marketing: {mergePreview.marketing.statusAfter === "OPTED_OUT" ? "queda dado de baja" : "sin baja"}</li>
+                  </ul>
+                  {mergePreview.access.retired.length ? (
+                    <p className="mt-2 rounded-lg bg-[#fdf1e7] px-2 py-1.5 text-[11px] text-brick">
+                      Se retiran de la cuenta integrada: {mergePreview.access.retired.join(", ")}. La cuenta
+                      queda suspendida y ya no se puede usar para entrar.
+                    </p>
+                  ) : null}
+                  <label className="mt-2 block text-[11px] font-medium text-ink/70">
+                    Escribe FUSIONAR para confirmar
+                    <input
+                      className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                      value={mergeWord}
+                      onChange={(event) => setMergeWord(event.target.value)}
+                      placeholder="FUSIONAR"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="mt-2 rounded-lg bg-brick px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                    disabled={mergeWord.trim().toUpperCase() !== "FUSIONAR" || mergeBusy}
+                    onClick={confirmMerge}
+                  >
+                    {mergeBusy ? "Unificando…" : "Unificar cuentas"}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <AccountActions
             id={open.id}
             did={open.did}

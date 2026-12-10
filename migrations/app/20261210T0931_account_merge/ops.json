@@ -1,0 +1,315 @@
+[
+  {
+    "id": "table.AccountMerge",
+    "label": "Create table \"AccountMerge\"",
+    "summary": "Creates table \"AccountMerge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "AccountMerge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"AccountMerge\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"AccountMerge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"AccountMerge\"",
+        "sql": "CREATE TABLE \"public\".\"AccountMerge\" (\n  \"confirmedAt\" timestamptz(3),\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"expiresAt\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"mode\" text DEFAULT 'SELF' NOT NULL,\n  \"proofMethod\" text NOT NULL,\n  \"requestedById\" uuid NOT NULL,\n  \"sourceActorId\" uuid NOT NULL,\n  \"status\" text DEFAULT 'PREVIEW' NOT NULL,\n  \"summary\" text,\n  \"targetActorId\" uuid NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"AccountMerge\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"AccountMerge\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.mergedAt",
+    "label": "Add column \"mergedAt\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "mergedAt",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"mergedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"mergedAt\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"mergedAt\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"mergedAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"mergedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"mergedAt\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"mergedAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Actor.mergedIntoId",
+    "label": "Add column \"mergedIntoId\" to \"Actor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "mergedIntoId",
+        "table": "Actor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"mergedIntoId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedIntoId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"mergedIntoId\" on \"Actor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"mergedIntoId\"",
+        "sql": "ALTER TABLE \"public\".\"Actor\" ADD COLUMN \"mergedIntoId\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"mergedIntoId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedIntoId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"mergedIntoId\" on \"Actor\""
+        }
+      },
+      {
+        "description": "verify column \"mergedIntoId\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Actor",
+          "mergedIntoId",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AccountMerge.AccountMerge_expiresAt_idx_6b6b8c10",
+    "label": "Create index \"AccountMerge_expiresAt_idx_6b6b8c10\" on \"AccountMerge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AccountMerge_expiresAt_idx_6b6b8c10",
+        "table": "AccountMerge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AccountMerge_expiresAt_idx_6b6b8c10\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_expiresAt_idx_6b6b8c10\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AccountMerge_expiresAt_idx_6b6b8c10\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AccountMerge_expiresAt_idx_6b6b8c10\"",
+        "sql": "CREATE INDEX \"AccountMerge_expiresAt_idx_6b6b8c10\" ON \"public\".\"AccountMerge\" (\"expiresAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AccountMerge_expiresAt_idx_6b6b8c10\" exists on \"AccountMerge\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_expiresAt_idx_6b6b8c10\"",
+          "i",
+          "I",
+          "\"public\".\"AccountMerge\"",
+          "btree",
+          "[\"expiresAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AccountMerge.AccountMerge_sourceActorId_idx_a186fa38",
+    "label": "Create index \"AccountMerge_sourceActorId_idx_a186fa38\" on \"AccountMerge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AccountMerge_sourceActorId_idx_a186fa38",
+        "table": "AccountMerge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AccountMerge_sourceActorId_idx_a186fa38\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_sourceActorId_idx_a186fa38\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AccountMerge_sourceActorId_idx_a186fa38\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AccountMerge_sourceActorId_idx_a186fa38\"",
+        "sql": "CREATE INDEX \"AccountMerge_sourceActorId_idx_a186fa38\" ON \"public\".\"AccountMerge\" (\"sourceActorId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AccountMerge_sourceActorId_idx_a186fa38\" exists on \"AccountMerge\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_sourceActorId_idx_a186fa38\"",
+          "i",
+          "I",
+          "\"public\".\"AccountMerge\"",
+          "btree",
+          "[\"sourceActorId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AccountMerge.AccountMerge_targetActorId_status_idx_36a245a8",
+    "label": "Create index \"AccountMerge_targetActorId_status_idx_36a245a8\" on \"AccountMerge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AccountMerge_targetActorId_status_idx_36a245a8",
+        "table": "AccountMerge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AccountMerge_targetActorId_status_idx_36a245a8\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_targetActorId_status_idx_36a245a8\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AccountMerge_targetActorId_status_idx_36a245a8\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AccountMerge_targetActorId_status_idx_36a245a8\"",
+        "sql": "CREATE INDEX \"AccountMerge_targetActorId_status_idx_36a245a8\" ON \"public\".\"AccountMerge\" (\"targetActorId\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AccountMerge_targetActorId_status_idx_36a245a8\" exists on \"AccountMerge\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AccountMerge_targetActorId_status_idx_36a245a8\"",
+          "i",
+          "I",
+          "\"public\".\"AccountMerge\"",
+          "btree",
+          "[\"targetActorId\",\"status\"]"
+        ]
+      }
+    ]
+  }
+]

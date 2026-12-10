@@ -66,6 +66,9 @@ export async function ensureCustomer(tx: Tx, did: string, displayName?: string) 
   const name = displayName?.trim();
   const existing = await tx.orm.public.Actor.where({ did: canonical }).first();
   if (existing) {
+    if (existing.mergedAt) {
+      throw new AppError("Esa cuenta se unificó con otra. Entra con tu cuenta principal.");
+    }
     if (existing.status !== "ACTIVE") throw new AppError("Esa cuenta está suspendida");
     if (name && existing.role === "CLIENTE" && name !== existing.displayName) {
       await tx.orm.public.Actor.where({ id: existing.id }).update({ displayName: name });

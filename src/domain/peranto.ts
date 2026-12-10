@@ -31,7 +31,7 @@ export function canonicalDid(did: string): string {
   return `did:peranto:${parsed.network}:${parsed.address}`;
 }
 
-export type AuthPurpose = "login" | "link" | "customer";
+export type AuthPurpose = "login" | "link" | "customer" | "merge";
 
 export function authMessage(
   purpose: AuthPurpose,
@@ -44,7 +44,9 @@ export function authMessage(
       ? "el-irlandes.link.v1"
       : purpose === "customer"
         ? "el-irlandes.customer.v1"
-        : "el-irlandes.auth.v1";
+        : purpose === "merge"
+          ? "el-irlandes.merge.v1"
+          : "el-irlandes.auth.v1";
   return `${head}\norigin:${origin}\nchallenge:${nonce}\ndid:${did}`;
 }
 

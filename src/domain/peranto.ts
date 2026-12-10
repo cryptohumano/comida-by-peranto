@@ -1,4 +1,4 @@
-import { verifyPresentation } from "@peranto/sdk";
+import { buildClaimsShareMessage, buildCredentialShareMessage, verifyPresentation } from "@peranto/sdk";
 import { getAddress, isAddress, recoverMessageAddress, type Hex } from "viem";
 import { AppError } from "./errors.ts";
 
@@ -67,12 +67,87 @@ type Proof = {
   challenge?: string;
 };
 
+function objectOf(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Algunas versiones de Aura devuelven la presentación dentro de un sobre o
+ * repiten el reto dentro de proof. Normalizamos sin aceptar credenciales sin
+ * firma del holder: si no hay proof verificable, verifyPresentation la rechaza.
+ */
+function normalizePresentation(value: unknown): unknown {
+  let current = value;
+  if (typeof current === "string") {
+    try {
+      current = JSON.parse(current);
+    } catch {
+      return current;
+    }
+  }
+  for (const key of ["presentation", "verifiablePresentation", "vp", "data"]) {
+    const outer = objectOf(current);
+    if (!outer) break;
+    const nested = objectOf(outer[key]);
+    if (nested && (nested.holderDid || nested.proof || nested.credential)) {
+      current = nested;
+      break;
+    }
+  }
+  const body = objectOf(current);
+  if (!body) return current;
+  const proof = objectOf(body.proof) ?? objectOf((body.proofs as unknown[] | undefined)?.[0]);
+  if (!proof) return current;
+  const credential = objectOf(body.credential);
+  const holderDid =
+    textOf(body.holderDid) ??
+    textOf(objectOf(body.holder)?.did) ??
+    textOf(objectOf(body.holder)?.id) ??
+    textOf(objectOf(body.credentialSubject)?.id) ??
+    textOf(credential?.subjectDid);
+  const challenge = textOf(body.challenge) ?? textOf(proof.challenge);
+  const credHash = textOf(credential?.credHash) ?? textOf(body.credHash);
+  const mode = body.mode === "claims" || objectOf(body.disclosedClaims) ? "claims" : "credential";
+  const rawProofValue = textOf(proof.proofValue) ?? textOf(proof.signature);
+  const proofValue = rawProofValue && /^0x[0-9a-fA-F]+$/.test(rawProofValue) ? rawProofValue : null;
+  const message =
+    textOf(proof.message) ??
+    (challenge && credHash
+      ? mode === "claims"
+        ? buildClaimsShareMessage(challenge, credHash, objectOf(body.disclosedClaims) ?? {})
+        : buildCredentialShareMessage(challenge, credHash)
+      : null);
+  if (
+    holderDid === textOf(body.holderDid) &&
+    challenge === textOf(body.challenge) &&
+    proofValue === textOf(proof.proofValue) &&
+    message === textOf(proof.message)
+  ) {
+    return current;
+  }
+  return {
+    ...body,
+    ...(holderDid ? { holderDid } : {}),
+    ...(challenge ? { challenge } : {}),
+    proof: {
+      ...proof,
+      ...(proofValue ? { proofValue } : {}),
+      ...(message ? { message } : {}),
+    },
+  };
+}
+
 export async function holderFromPresentation(
   presentation: unknown,
   expectedChallenge: string,
   expectedOrigin: string,
 ): Promise<string> {
-  const verified = await verifyPresentation(presentation, {
+  const normalized = normalizePresentation(presentation);
+  const verified = await verifyPresentation(normalized, {
     expectedChallenge,
     expectedOrigin,
   });
@@ -80,8 +155,8 @@ export async function holderFromPresentation(
     throw new AppError(verified.error ?? "Presentación inválida");
   }
   const holderDid = canonicalDid(verified.holderDid);
-  if (presentation && typeof presentation === "object") {
-    const body = presentation as Record<string, unknown>;
+  if (normalized && typeof normalized === "object") {
+    const body = normalized as Record<string, unknown>;
     const proof = body.proof as Proof | undefined;
     if (proof?.proofValue && proof.message) {
       const recovered = await recoverSigner(proof.message, proof.proofValue);

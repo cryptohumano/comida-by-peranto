@@ -1404,6 +1404,14 @@ async function didFromBody(
   purpose: AuthPurpose,
 ) {
   if (body.presentation) {
+    if (!env.isProduction) {
+      const raw = body.presentation as Record<string, unknown> | null;
+      const proof = raw && typeof raw === "object" ? (raw.proof as Record<string, unknown> | undefined) : undefined;
+      console.warn("[did] presentación", {
+        keys: raw && typeof raw === "object" ? Object.keys(raw) : typeof raw,
+        proofKeys: proof && typeof proof === "object" ? Object.keys(proof) : null,
+      });
+    }
     return holderFromPresentation(body.presentation, nonce, origin);
   }
   const did = canonicalDid(text(body.did, "DID"));

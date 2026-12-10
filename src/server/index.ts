@@ -1326,9 +1326,6 @@ app.post("/api/auth/google/link", async (c) => {
     if (byEmail && byEmail.id !== actor.id) {
       throw new AppError("Ese correo ya pertenece a otra cuenta", 409);
     }
-    if (actor.email && actor.email.toLowerCase() !== email) {
-      throw new AppError("Tu cuenta ya tiene otro correo. Usa una cuenta de Google con ese correo.", 409);
-    }
     const next = await tx.orm.public.Actor.where({ id: actor.id }).update({
       googleSub: sub,
       ...(actor.email ? {} : { email }),

@@ -23,7 +23,7 @@ import { DeliveryZoneCheck } from "./delivery-zone";
 import { MisPedidosPage } from "./mis-pedidos";
 import { PedirPage } from "./pedir";
 import { ShopLockup, useShop } from "./shop";
-import { Loading, mexicoDateTime } from "./ui";
+import { Loading, Modal, mexicoDateTime } from "./ui";
 import { appVersion } from "./version";
 
 type LivePromotion = {
@@ -1171,6 +1171,7 @@ export function ProfilePage() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [didBusy, setDidBusy] = useState(false);
   const [didHint, setDidHint] = useState("");
+  const [accessOpen, setAccessOpen] = useState(false);
 
   async function loadProfile() {
     const data = await api<Profile>("/api/me/visits");
@@ -1260,66 +1261,21 @@ export function ProfilePage() {
           {profile ? `Cliente desde ${profile.memberSince}` : "Cargando tus visitas…"}
           {profile?.phone ? ` · ${profile.phone}` : ""}
         </p>
-        {actor?.hasPassword || actor?.email ? (
-          <NavLink className="mt-2 inline-block text-sm text-pine underline" to="/cambiar-contrasena">
-            Cambiar contraseña
-          </NavLink>
-        ) : null}
+        <button
+          type="button"
+          className="mt-3 inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 text-sm font-medium text-pine shadow-sm transition hover:border-pine/40 hover:bg-paper"
+          onClick={() => setAccessOpen(true)}
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+            <rect x="5" y="10" width="14" height="10" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+          Accesos y seguridad
+        </button>
       </header>
       {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
       {profile ? (
         <>
-          <section className="rounded-[2rem] border border-line bg-card px-5 py-4">
-            <h2 className="type-h2 text-pine">Cuenta y accesos</h2>
-            <p className="mt-1 text-sm text-ink/70">
-              Puedes entrar con Google, con tu DID de Aura o con tu credencial CiGo. Vincula ambos para conservar pedidos y lealtad.
-            </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-line bg-paper px-3 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/45">Google</p>
-                {actor?.googleLinked ? (
-                  <p className="mt-2 text-sm text-moss">Vinculado</p>
-                ) : (
-                  <div className="mt-2">
-                    <GoogleLinkButton onCredential={(credential) => void linkGoogle(credential)} />
-                    {googleBusy ? <p className="mt-1 text-xs text-ink/55">Vinculando…</p> : null}
-                  </div>
-                )}
-              </div>
-              <div className="rounded-2xl border border-line bg-paper px-3 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/45">DID / Aura</p>
-                {actor?.did ? (
-                  <p className="mt-2 break-all font-mono text-xs text-ink/65">{actor.did}</p>
-                ) : (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine disabled:opacity-40"
-                      disabled={didBusy}
-                      onClick={() => void linkDid()}
-                    >
-                      {didBusy ? "Firmando…" : "Vincular con Aura"}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-xl border border-line px-3 py-2 text-xs disabled:opacity-40"
-                      disabled={didBusy}
-                      onClick={() => void linkCigo()}
-                    >
-                      Usar credencial CiGo
-                    </button>
-                  </div>
-                )}
-                {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
-              </div>
-            </div>
-            {linkNote ? <p className="mt-3 text-sm text-moss">{linkNote}</p> : null}
-            {linkError ? <p role="alert" className="mt-2 text-sm text-brick">{linkError}</p> : null}
-            <p className="mt-3 text-xs text-ink/50">
-              Método de esta sesión:{" "}
-              {actor?.authMethod === "GOOGLE" ? "Google" : actor?.authMethod === "DID" ? "DID" : "Correo y contraseña"}.
-            </p>
-          </section>
           <ClientAccountBanner card={profile.loyalty} promotions={profile.promotions ?? []} />
           <section className="rounded-[2rem] border border-line bg-card px-5 py-4">
             <h2 className="type-h2 text-pine">Nombre público</h2>
@@ -1479,6 +1435,86 @@ export function ProfilePage() {
         </>
       ) : null}
       {!profile && !error ? <Loading label="Cargando tus visitas…" /> : null}
+
+      {accessOpen ? (
+        <Modal title="Accesos y seguridad" onClose={() => setAccessOpen(false)}>
+          <p className="text-sm text-ink/65">
+            Entra con Google, Aura o tu credencial CiGo. Vincula los métodos para conservar pedidos, lealtad y reseñas.
+          </p>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-base font-semibold text-ink/70 shadow-sm">G</span>
+                  <div>
+                    <p className="text-sm font-semibold text-ink">Google</p>
+                    <p className="text-xs text-ink/55">Entra sin contraseña y conserva tu historial.</p>
+                  </div>
+                </div>
+                {actor?.googleLinked ? (
+                  <span className="rounded-full bg-[#e8f3ed] px-2 py-0.5 text-[11px] font-semibold text-moss">Vinculado</span>
+                ) : null}
+              </div>
+              {!actor?.googleLinked ? (
+                <div className="mt-3">
+                  <GoogleLinkButton onCredential={(credential) => void linkGoogle(credential)} />
+                  {googleBusy ? <p className="mt-1 text-xs text-ink/55">Vinculando…</p> : null}
+                </div>
+              ) : null}
+            </div>
+            <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pine text-[10px] font-semibold tracking-wide text-white">DID</span>
+                  <div>
+                    <p className="text-sm font-semibold text-ink">DID / Aura</p>
+                    <p className="text-xs text-ink/55">Tu identidad did:peranto.</p>
+                  </div>
+                </div>
+                {actor?.did ? (
+                  <span className="rounded-full bg-[#e8f3ed] px-2 py-0.5 text-[11px] font-semibold text-moss">Vinculado</span>
+                ) : null}
+              </div>
+              {actor?.did ? (
+                <p className="mt-2 break-all rounded-xl bg-white/70 px-2 py-1 font-mono text-[11px] text-ink/60">{actor.did}</p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine disabled:opacity-40"
+                    disabled={didBusy}
+                    onClick={() => void linkDid()}
+                  >
+                    {didBusy ? "Firmando…" : "Vincular con Aura"}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-line px-3 py-2 text-xs disabled:opacity-40"
+                    disabled={didBusy}
+                    onClick={() => void linkCigo()}
+                  >
+                    Usar credencial CiGo
+                  </button>
+                </div>
+              )}
+              {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
+            </div>
+          </div>
+          {linkNote ? <p className="mt-3 text-sm text-moss">{linkNote}</p> : null}
+          {linkError ? <p role="alert" className="mt-2 text-sm text-brick">{linkError}</p> : null}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-ink/50">
+            <p>
+              Método de esta sesión:{" "}
+              {actor?.authMethod === "GOOGLE" ? "Google" : actor?.authMethod === "DID" ? "DID" : "Correo y contraseña"}.
+            </p>
+            {actor?.hasPassword || actor?.email ? (
+              <NavLink to="/cambiar-contrasena" className="text-pine underline" onClick={() => setAccessOpen(false)}>
+                Cambiar contraseña
+              </NavLink>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

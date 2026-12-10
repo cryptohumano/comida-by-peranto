@@ -45,6 +45,8 @@ El acceso principal sigue `did:peranto`, el protocolo de [dids-vc-ecotesting](ht
 
 También se acepta una presentación `peranto_requestCredential` atada al mismo reto. El permiso no sale de la credencial: la credencial demuestra la identidad y el puesto vive en este sistema.
 
+Si la credencial vive en **CiGo**, entra por **«Entrar con CiGo»** y comparte el QR. La opción **«Presentar credencial Member»** es para credenciales guardadas en **Aura**. La app normaliza presentaciones envueltas o sin `challenge`/`proof.message`, pero no convierte una credencial suelta en una presentación firmada.
+
 Si la cartera no está, el correo y la contraseña siguen abriendo la sesión. Desde Administración se puede firmar y vincular el DID de quien ya entró.
 
 Cada persona puede cambiar su contraseña desde **Menú → Cambiar contraseña** (personal) o **Perfil → Cambiar contraseña** (clientes). Quien entró con DID o Google y tiene correo también puede crear ahí una contraseña de respaldo. Al guardarla se cierran las demás sesiones de esa cuenta.

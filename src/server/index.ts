@@ -5553,11 +5553,36 @@ app.get("/api/stats", async (c) => {
 });
 
 app.get("/.well-known/did-configuration.json", (c) => {
-  const path = fileURLToPath(new URL("../../well-known/did-configuration.json", import.meta.url));
+  const published = fileURLToPath(new URL("../../well-known/did-configuration.json", import.meta.url));
+  const local = fileURLToPath(new URL("../../well-known/did-configuration.local.json", import.meta.url));
+  const path = !env.isProduction && existsSync(local) ? local : published;
   if (!existsSync(path)) return c.json({ error: "Este origen todavía no publica domain linkage" }, 404);
   c.header("Access-Control-Allow-Origin", "*");
   c.header("Cache-Control", "no-cache");
-  return c.body(readFileSync(path, "utf8"), 200, { "Content-Type": "application/json" });
+  const raw = readFileSync(path, "utf8");
+  if (!env.isProduction && path === local) {
+    try {
+      const doc = JSON.parse(raw) as { linked_dids?: { credentialSubject?: { origin?: string } }[] };
+      const list = Array.isArray(doc.linked_dids) ? doc.linked_dids : [];
+      const originHeader = c.req.header("origin")?.trim();
+      const host = c.req.header("host")?.trim();
+      const forwardedProto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+      const hostname = host?.split(":")[0];
+      const localHost = !hostname || hostname === "localhost" || isPrivateAddress(hostname);
+      const proto = forwardedProto || (localHost ? "http" : "https");
+      const pageOrigin = originHeader || (host ? `${proto}://${host}` : "");
+      const index = pageOrigin ? list.findIndex((entry) => entry.credentialSubject?.origin === pageOrigin) : -1;
+      if (index > 0) {
+        const [match] = list.splice(index, 1);
+        list.unshift(match);
+        doc.linked_dids = list;
+        return c.body(JSON.stringify(doc), 200, { "Content-Type": "application/json" });
+      }
+    } catch {
+      /* si el archivo local no es JSON, se sirve tal cual */
+    }
+  }
+  return c.body(raw, 200, { "Content-Type": "application/json" });
 });
 
 const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));

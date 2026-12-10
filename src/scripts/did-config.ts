@@ -1,6 +1,6 @@
 import "../config/env.ts";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDidConfigurationForOrigin } from "@peranto/sdk";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -36,9 +36,14 @@ const document = {
   linked_dids: made.flatMap((entry) => entry.didConfiguration.linked_dids),
 };
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const dir = join(root, "well-known");
-mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, "did-configuration.json"), `${JSON.stringify(document, null, 2)}\n`);
+const configured = process.env.DID_CONFIG_OUT?.trim();
+const file = configured
+  ? isAbsolute(configured)
+    ? configured
+    : join(root, configured)
+  : join(root, "well-known", "did-configuration.json");
+mkdirSync(dirname(file), { recursive: true });
+writeFileSync(file, `${JSON.stringify(document, null, 2)}\n`);
 
 if (!process.env.PERANTO_SERVICE_KEY?.trim()) {
   const did = made[0].issued.issuerDid;
@@ -51,5 +56,5 @@ if (!process.env.PERANTO_SERVICE_KEY?.trim()) {
 } else {
   console.log(made[0].issued.issuerDid);
 }
-console.log("well-known/did-configuration.json");
+console.log(file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
 console.log(privateKeyToAccount(key).address);

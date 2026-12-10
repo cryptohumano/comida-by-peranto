@@ -4,6 +4,7 @@ web/dist
 .env
 .env.local
 .tunnel-url
+well-known/*.local.json
 *.md
 !vendor/peranto-sdk/**
 *.md

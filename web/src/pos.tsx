@@ -99,7 +99,10 @@ type PosOverview = {
   shift: {
     id: string;
     openedAt: string;
+    closedAt: string | null;
     openingFloatCents: number;
+    expectedCents: number | null;
+    countedCents: number | null;
     status: string;
   } | null;
   cashierName: string | null;
@@ -137,7 +140,9 @@ function PosReadOnly() {
         Modo lectura: no puedes cobrar, abrir ni cerrar turno.
       </div>
       <section className="rounded-2xl border border-line bg-card p-4">
-        <h2 className="text-sm font-semibold text-pine">Turno</h2>
+        <h2 className="text-sm font-semibold text-pine">
+          {data.shift ? (data.shift.status === "OPEN" ? "Turno abierto" : "Último turno cerrado") : "Turno"}
+        </h2>
         {data.shift ? (
           <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
             <p>
@@ -153,6 +158,16 @@ function PosReadOnly() {
               <span className="text-ink/60">Esperado en caja:</span>{" "}
               {data.expectedCents != null ? money(data.expectedCents) : "—"}
             </p>
+            {data.shift.closedAt ? (
+              <p>
+                <span className="text-ink/60">Cerrado:</span> {mexicoTime(data.shift.closedAt)}
+              </p>
+            ) : null}
+            {data.shift.countedCents != null ? (
+              <p>
+                <span className="text-ink/60">Contado:</span> {money(data.shift.countedCents)}
+              </p>
+            ) : null}
           </div>
         ) : (
           <p className="mt-2 text-sm text-ink/60">No hay turno abierto.</p>
@@ -168,7 +183,11 @@ function PosReadOnly() {
       </section>
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="text-sm font-semibold text-pine">
-          {data.shift ? "Ventas del turno" : "Ventas de hoy"}
+          {data.shift
+            ? data.shift.status === "OPEN"
+              ? "Ventas del turno"
+              : "Ventas del último turno"
+            : "Ventas de hoy"}
         </h2>
         {data.sales.length === 0 ? (
           <p className="mt-2 text-sm text-ink/60">Sin ventas registradas.</p>

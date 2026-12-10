@@ -2121,13 +2121,22 @@ app.get("/api/shifts/current", async (c) => {
 
 app.get("/api/pos/overview", async (c) => {
   await requireActor(c, "pos.read");
-  const shift = await db.orm.public.CashShift.where({ status: "OPEN" })
+  const openShift = await db.orm.public.CashShift.where({ status: "OPEN" })
     .orderBy((row) => row.openedAt.desc())
     .first();
+  const shift =
+    openShift ??
+    (await db.orm.public.CashShift.where({ status: "CLOSED" })
+      .orderBy((row) => row.openedAt.desc())
+      .first());
   const books = await trialBalance();
   const cajaCents = books.rows.find((row) => row.systemKey === "CAJA")?.balance ?? 0;
   const reservaCents = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS")?.balance ?? 0;
-  const expectedCents = shift ? await shiftExpectedCents(db, shift) : null;
+  const expectedCents = shift
+    ? shift.status === "OPEN"
+      ? await shiftExpectedCents(db, shift)
+      : shift.expectedCents
+    : null;
   const cashier = shift ? await db.orm.public.Actor.where({ id: shift.cashierId }).first() : null;
   const start = startOfBusinessDay();
   const sales = shift

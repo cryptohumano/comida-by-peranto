@@ -23,6 +23,7 @@ test("auditoría puede consultar todas las áreas de lectura", () => {
     "menu.read",
     "tablero.read",
     "inventory.read",
+    "pos.read",
     "sales.read",
     "orders.read",
     "orders.settings.read",

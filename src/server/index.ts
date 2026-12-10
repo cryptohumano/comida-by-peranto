@@ -2119,6 +2119,49 @@ app.get("/api/shifts/current", async (c) => {
   return c.json({ shift, cajaCents, reservaCents, expectedCents, unassignedCents, unassignedMovements });
 });
 
+app.get("/api/pos/overview", async (c) => {
+  await requireActor(c, "pos.read");
+  const shift = await db.orm.public.CashShift.where({ status: "OPEN" })
+    .orderBy((row) => row.openedAt.desc())
+    .first();
+  const books = await trialBalance();
+  const cajaCents = books.rows.find((row) => row.systemKey === "CAJA")?.balance ?? 0;
+  const reservaCents = books.rows.find((row) => row.systemKey === "CAJA_INSUMOS")?.balance ?? 0;
+  const expectedCents = shift ? await shiftExpectedCents(db, shift) : null;
+  const cashier = shift ? await db.orm.public.Actor.where({ id: shift.cashierId }).first() : null;
+  const start = startOfBusinessDay();
+  const sales = shift
+    ? await db.orm.public.Sale.where({ shiftId: shift.id })
+      .include("lines", (line) => line.include("item", (item) => item.select("name")))
+      .orderBy((sale) => sale.createdAt.desc())
+      .limit(50)
+      .all()
+    : await db.orm.public.Sale.where((sale) => sale.createdAt.gte(start))
+      .include("lines", (line) => line.include("item", (item) => item.select("name")))
+      .orderBy((sale) => sale.createdAt.desc())
+      .limit(50)
+      .all();
+  return c.json({
+    shift,
+    cashierName: cashier?.displayName ?? null,
+    cajaCents,
+    reservaCents,
+    expectedCents,
+    sales: sales.map((sale) => ({
+      id: sale.id,
+      number: sale.number,
+      status: sale.status,
+      payMethod: sale.payMethod,
+      totalCents: sale.totalCents,
+      createdAt: sale.createdAt,
+      lines: sale.lines.map((line) => ({
+        name: line.item?.name ?? "",
+        qtyMilli: line.qtyMilli,
+      })),
+    })),
+  });
+});
+
 app.post("/api/shifts/open", async (c) => {
   const actor = await requirePosActor(c, "shift.manage");
   const body = await readJson(c);

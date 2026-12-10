@@ -57,6 +57,8 @@ const ACTION_LABEL: Record<string, string> = {
   "user.create": "Persona nueva",
   "user.update": "Persona",
   "user.delete": "Persona eliminada",
+  "auth.google.link": "Google vinculado",
+  "auth.google.create": "Cuenta Google creada",
   "auth.password.change": "Contraseña cambiada",
   "auth.password.create": "Contraseña creada",
   "auth.login": "Entrada",

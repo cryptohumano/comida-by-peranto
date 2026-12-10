@@ -823,6 +823,7 @@ function presentActor(actor: {
   displayName: string;
   email: string | null;
   did: string | null;
+  googleSub?: string | null;
   address: string | null;
   phone?: string | null;
   role: Role;
@@ -836,6 +837,7 @@ function presentActor(actor: {
     displayName: actor.displayName,
     email: actor.email,
     did: actor.did,
+    googleLinked: Boolean(actor.googleSub),
     address: actor.address,
     phone: actor.phone ?? null,
     role: actor.role,
@@ -1239,7 +1241,7 @@ app.get("/api/auth/google/config", (c) =>
   }),
 );
 
-async function googleActorFromCredential(credential: string, ip: string | null) {
+async function verifyGoogleCredential(credential: string, ip: string | null) {
   const clientId = env.googleClientId;
   if (!clientId) throw new AppError("Google no está configurado", 503);
   if (ip && (await tooManyAttempts(`google:${ip}`))) {
@@ -1257,9 +1259,15 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
     if (ip) await db.orm.public.LoginAttempt.create({ key: `google:${ip}` });
     throw new AppError("Google no verificó tu correo", 401);
   }
-  const email = payload.email.toLowerCase();
-  const sub = payload.sub;
-  const displayName = payload.name?.trim() || email.split("@")[0] || "Cliente";
+  return {
+    email: payload.email.toLowerCase(),
+    sub: payload.sub,
+    displayName: payload.name?.trim() || payload.email.split("@")[0] || "Cliente",
+  };
+}
+
+async function googleActorFromCredential(credential: string, ip: string | null) {
+  const { email, sub, displayName } = await verifyGoogleCredential(credential, ip);
   return db.transaction(async (tx) => {
     const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
     if (bySub) {
@@ -1283,9 +1291,9 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
         action: "auth.google.link",
         entity: "Actor",
         entityId: byEmail.id,
-        detail: { email },
+        detail: { email, source: "login" },
       });
-      return byEmail;
+      return { ...byEmail, googleSub: sub };
     }
     const created = await tx.orm.public.Actor.create({
       displayName,
@@ -1303,6 +1311,40 @@ async function googleActorFromCredential(credential: string, ip: string | null) 
     return created;
   });
 }
+
+app.post("/api/auth/google/link", async (c) => {
+  const actor = await requireActor(c, "menu.read");
+  if (actor.role !== "CLIENTE") throw new AppError("El acceso con Google es para clientes", 403);
+  const body = await readJson(c);
+  const { email, sub } = await verifyGoogleCredential(text(body.credential, "Credencial de Google"), clientIp(c));
+  const updated = await db.transaction(async (tx) => {
+    const bySub = await tx.orm.public.Actor.where({ googleSub: sub }).first();
+    if (bySub && bySub.id !== actor.id) {
+      throw new AppError("Esa cuenta de Google ya está vinculada a otra persona", 409);
+    }
+    const byEmail = await tx.orm.public.Actor.where({ email }).first();
+    if (byEmail && byEmail.id !== actor.id) {
+      throw new AppError("Ese correo ya pertenece a otra cuenta", 409);
+    }
+    if (actor.email && actor.email.toLowerCase() !== email) {
+      throw new AppError("Tu cuenta ya tiene otro correo. Usa una cuenta de Google con ese correo.", 409);
+    }
+    const next = await tx.orm.public.Actor.where({ id: actor.id }).update({
+      googleSub: sub,
+      ...(actor.email ? {} : { email }),
+    });
+    if (!next) throw new AppError("No se pudo vincular Google", 500);
+    await audit(tx, {
+      actorId: actor.id,
+      action: "auth.google.link",
+      entity: "Actor",
+      entityId: actor.id,
+      detail: { email, source: "profile" },
+    });
+    return next;
+  });
+  return c.json({ actor: presentActor(updated, null) });
+});
 
 app.post("/api/auth/google", async (c) => {
   const body = await readJson(c);

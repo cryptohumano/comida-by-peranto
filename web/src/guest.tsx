@@ -10,6 +10,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "./api";
+import { presentCredentialForLink, signDid } from "./aura";
+import { GoogleLinkButton } from "./google";
 import { QrCamera } from "./cigo-desk";
 import { money, qty } from "./format";
 import type { Actor } from "./session";
@@ -1158,21 +1160,78 @@ const PAYMENT_STATUS_LABEL: Record<string, string> = {
 };
 
 export function ProfilePage() {
-  const { actor } = useSession();
+  const { actor, refresh } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState("");
   const [nickname, setNickname] = useState("");
   const [nicknameBusy, setNicknameBusy] = useState(false);
   const [nicknameNote, setNicknameNote] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [linkNote, setLinkNote] = useState("");
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [didBusy, setDidBusy] = useState(false);
+  const [didHint, setDidHint] = useState("");
+
+  async function loadProfile() {
+    const data = await api<Profile>("/api/me/visits");
+    setProfile(data);
+    setNickname(data.nickname ?? "");
+  }
 
   useEffect(() => {
-    api<Profile>("/api/me/visits")
-      .then((data) => {
-        setProfile(data);
-        setNickname(data.nickname ?? "");
-      })
-      .catch((err: Error) => setError(err.message));
+    loadProfile().catch((err: Error) => setError(err.message));
   }, []);
+
+  async function linkGoogle(credential: string) {
+    setGoogleBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    try {
+      await api("/api/auth/google/link", { method: "POST", body: JSON.stringify({ credential }) });
+      await refresh();
+      setLinkNote("Google vinculado a tu cuenta.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo vincular Google");
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  async function linkDid() {
+    setDidBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    setDidHint("");
+    try {
+      const proof = await signDid("link", "paseo", setDidHint);
+      await api("/api/auth/did/link", { method: "POST", body: JSON.stringify(proof) });
+      await refresh();
+      await loadProfile();
+      setLinkNote("DID vinculado a tu cuenta.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo vincular el DID");
+    } finally {
+      setDidBusy(false);
+    }
+  }
+
+  async function linkCigo() {
+    setDidBusy(true);
+    setLinkError("");
+    setLinkNote("");
+    setDidHint("");
+    try {
+      const proof = await presentCredentialForLink(setDidHint);
+      await api("/api/auth/did/link", { method: "POST", body: JSON.stringify(proof) });
+      await refresh();
+      await loadProfile();
+      setLinkNote("Credencial CiGo vinculada a tu cuenta.");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "No se pudo vincular CiGo");
+    } finally {
+      setDidBusy(false);
+    }
+  }
 
   async function saveNickname() {
     setNicknameBusy(true);
@@ -1210,6 +1269,57 @@ export function ProfilePage() {
       {error ? <p role="alert" className="text-sm text-brick">{error}</p> : null}
       {profile ? (
         <>
+          <section className="rounded-[2rem] border border-line bg-card px-5 py-4">
+            <h2 className="type-h2 text-pine">Cuenta y accesos</h2>
+            <p className="mt-1 text-sm text-ink/70">
+              Puedes entrar con Google, con tu DID de Aura o con tu credencial CiGo. Vincula ambos para conservar pedidos y lealtad.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/45">Google</p>
+                {actor?.googleLinked ? (
+                  <p className="mt-2 text-sm text-moss">Vinculado</p>
+                ) : (
+                  <div className="mt-2">
+                    <GoogleLinkButton onCredential={(credential) => void linkGoogle(credential)} />
+                    {googleBusy ? <p className="mt-1 text-xs text-ink/55">Vinculando…</p> : null}
+                  </div>
+                )}
+              </div>
+              <div className="rounded-2xl border border-line bg-paper px-3 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/45">DID / Aura</p>
+                {actor?.did ? (
+                  <p className="mt-2 break-all font-mono text-xs text-ink/65">{actor.did}</p>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="rounded-xl border border-pine px-3 py-2 text-xs font-semibold text-pine disabled:opacity-40"
+                      disabled={didBusy}
+                      onClick={() => void linkDid()}
+                    >
+                      {didBusy ? "Firmando…" : "Vincular con Aura"}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-xl border border-line px-3 py-2 text-xs disabled:opacity-40"
+                      disabled={didBusy}
+                      onClick={() => void linkCigo()}
+                    >
+                      Usar credencial CiGo
+                    </button>
+                  </div>
+                )}
+                {didHint ? <p className="mt-2 text-xs text-pine">{didHint}</p> : null}
+              </div>
+            </div>
+            {linkNote ? <p className="mt-3 text-sm text-moss">{linkNote}</p> : null}
+            {linkError ? <p role="alert" className="mt-2 text-sm text-brick">{linkError}</p> : null}
+            <p className="mt-3 text-xs text-ink/50">
+              Método de esta sesión:{" "}
+              {actor?.authMethod === "GOOGLE" ? "Google" : actor?.authMethod === "DID" ? "DID" : "Correo y contraseña"}.
+            </p>
+          </section>
           <ClientAccountBanner card={profile.loyalty} promotions={profile.promotions ?? []} />
           <section className="rounded-[2rem] border border-line bg-card px-5 py-4">
             <h2 className="type-h2 text-pine">Nombre público</h2>

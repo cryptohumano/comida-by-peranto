@@ -72,7 +72,7 @@ export function allowed(actor: Actor | null, permission: string) {
   return isRole(actor.role) && can(actor.role, key);
 }
 
-const PLATFORM = new Set(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO"]);
+const PLATFORM = new Set(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"]);
 
 export function platformDid(actor: Actor | null) {
   return Boolean(actor && actor.authMethod === "DID" && actor.did && PLATFORM.has(actor.role));

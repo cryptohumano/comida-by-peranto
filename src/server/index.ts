@@ -161,7 +161,7 @@ import {
   parseDid,
   recoverSigner,
 } from "../domain/peranto.ts";
-import { can, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
+import { can, isReadOnlyRole, isRole, isStaffRole, permissionMatrix, permissionsFor, type Permission, type Role } from "../domain/permissions.ts";
 import { assignCustomer, ensureCustomer, ensureProgram, loginActorFromDid, loyaltyCard, monthKey } from "../domain/loyalty.ts";
 import {
   activePromotionsByItem,
@@ -253,7 +253,7 @@ const PAY = new Set(["CASH", "CARD", "TRANSFER"]);
 const PAY_WITH = new Set(["CAJA", "BANCO", "CREDITO", "RESERVA"]);
 const KINDS = new Set(["INSUMO", "PRODUCTO"]);
 const UNITS = new Set(["KG", "G", "L", "ML", "PZA"]);
-const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO"]);
+const PLATFORM = new Set<Role>(["ADMIN", "CONTADOR", "OPERADOR", "CAJERO", "AUDITOR"]);
 let maintenanceMode = env.maintenanceMode;
 
 type Actor = NonNullable<Awaited<ReturnType<typeof actorFromRequest>>>;
@@ -757,6 +757,9 @@ async function requireActor(c: Context, permission: Permission) {
   const actor = await actorFromRequest(c);
   if (!actor) throw new AppError("No autenticado", 401);
   if (!can(actor.role, permission)) throw new AppError("No tienes permiso para esto", 403);
+  if (isReadOnlyRole(actor.role) && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    throw new AppError("El rol de auditoría es de solo lectura", 403);
+  }
   return actor;
 }
 
@@ -764,7 +767,7 @@ async function requirePlatformDid(c: Context) {
   const session = await openSession(c);
   if (!session) throw new AppError("No autenticado", 401);
   if (session.authMethod !== "DID" || !session.actor.did || !PLATFORM.has(session.actor.role)) {
-    throw new AppError("Entra con el DID de administración, caja, horno o contabilidad", 403);
+    throw new AppError("Entra con el DID de administración, caja, horno, contabilidad o auditoría", 403);
   }
   return session.actor;
 }
@@ -1615,13 +1618,13 @@ app.put("/api/items/:id/recipe", async (c) => {
 });
 
 app.get("/api/suppliers", async (c) => {
-  await requireActor(c, "purchases.manage");
+  await requireActor(c, "purchases.read");
   const suppliers = await db.orm.public.Supplier.orderBy((supplier) => supplier.name.asc()).all();
   return c.json({ suppliers });
 });
 
 app.get("/api/purchases/otros-insumo", async (c) => {
-  await requireActor(c, "purchases.manage");
+  await requireActor(c, "purchases.read");
   const item = await ensureOtrosInsumo();
   if (!item.active) {
     throw new AppError("Los gastos sueltos se registran en Finanzas > Movimiento express > Gasto.");
@@ -1660,7 +1663,7 @@ app.post("/api/suppliers", async (c) => {
 });
 
 app.get("/api/purchases", async (c) => {
-  await requireActor(c, "purchases.manage");
+  await requireActor(c, "purchases.read");
   const purchases = await db.orm.public.Purchase.include("supplier", (supplier) =>
     supplier.select("id", "name"),
   )
@@ -2501,7 +2504,7 @@ app.post("/api/ledger/entries", async (c) => {
 });
 
 app.get("/api/users", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const users = await db.orm.public.Actor.select(
     "id",
     "displayName",
@@ -2727,7 +2730,7 @@ app.get("/api/audit/reconcile", async (c) => {
 });
 
 app.get("/api/admin/beta-interest", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const rows = await db.orm.public.BetaInterest.orderBy((row) => row.createdAt.desc()).all();
   return c.json({
     total: rows.length,
@@ -2749,7 +2752,7 @@ app.get("/api/admin/beta-interest", async (c) => {
 });
 
 app.get("/api/admin/reviews", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const rows = await db.orm.public.ItemReview
     .include("item", (item) => item.select("name", "sku"))
     .include("customer", (customer) => customer.select("displayName", "email", "nickname"))
@@ -2815,7 +2818,7 @@ app.delete("/api/admin/reviews/:id", async (c) => {
 });
 
 app.get("/api/permissions", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   return c.json({ matrix: permissionMatrix() });
 });
 
@@ -3498,7 +3501,7 @@ app.get("/api/me/visits", async (c) => {
 });
 
 app.get("/api/loyalty/program", async (c) => {
-  await requireActor(c, "catalog.manage");
+  await requireActor(c, "catalog.read");
   const program = await db.transaction((tx) => ensureProgram(tx));
   return c.json({ program });
 });
@@ -3534,7 +3537,7 @@ function promotionPayload(row: {
 }
 
 app.get("/api/promotions", async (c) => {
-  await requireActor(c, "catalog.manage");
+  await requireActor(c, "catalog.read");
   const rows = await db.orm.public.Promotion.orderBy((row) => row.startsAt.desc())
     .include("item", (item) => item.select("name", "sku", "priceCents"))
     .all();
@@ -3974,7 +3977,7 @@ app.get("/api/orders/catalog", async (c) => {
 });
 
 app.get("/api/orders/config", async (c) => {
-  await requireActor(c, "orders.settings");
+  await requireActor(c, "orders.settings.read");
   return c.json(await orderConfig());
 });
 
@@ -4591,7 +4594,7 @@ app.put("/api/shop", async (c) => {
 });
 
 app.get("/api/settings", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const settings = await db.orm.public.ShopSettings.where({ id: "shop" }).first();
   const secrets = await loadSecrets();
   const channel = settings?.notifyChannel ?? env.notifyChannel;
@@ -4773,7 +4776,7 @@ app.post("/api/telegram/webhook", async (c) => {
 });
 
 app.get("/api/admin/backup", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const backup = await shopBackup();
   const day = backup.exportedAt.slice(0, 10);
   return c.body(JSON.stringify(backup), 200, {
@@ -4800,7 +4803,7 @@ app.post("/api/admin/restore", async (c) => {
 });
 
 app.get("/api/issuer", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   let account: { did: string; address: string; pas: string; mxnz: string } | null = null;
   try {
     account = await serviceTreasury();
@@ -4873,7 +4876,7 @@ app.post("/api/issuer/nodes/confirm", async (c) => {
 });
 
 app.get("/api/issuer/brand", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const row = await db.orm.public.ShopBrand.where({ id: "shop" }).first();
   return c.json({
     logo: row?.logo ?? "",
@@ -5186,7 +5189,7 @@ app.post("/api/entrega/lista", async (c) => {
 });
 
 app.get("/api/crm", async (c) => {
-  await requireActor(c, "users.manage");
+  await requireActor(c, "users.read");
   const key = monthKey();
   const [people, credentials, sales, stamps] = await Promise.all([
     db.orm.public.Actor.where({ role: "CLIENTE" }).orderBy((person) => person.displayName.asc()).all(),

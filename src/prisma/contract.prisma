@@ -8,6 +8,7 @@ enum actor_role {
   CAJERO    = "CAJERO"
   PEDIDOS   = "PEDIDOS"
   REPARTIDOR = "REPARTIDOR"
+  AUDITOR   = "AUDITOR"
   CLIENTE   = "CLIENTE"
 }
 

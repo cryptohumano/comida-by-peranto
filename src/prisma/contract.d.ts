@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'ab341912718eba93ed017cfc939ca61958de166d9f07e3928073f4b2b5bb6f54'>;
+  StorageHashBase<'df8c6e993213706f95e747c48732b730b61973dab6918e606001b87e3d7b0503'>;
 export type ExecutionHash =
   ExecutionHashBase<'8fa1d325fd7882006cece25ca78651526d74b715373ce470a9ef3e5a4311f161'>;
 export type ProfileHash =
@@ -287,9 +287,23 @@ type FieldTypeOverrides = {
       readonly Actor: {
         readonly role: {
           readonly output:
-            'ADMIN' | 'CONTADOR' | 'OPERADOR' | 'CAJERO' | 'PEDIDOS' | 'REPARTIDOR' | 'CLIENTE';
+            | 'ADMIN'
+            | 'CONTADOR'
+            | 'OPERADOR'
+            | 'CAJERO'
+            | 'PEDIDOS'
+            | 'REPARTIDOR'
+            | 'AUDITOR'
+            | 'CLIENTE';
           readonly input:
-            'ADMIN' | 'CONTADOR' | 'OPERADOR' | 'CAJERO' | 'PEDIDOS' | 'REPARTIDOR' | 'CLIENTE';
+            | 'ADMIN'
+            | 'CONTADOR'
+            | 'OPERADOR'
+            | 'CAJERO'
+            | 'PEDIDOS'
+            | 'REPARTIDOR'
+            | 'AUDITOR'
+            | 'CLIENTE';
         };
         readonly status: {
           readonly output: 'ACTIVE' | 'SUSPENDED';
@@ -504,9 +518,23 @@ type ColumnTypeOverrides = {
     readonly Actor: {
       readonly role: {
         readonly output:
-          'ADMIN' | 'CONTADOR' | 'OPERADOR' | 'CAJERO' | 'PEDIDOS' | 'REPARTIDOR' | 'CLIENTE';
+          | 'ADMIN'
+          | 'CONTADOR'
+          | 'OPERADOR'
+          | 'CAJERO'
+          | 'PEDIDOS'
+          | 'REPARTIDOR'
+          | 'AUDITOR'
+          | 'CLIENTE';
         readonly input:
-          'ADMIN' | 'CONTADOR' | 'OPERADOR' | 'CAJERO' | 'PEDIDOS' | 'REPARTIDOR' | 'CLIENTE';
+          | 'ADMIN'
+          | 'CONTADOR'
+          | 'OPERADOR'
+          | 'CAJERO'
+          | 'PEDIDOS'
+          | 'REPARTIDOR'
+          | 'AUDITOR'
+          | 'CLIENTE';
       };
       readonly status: {
         readonly output: 'ACTIVE' | 'SUSPENDED';
@@ -6132,6 +6160,7 @@ type ContractBase = Omit<
                 'CAJERO',
                 'PEDIDOS',
                 'REPARTIDOR',
+                'AUDITOR',
                 'CLIENTE',
               ];
             };
@@ -10396,6 +10425,7 @@ type ContractBase = Omit<
               { readonly name: 'CAJERO'; readonly value: 'CAJERO' },
               { readonly name: 'PEDIDOS'; readonly value: 'PEDIDOS' },
               { readonly name: 'REPARTIDOR'; readonly value: 'REPARTIDOR' },
+              { readonly name: 'AUDITOR'; readonly value: 'AUDITOR' },
               { readonly name: 'CLIENTE'; readonly value: 'CLIENTE' },
             ];
           };
@@ -10628,6 +10658,7 @@ type ContractBase = Omit<
             { readonly name: 'CAJERO'; readonly value: 'CAJERO' },
             { readonly name: 'PEDIDOS'; readonly value: 'PEDIDOS' },
             { readonly name: 'REPARTIDOR'; readonly value: 'REPARTIDOR' },
+            { readonly name: 'AUDITOR'; readonly value: 'AUDITOR' },
             { readonly name: 'CLIENTE'; readonly value: 'CLIENTE' },
           ];
           readonly actor_status: readonly [

@@ -2255,12 +2255,22 @@ app.get("/api/production", async (c) => {
 app.post("/api/production", async (c) => {
   const actor = await requireActor(c, "production.run");
   const body = await readJson(c);
+  const rawChoices = body.choices;
+  const choices =
+    rawChoices && typeof rawChoices === "object" && !Array.isArray(rawChoices)
+      ? Object.fromEntries(
+          Object.entries(rawChoices as Record<string, unknown>)
+            .filter(([, value]) => typeof value === "string" && value.trim())
+            .map(([key, value]) => [key, (value as string).trim()]),
+        )
+      : undefined;
   const result = await db.transaction((tx) =>
     produce(tx, {
       productId: entityId(body.productId, "Producto"),
       qtyMilli: assertInt(body.qtyMilli, "Cantidad"),
       actorId: actor.id,
       note: optionalText(body.note),
+      ...(choices ? { choices } : {}),
     }),
   );
   return c.json(result, 201);

@@ -16,12 +16,13 @@ la opción más cara, sin importar cuál se consuma.
 
 ## Cómo se produce
 
-- La disponibilidad de la línea es la **suma** de las existencias de todas las
-  opciones: si no hay blanca pero hay russel, la producción continúa.
-- Se consume primero el ingrediente principal y luego las alternativas, en el
-  orden en que aparecen.
-- Si entre todas las opciones no se cubre la cantidad necesaria, la producción
-  se bloquea y muestra la existencia sumada contra lo que falta.
+- El horno muestra las opciones de la línea y te deja **elegir cuál usar en ese
+  lote**. Por defecto propone la principal o la primera que tenga existencia
+  suficiente.
+- La opción elegida debe tener existencia suficiente. Si no, puedes cambiarla
+  antes de hornear.
+- Si la API no recibe una selección, se usa la principal y, si falta, se reparte
+  entre las alternativas en orden.
 
 ## Costos
 
@@ -30,6 +31,13 @@ la opción más cara, sin importar cuál se consuma.
 - **Costo real de producción y contabilidad:** usa el costo del ingrediente que
   realmente se consumió. Los libros siguen cuadrando y la utilidad refleja el
   ahorro cuando se usa la papa más barata.
+
+## Tamaños y productos
+
+Las alternativas se eligen por producto. Si la Russel es pequeña (~150 g), úsala
+como alternativa solo en los productos que sí llevan papa pequeña, por ejemplo
+Papa Estudiante. Para Saitama o Ayanami deja la papa grande como principal y no
+ofrezcas la Russel, o el horno podría usarla en una pieza que no corresponde.
 
 ## Requisitos
 

@@ -908,7 +908,7 @@ export function CatalogBoard({
               </div>
               <p className="text-sm text-ink/70">Receta por cada {unitChoice(editUnit).name.toLowerCase()}</p>
               <p className="text-xs text-ink/50">
-                Una línea puede tener alternativas del mismo tipo de unidad. La producción usa la que haya y el
+                Una línea puede tener alternativas del mismo tipo de unidad. En el horno eliges cuál usar y el
                 costo de receta toma la más cara.
               </p>
               {recipe.map((line, index) => {

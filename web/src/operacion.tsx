@@ -91,6 +91,13 @@ const ADJUST_NAME: Record<string, string> = {
   OTHER: "Otro",
 };
 
+type RecipePreviewOption = {
+  id: string;
+  name: string;
+  unit: string;
+  stockMilli: number;
+};
+
 type RecipePreviewLine = {
   ingredientId: string;
   name: string;
@@ -98,7 +105,15 @@ type RecipePreviewLine = {
   needMilli: number;
   haveMilli: number;
   ok: boolean;
-  options: { id: string; name: string; unit: string; stockMilli: number }[];
+  selectedId: string;
+  selectedName: string;
+  options: RecipePreviewOption[];
+};
+
+type RecipeBaseLine = {
+  ingredientId: string;
+  qtyMilli: number;
+  options: RecipePreviewOption[];
 };
 
 const WASTE_REASONS = [
@@ -193,7 +208,8 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   const [productId, setProductId] = useState("");
   const [pieceCount, setPieceCount] = useState(1);
   const [prodNote, setProdNote] = useState("");
-  const [recipeLines, setRecipeLines] = useState<RecipePreviewLine[]>([]);
+  const [recipeBase, setRecipeBase] = useState<RecipeBaseLine[]>([]);
+  const [recipeChoices, setRecipeChoices] = useState<Record<string, string>>({});
 
   const [wasteId, setWasteId] = useState("");
   const [wasteReason, setWasteReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("SPOILAGE");
@@ -222,13 +238,37 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   const canCatalog = allowed(actor, "catalog.manage");
   const canPurchases = allowed(actor, "purchases.manage");
 
+  const recipeLines = useMemo<RecipePreviewLine[]>(
+    () =>
+      recipeBase.map((line) => {
+        const needMilli = line.qtyMilli * pieceCount;
+        const requested = recipeChoices[line.ingredientId];
+        const selected =
+          line.options.find((option) => option.id === requested) ??
+          line.options.find((option) => option.stockMilli >= needMilli) ??
+          line.options[0];
+        return {
+          ingredientId: line.ingredientId,
+          name: line.options.map((option) => option.name).join(" o ") || "Insumo",
+          unit: selected?.unit ?? "PZA",
+          needMilli,
+          haveMilli: selected?.stockMilli ?? 0,
+          ok: Boolean(selected) && (selected?.stockMilli ?? 0) >= needMilli,
+          selectedId: selected?.id ?? "",
+          selectedName: selected?.name ?? "Insumo",
+          options: line.options,
+        };
+      }),
+    [recipeBase, pieceCount, recipeChoices],
+  );
+
   const shortages = useMemo(
     () =>
       recipeLines
         .filter((line) => !line.ok)
         .map(
           (line) =>
-            `${line.name}: hay ${stockLabel(line.haveMilli, line.unit)}, se necesitan ${stockLabel(line.needMilli, line.unit)}`,
+            `${line.selectedName}: hay ${stockLabel(line.haveMilli, line.unit)}, se necesitan ${stockLabel(line.needMilli, line.unit)}`,
         ),
     [recipeLines],
   );
@@ -325,8 +365,12 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
   }, [items]);
 
   useEffect(() => {
-    if (!productId || !selectedProduct?.hasRecipe || pieceCount <= 0) {
-      setRecipeLines([]);
+    setRecipeChoices({});
+  }, [productId]);
+
+  useEffect(() => {
+    if (!productId || !selectedProduct?.hasRecipe) {
+      setRecipeBase([]);
       return;
     }
     api<{ lines: { ingredientId: string; qtyMilli: number; alternatives?: { ingredientId: string }[] }[] }>(`/api/items/${productId}/recipe`)
@@ -336,15 +380,9 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
           const options = optionIds
             .map((id) => items.find((row) => row.id === id))
             .filter((row): row is Item => Boolean(row));
-          const needMilli = line.qtyMilli * pieceCount;
-          const haveMilli = options.reduce((sum, option) => sum + option.stockMilli, 0);
           return {
             ingredientId: line.ingredientId,
-            name: options.map((option) => option.name).join(" o ") || "Insumo",
-            unit: options[0]?.unit ?? "PZA",
-            needMilli,
-            haveMilli,
-            ok: options.length > 0 && haveMilli >= needMilli,
+            qtyMilli: line.qtyMilli,
             options: options.map((option) => ({
               id: option.id,
               name: option.name,
@@ -353,10 +391,10 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
             })),
           };
         });
-        setRecipeLines(lines);
+        setRecipeBase(lines);
       })
-      .catch(() => setRecipeLines([]));
-  }, [productId, pieceCount, items, selectedProduct?.hasRecipe]);
+      .catch(() => setRecipeBase([]));
+  }, [productId, items, selectedProduct?.hasRecipe]);
 
   const stockRows = useMemo(() => {
     let rows = items.filter((item) => item.active);
@@ -405,16 +443,23 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
     setBusy(true);
     setError("");
     try {
+      const choices = Object.fromEntries(
+        recipeLines
+          .filter((line) => line.options.length > 1 && line.selectedId)
+          .map((line) => [line.ingredientId, line.selectedId]),
+      );
       await api("/api/production", {
         method: "POST",
         body: JSON.stringify({
           productId,
           qtyMilli: pieces(String(pieceCount)),
           ...(prodNote.trim() ? { note: prodNote.trim() } : {}),
+          ...(Object.keys(choices).length ? { choices } : {}),
         }),
       });
       setPieceCount(1);
       setProdNote("");
+      setRecipeChoices({});
       toast.ok(`+${pieceCount} ${selectedProduct?.name ?? "producto"}`);
       await load();
     } catch (err) {
@@ -661,25 +706,51 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                 <h3 className="text-xs font-semibold tracking-wide text-ink/50 uppercase">
                   Receta · {pieceCount} {pieceCount === 1 ? "pieza" : "piezas"}
                 </h3>
+                <p className="mt-1 text-[11px] text-ink/50">
+                  Si una línea tiene alternativas, elige la que vas a usar en este lote.
+                </p>
                 <ul className="mt-2 space-y-1.5">
                   {recipeLines.map((line) => (
                     <li
                       key={line.ingredientId}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm ${
+                      className={`rounded-lg px-2 py-2 text-sm ${
                         line.ok ? "bg-[#e7f2ea]/80 text-ink" : "bg-brick/10 text-brick"
                       }`}
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{line.name}</span>
-                        {line.options.length > 1 ? (
-                          <span className="text-[11px] text-ink/50">Se usa la que haya disponible</span>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 text-xs tabular-nums">
-                        {stockLabel(line.haveMilli, line.unit)}
-                        <span className="text-ink/60"> / </span>
-                        {stockLabel(line.needMilli, line.unit)}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{line.name}</span>
+                          {line.options.length > 1 ? (
+                            <span className="text-[11px] text-ink/50">Se usará: {line.selectedName}</span>
+                          ) : null}
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums">
+                          {stockLabel(line.haveMilli, line.unit)}
+                          <span className="text-ink/60"> / </span>
+                          {stockLabel(line.needMilli, line.unit)}
+                        </span>
+                      </div>
+                      {line.options.length > 1 ? (
+                        <label className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink/60">
+                          Usar para este lote
+                          <select
+                            className="min-w-0 flex-1 rounded-lg border border-line bg-white px-2 py-1 text-xs text-ink"
+                            value={line.selectedId}
+                            onChange={(event) =>
+                              setRecipeChoices((current) => ({
+                                ...current,
+                                [line.ingredientId]: event.target.value,
+                              }))
+                            }
+                          >
+                            {line.options.map((option) => (
+                              <option key={option.id} value={option.id}>
+                                {option.name} · {stockLabel(option.stockMilli, option.unit)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

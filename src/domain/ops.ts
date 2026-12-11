@@ -265,7 +265,13 @@ function formatStock(milli: number, unit: string) {
 
 export async function produce(
   tx: Tx,
-  input: { productId: string; qtyMilli: number; actorId: ActorId; note?: string },
+  input: {
+    productId: string;
+    qtyMilli: number;
+    actorId: ActorId;
+    note?: string;
+    choices?: Record<string, string>;
+  },
 ) {
   if (input.qtyMilli <= 0 || input.qtyMilli % 1000 !== 0) {
     throw new AppError("La producción se registra en piezas enteras");
@@ -289,10 +295,17 @@ export async function produce(
 
   const groups = recipe
     .map((line) => ({
+      primaryId: line.ingredientId,
       qtyMilli: line.qtyMilli * units,
       options: [line.ingredientId, ...(alternativesByLine.get(line.id) ?? [])],
     }))
     .sort((a, b) => a.options[0].localeCompare(b.options[0]));
+  if (input.choices) {
+    const known = new Set(groups.map((group) => group.primaryId));
+    for (const key of Object.keys(input.choices)) {
+      if (!known.has(key)) throw new AppError("La selección de ingredientes no corresponde a la receta");
+    }
+  }
   const optionIds = [...new Set(groups.flatMap((group) => group.options))].sort();
   const locked = new Map<string, Awaited<ReturnType<typeof lockItem>>>();
   for (const id of optionIds) locked.set(id, await lockItem(tx, id));
@@ -304,6 +317,22 @@ export async function produce(
     if (!options.length) continue;
     const available = options.reduce((sum, ingredient) => sum + ingredient.stockMilli, 0);
     const unit = options[0].unit;
+    const requested = input.choices?.[group.primaryId];
+    if (requested) {
+      if (!group.options.includes(requested)) {
+        throw new AppError("La opción elegida no pertenece a la receta");
+      }
+      const chosen = locked.get(requested);
+      if (!chosen) throw new AppError("No se encontró el ingrediente elegido");
+      if (chosen.stockMilli < group.qtyMilli) {
+        shortages.push(
+          `${chosen.name} (hay ${formatStock(chosen.stockMilli, chosen.unit)}, se necesitan ${formatStock(group.qtyMilli, chosen.unit)})`,
+        );
+      } else {
+        allocations.push({ ingredient: chosen, qtyMilli: group.qtyMilli });
+      }
+      continue;
+    }
     const allocation = allocateRecipeOptions(
       group.qtyMilli,
       options.map((ingredient) => ({ id: ingredient.id, stockMilli: ingredient.stockMilli })),

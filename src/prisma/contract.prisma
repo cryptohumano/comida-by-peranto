@@ -441,6 +441,7 @@ model Item {
   imageRev      Int          @default(0)
   recipeUses    RecipeLine[] @relation("RecipeProduct")
   recipeOf      RecipeLine[] @relation("RecipeIngredient")
+  recipeAlternatives RecipeAlternative[] @relation("RecipeAlternativeIngredient")
   purchaseLines PurchaseLine[]
   batchOutputs  ProductionBatch[]
   consumptions  ProductionLine[]
@@ -484,8 +485,21 @@ model RecipeLine {
   ingredientId Uuid
   ingredient   Item @relation("RecipeIngredient", fields: [ingredientId], references: [id])
   qtyMilli     Int
+  alternatives RecipeAlternative[]
 
   @@unique([productId, ingredientId])
+  @@index([ingredientId])
+}
+
+model RecipeAlternative {
+  id           Uuid       @id @onCreate(uuid(7))
+  recipeLineId Uuid
+  recipeLine   RecipeLine @relation(fields: [recipeLineId], references: [id], onDelete: Cascade)
+  ingredientId Uuid
+  ingredient   Item       @relation("RecipeAlternativeIngredient", fields: [ingredientId], references: [id])
+  sortOrder    Int        @default(0)
+
+  @@unique([recipeLineId, ingredientId])
   @@index([ingredientId])
 }
 

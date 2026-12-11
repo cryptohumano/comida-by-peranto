@@ -4,6 +4,7 @@ import { db } from "../prisma/db.ts";
 import { WASTE_LABELS, type WasteReason } from "./waste.ts";
 import { commitLoyalty, planLoyalty, releaseLoyalty } from "./loyalty.ts";
 import { blendCost, lineValue } from "./money.ts";
+import { allocateRecipeOptions } from "./recipes.ts";
 import { activePromotionsByItem, effectiveUnitPriceCents } from "./promotions.ts";
 import { channelPriceCents, netCents, type SalesChannel } from "./sales-channel.ts";
 
@@ -274,20 +275,49 @@ export async function produce(
   if (product.kind !== "PRODUCTO") throw new AppError("Solo se producen productos terminados");
   const recipe = await tx.orm.public.RecipeLine.where({ productId: product.id }).all();
   if (!recipe.length) throw new AppError("El producto no tiene receta");
+  const alternatives = await tx.orm.public.RecipeAlternative.where((row) =>
+    row.recipeLineId.in(recipe.map((line) => line.id)),
+  )
+    .orderBy((row) => row.sortOrder.asc())
+    .all();
+  const alternativesByLine = new Map<string, string[]>();
+  for (const alternative of alternatives) {
+    const list = alternativesByLine.get(alternative.recipeLineId) ?? [];
+    list.push(alternative.ingredientId);
+    alternativesByLine.set(alternative.recipeLineId, list);
+  }
 
-  const needs = recipe
-    .map((line) => ({ itemId: line.ingredientId, qtyMilli: line.qtyMilli * units }))
-    .sort((a, b) => a.itemId.localeCompare(b.itemId));
+  const groups = recipe
+    .map((line) => ({
+      qtyMilli: line.qtyMilli * units,
+      options: [line.ingredientId, ...(alternativesByLine.get(line.id) ?? [])],
+    }))
+    .sort((a, b) => a.options[0].localeCompare(b.options[0]));
+  const optionIds = [...new Set(groups.flatMap((group) => group.options))].sort();
+  const locked = new Map<string, Awaited<ReturnType<typeof lockItem>>>();
+  for (const id of optionIds) locked.set(id, await lockItem(tx, id));
 
-  const staged: { ingredient: Awaited<ReturnType<typeof lockItem>>; qtyMilli: number }[] = [];
   const shortages: string[] = [];
-  for (const need of needs) {
-    const ingredient = await lockItem(tx, need.itemId);
-    staged.push({ ingredient, qtyMilli: need.qtyMilli });
-    if (ingredient.stockMilli < need.qtyMilli) {
+  const allocations: { ingredient: Awaited<ReturnType<typeof lockItem>>; qtyMilli: number }[] = [];
+  for (const group of groups) {
+    const options = group.options.map((id) => locked.get(id)!).filter(Boolean);
+    if (!options.length) continue;
+    const available = options.reduce((sum, ingredient) => sum + ingredient.stockMilli, 0);
+    const unit = options[0].unit;
+    const allocation = allocateRecipeOptions(
+      group.qtyMilli,
+      options.map((ingredient) => ({ id: ingredient.id, stockMilli: ingredient.stockMilli })),
+    );
+    if (!allocation) {
+      const names = options.map((ingredient) => ingredient.name).join(" o ");
       shortages.push(
-        `${ingredient.name} (hay ${formatStock(ingredient.stockMilli, ingredient.unit)}, se necesitan ${formatStock(need.qtyMilli, ingredient.unit)})`,
+        `${names} (hay ${formatStock(available, unit)}, se necesitan ${formatStock(group.qtyMilli, unit)})`,
       );
+      continue;
+    }
+    for (const row of allocation) {
+      const ingredient = locked.get(row.id);
+      if (ingredient) allocations.push({ ingredient, qtyMilli: row.qtyMilli });
     }
   }
   if (shortages.length) {
@@ -298,7 +328,7 @@ export async function produce(
 
   let cost = 0;
   const consumptions: { itemId: string; qtyMilli: number; unitCostCents: number }[] = [];
-  for (const { ingredient, qtyMilli } of staged) {
+  for (const { ingredient, qtyMilli } of allocations) {
     const taken = consume(ingredient, qtyMilli);
     cost += taken.value;
     await tx.orm.public.Item.where({ id: ingredient.id }).update({ stockMilli: taken.stockMilli });
@@ -962,10 +992,16 @@ async function recipeDependsOn(tx: Tx, productId: string, targetId: string, seen
   if (seen.has(productId)) return false;
   seen.add(productId);
   const rows = await tx.orm.public.RecipeLine.where({ productId }).all();
+  const alternatives = rows.length
+    ? await tx.orm.public.RecipeAlternative.where((row) => row.recipeLineId.in(rows.map((line) => line.id))).all()
+    : [];
   for (const row of rows) {
-    const ingredient = await tx.orm.public.Item.where({ id: row.ingredientId }).first();
-    if (ingredient?.kind === "PRODUCTO" && (await recipeDependsOn(tx, ingredient.id, targetId, seen))) {
-      return true;
+    const ids = [row.ingredientId, ...alternatives.filter((alt) => alt.recipeLineId === row.id).map((alt) => alt.ingredientId)];
+    for (const id of ids) {
+      const ingredient = await tx.orm.public.Item.where({ id }).first();
+      if (ingredient?.kind === "PRODUCTO" && (await recipeDependsOn(tx, ingredient.id, targetId, seen))) {
+        return true;
+      }
     }
   }
   return false;
@@ -973,7 +1009,11 @@ async function recipeDependsOn(tx: Tx, productId: string, targetId: string, seen
 
 export async function replaceRecipe(
   tx: Tx,
-  input: { productId: string; actorId: ActorId; lines: { ingredientId: string; qtyMilli: number }[] },
+  input: {
+    productId: string;
+    actorId: ActorId;
+    lines: { ingredientId: string; qtyMilli: number; alternatives?: string[] }[];
+  },
 ) {
   const product = await lockItem(tx, input.productId);
   if (product.kind !== "PRODUCTO") throw new AppError("La receta es de un producto");
@@ -991,20 +1031,47 @@ export async function replaceRecipe(
     if (ingredient.kind === "PRODUCTO" && (await recipeDependsOn(tx, ingredient.id, product.id))) {
       throw new AppError("La receta se referencia a sí misma");
     }
+    for (const alternativeId of line.alternatives ?? []) {
+      if (alternativeId === product.id) throw new AppError("Un producto no puede llevarse a sí mismo");
+      if (seen.has(alternativeId)) throw new AppError("Ingrediente o alternativa repetida en la receta");
+      seen.add(alternativeId);
+      const alternative = await tx.orm.public.Item.where({ id: alternativeId }).first();
+      const alternativeValid =
+        alternative?.kind === "INSUMO" || (alternative?.kind === "PRODUCTO" && alternative.component);
+      if (!alternative || !alternativeValid) {
+        throw new AppError("Las alternativas solo usan insumos o productos componente");
+      }
+      if (alternative.unit !== ingredient.unit) {
+        throw new AppError("La alternativa debe usar la misma unidad que el ingrediente");
+      }
+      if (alternative.kind === "PRODUCTO" && (await recipeDependsOn(tx, alternative.id, product.id))) {
+        throw new AppError("La receta se referencia a sí misma");
+      }
+    }
   }
   await tx.orm.public.RecipeLine.where({ productId: product.id }).deleteAll();
   for (const line of input.lines) {
-    await tx.orm.public.RecipeLine.create({
+    const created = await tx.orm.public.RecipeLine.create({
       productId: product.id,
       ingredientId: line.ingredientId,
       qtyMilli: line.qtyMilli,
     });
+    for (const [index, alternativeId] of (line.alternatives ?? []).entries()) {
+      await tx.orm.public.RecipeAlternative.create({
+        recipeLineId: created.id,
+        ingredientId: alternativeId,
+        sortOrder: index,
+      });
+    }
   }
   await audit(tx, {
     actorId: input.actorId,
     action: "catalog.recipe",
     entity: "Item",
     entityId: product.id,
-    detail: { lines: input.lines.length },
+    detail: {
+      lines: input.lines.length,
+      alternatives: input.lines.reduce((sum, line) => sum + (line.alternatives?.length ?? 0), 0),
+    },
   });
 }

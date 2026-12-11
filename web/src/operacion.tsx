@@ -98,6 +98,7 @@ type RecipePreviewLine = {
   needMilli: number;
   haveMilli: number;
   ok: boolean;
+  options: { id: string; name: string; unit: string; stockMilli: number }[];
 };
 
 const WASTE_REASONS = [
@@ -328,19 +329,28 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
       setRecipeLines([]);
       return;
     }
-    api<{ lines: { ingredientId: string; qtyMilli: number }[] }>(`/api/items/${productId}/recipe`)
+    api<{ lines: { ingredientId: string; qtyMilli: number; alternatives?: { ingredientId: string }[] }[] }>(`/api/items/${productId}/recipe`)
       .then((data) => {
         const lines = data.lines.map((line) => {
-          const ing = items.find((row) => row.id === line.ingredientId);
+          const optionIds = [line.ingredientId, ...(line.alternatives ?? []).map((alternative) => alternative.ingredientId)];
+          const options = optionIds
+            .map((id) => items.find((row) => row.id === id))
+            .filter((row): row is Item => Boolean(row));
           const needMilli = line.qtyMilli * pieceCount;
-          const haveMilli = ing?.stockMilli ?? 0;
+          const haveMilli = options.reduce((sum, option) => sum + option.stockMilli, 0);
           return {
             ingredientId: line.ingredientId,
-            name: ing?.name ?? "Insumo",
-            unit: ing?.unit ?? "PZA",
+            name: options.map((option) => option.name).join(" o ") || "Insumo",
+            unit: options[0]?.unit ?? "PZA",
             needMilli,
             haveMilli,
-            ok: Boolean(ing) && haveMilli >= needMilli,
+            ok: options.length > 0 && haveMilli >= needMilli,
+            options: options.map((option) => ({
+              id: option.id,
+              name: option.name,
+              unit: option.unit,
+              stockMilli: option.stockMilli,
+            })),
           };
         });
         setRecipeLines(lines);
@@ -659,7 +669,12 @@ export function OperacionPage({ stockOnly }: { stockOnly?: boolean } = {}) {
                         line.ok ? "bg-[#e7f2ea]/80 text-ink" : "bg-brick/10 text-brick"
                       }`}
                     >
-                      <span className="min-w-0 truncate font-medium">{line.name}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{line.name}</span>
+                        {line.options.length > 1 ? (
+                          <span className="text-[11px] text-ink/50">Se usa la que haya disponible</span>
+                        ) : null}
+                      </span>
                       <span className="shrink-0 text-xs tabular-nums">
                         {stockLabel(line.haveMilli, line.unit)}
                         <span className="text-ink/60"> / </span>

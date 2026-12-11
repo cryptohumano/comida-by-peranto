@@ -18,7 +18,7 @@
     "prod:verify": "sh scripts/verify-prod.sh",
     "prod:backup": "sh scripts/backup-prod.sh",
     "did:config": "tsx src/scripts/did-config.ts",
-    "test": "tsx --test src/domain/money.test.ts src/domain/permissions.test.ts src/domain/rate-limit.test.ts src/domain/access.test.ts src/domain/measure.test.ts src/domain/loyalty.test.ts src/domain/merge-policy.test.ts src/domain/promotions.test.ts src/domain/cigo.test.ts src/domain/stats.test.ts src/domain/delivery.test.ts src/domain/clabe.test.ts src/domain/notifications.test.ts src/domain/profit.test.ts src/domain/pey.test.ts src/domain/coverage.test.ts src/domain/sales-channel.test.ts src/domain/assets.test.ts src/domain/finance.test.ts src/domain/projection.test.ts src/domain/expense-categories.test.ts",
+    "test": "tsx --test src/domain/money.test.ts src/domain/permissions.test.ts src/domain/rate-limit.test.ts src/domain/access.test.ts src/domain/measure.test.ts src/domain/loyalty.test.ts src/domain/merge-policy.test.ts src/domain/recipes.test.ts src/domain/promotions.test.ts src/domain/cigo.test.ts src/domain/stats.test.ts src/domain/delivery.test.ts src/domain/clabe.test.ts src/domain/notifications.test.ts src/domain/profit.test.ts src/domain/pey.test.ts src/domain/coverage.test.ts src/domain/sales-channel.test.ts src/domain/assets.test.ts src/domain/finance.test.ts src/domain/projection.test.ts src/domain/expense-categories.test.ts",
     "vendor:sdk": "sh scripts/vendor-peranto-sdk.sh",
     "deploy:railway": "npm run vendor:sdk && railway up --detach",
     "typecheck": "tsc --noEmit",

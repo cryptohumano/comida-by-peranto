@@ -135,6 +135,7 @@ async function insertBuyLines(tx: Tx, purchaseId: string, lines: BuyLine[]) {
   }
 }
 import { assertInt, lineValue } from "../domain/money.ts";
+import { referenceLineCost } from "../domain/recipes.ts";
 import {
   CIGO_LOCATION_WAIVER,
   adjustInventory,
@@ -1561,19 +1562,31 @@ app.get("/api/dashboard", async (c) => {
 app.get("/api/items", async (c) => {
   await requireActor(c, "inventory.read");
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  const [items, pictured, recipes, sales, credentialRows] = await Promise.all([
+  const [items, pictured, recipes, recipeAlternatives, sales, credentialRows] = await Promise.all([
     db.orm.public.Item.orderBy((item) => item.sortOrder.asc()).orderBy((item) => item.name.asc())
       .select("id", "sku", "name", "description", "portion", "kcal", "proteinDg", "fatDg", "carbsDg", "sodiumMg", "allergens", "kind", "unit", "costCents", "priceCents", "deliveryPriceCents", "uberPriceCents", "stockMilli", "minStockMilli", "active", "publicVisible", "seasonal", "eventOnly", "component", "sortOrder", "createdAt")
       .all(),
     picturedRevs(),
     db.orm.public.RecipeLine.all(),
+    db.orm.public.RecipeAlternative.all(),
     db.orm.public.SaleLine.include("sale", (sale) => sale.select("status", "createdAt")).all(),
     db.orm.public.ItemCredentialPrice.orderBy((row) => row.priceCents.asc()).all(),
   ]);
   const costOf = new Map(items.map((item) => [item.id, item.costCents]));
+  const alternativesByLine = new Map<string, string[]>();
+  for (const alternative of recipeAlternatives) {
+    const list = alternativesByLine.get(alternative.recipeLineId) ?? [];
+    list.push(alternative.ingredientId);
+    alternativesByLine.set(alternative.recipeLineId, list);
+  }
   const recipeCost = new Map<string, number>();
   for (const line of recipes) {
-    recipeCost.set(line.productId, (recipeCost.get(line.productId) ?? 0) + lineValue(line.qtyMilli, costOf.get(line.ingredientId) ?? 0));
+    const costs = [
+      costOf.get(line.ingredientId) ?? 0,
+      ...(alternativesByLine.get(line.id) ?? []).map((id) => costOf.get(id) ?? 0),
+    ];
+    const lineCost = referenceLineCost(line.qtyMilli, costs);
+    recipeCost.set(line.productId, (recipeCost.get(line.productId) ?? 0) + lineCost);
   }
   const sold = new Map<string, number>();
   for (const line of sales) {
@@ -1820,15 +1833,16 @@ app.delete("/api/items/:id", async (c) => {
     if (item.stockMilli !== 0) {
       throw new AppError("Todavía tiene existencias. Registra la merma y después se puede borrar.");
     }
-    const [sale, purchase, batch, consumption, waste, ingredient] = await Promise.all([
+    const [sale, purchase, batch, consumption, waste, ingredient, alternativeIngredient] = await Promise.all([
       tx.orm.public.SaleLine.where({ itemId: id }).first(),
       tx.orm.public.PurchaseLine.where({ itemId: id }).first(),
       tx.orm.public.ProductionBatch.where({ productId: id }).first(),
       tx.orm.public.ProductionLine.where({ itemId: id }).first(),
       tx.orm.public.WasteRecord.where({ itemId: id }).first(),
       tx.orm.public.RecipeLine.where({ ingredientId: id }).first(),
+      tx.orm.public.RecipeAlternative.where({ ingredientId: id }).first(),
     ]);
-    if (sale || purchase || batch || consumption || waste || ingredient) {
+    if (sale || purchase || batch || consumption || waste || ingredient || alternativeIngredient) {
       throw new AppError("Ya tiene compras, producción, ventas o recetas. Apaga «Activo en el puesto» para ocultarlo; el historial se queda.");
     }
     await tx.orm.public.RecipeLine.where({ productId: id }).deleteAll();
@@ -1844,7 +1858,19 @@ app.get("/api/items/:id/recipe", async (c) => {
   const lines = await db.orm.public.RecipeLine.where({ productId })
     .include("ingredient", (ingredient) => ingredient.select("id", "name", "sku", "unit"))
     .all();
-  return c.json({ lines });
+  const alternatives = lines.length
+    ? await db.orm.public.RecipeAlternative.where((row) => row.recipeLineId.in(lines.map((line) => line.id)))
+        .orderBy((row) => row.sortOrder.asc())
+        .all()
+    : [];
+  return c.json({
+    lines: lines.map((line) => ({
+      ...line,
+      alternatives: alternatives
+        .filter((alternative) => alternative.recipeLineId === line.id)
+        .map((alternative) => ({ id: alternative.id, ingredientId: alternative.ingredientId })),
+    })),
+  });
 });
 
 app.put("/api/items/:id/recipe", async (c) => {
@@ -1856,6 +1882,9 @@ app.put("/api/items/:id/recipe", async (c) => {
     return {
       ingredientId: text(row.ingredientId, "Insumo"),
       qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+      alternatives: Array.isArray(row.alternatives)
+        ? row.alternatives.map((alternative) => text(alternative, "Alternativa"))
+        : [],
     };
   });
   await db.transaction((tx) =>

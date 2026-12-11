@@ -19,6 +19,7 @@ export async function shopBackup() {
     suppliers,
     items,
     recipes,
+    recipeAlternatives,
     purchases,
     purchaseLines,
     batches,
@@ -44,6 +45,7 @@ export async function shopBackup() {
     db.orm.public.Supplier.all(),
     db.orm.public.Item.all(),
     db.orm.public.RecipeLine.all(),
+    db.orm.public.RecipeAlternative.all(),
     db.orm.public.Purchase.all(),
     db.orm.public.PurchaseLine.all(),
     db.orm.public.ProductionBatch.all(),
@@ -71,6 +73,7 @@ export async function shopBackup() {
     suppliers,
     items,
     recipes,
+    recipeAlternatives,
     purchases,
     purchaseLines,
     batches,
@@ -103,6 +106,7 @@ export async function emptyShop(tx: Tx, actorId: string) {
   await tx.orm.public.ProductionBatch.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.PurchaseLine.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Purchase.where((row) => row.id.isNotNull()).deleteAll();
+  await tx.orm.public.RecipeAlternative.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.RecipeLine.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Item.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Supplier.where((row) => row.id.isNotNull()).deleteAll();
@@ -217,6 +221,7 @@ async function clearOperations(tx: Tx) {
   await tx.orm.public.ProductionBatch.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.PurchaseLine.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Purchase.where((row) => row.id.isNotNull()).deleteAll();
+  await tx.orm.public.RecipeAlternative.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.RecipeLine.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Item.where((row) => row.id.isNotNull()).deleteAll();
   await tx.orm.public.Supplier.where((row) => row.id.isNotNull()).deleteAll();
@@ -228,6 +233,7 @@ async function clearOperations(tx: Tx) {
 export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
   const items = list(backup, "items");
   const recipes = list(backup, "recipes");
+  const recipeAlternatives = list(backup, "recipeAlternatives");
   const suppliers = list(backup, "suppliers");
   const accounts = list(backup, "accounts");
   const actors = list(backup, "actors");
@@ -340,6 +346,15 @@ export async function restoreShop(tx: Tx, actorId: string, backup: Row) {
       productId: textOf(recipe, "productId"),
       ingredientId: textOf(recipe, "ingredientId"),
       qtyMilli: intOf(recipe, "qtyMilli"),
+    });
+  }
+
+  for (const alternative of recipeAlternatives) {
+    await tx.orm.public.RecipeAlternative.create({
+      id: textOf(alternative, "id"),
+      recipeLineId: textOf(alternative, "recipeLineId"),
+      ingredientId: textOf(alternative, "ingredientId"),
+      sortOrder: intOf(alternative, "sortOrder"),
     });
   }
 

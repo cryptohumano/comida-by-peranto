@@ -136,6 +136,10 @@
       "model": "PurchaseLine",
       "namespace": "public"
     },
+    "RecipeAlternative": {
+      "model": "RecipeAlternative",
+      "namespace": "public"
+    },
     "RecipeLine": {
       "model": "RecipeLine",
       "namespace": "public"
@@ -3301,6 +3305,21 @@
                   "namespace": "public"
                 }
               },
+              "recipeAlternatives": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ingredientId"
+                  ]
+                },
+                "to": {
+                  "model": "RecipeAlternative",
+                  "namespace": "public"
+                }
+              },
               "recipeOf": {
                 "cardinality": "1:N",
                 "on": {
@@ -6131,6 +6150,90 @@
               "table": "PurchaseLine"
             }
           },
+          "RecipeAlternative": {
+            "fields": {
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "ingredientId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "recipeLineId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "sortOrder": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "ingredient": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "ingredientId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Item",
+                  "namespace": "public"
+                }
+              },
+              "recipeLine": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "recipeLineId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "RecipeLine",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "id": {
+                  "column": "id"
+                },
+                "ingredientId": {
+                  "column": "ingredientId"
+                },
+                "recipeLineId": {
+                  "column": "recipeLineId"
+                },
+                "sortOrder": {
+                  "column": "sortOrder"
+                }
+              },
+              "namespaceId": "public",
+              "table": "RecipeAlternative"
+            }
+          },
           "RecipeLine": {
             "fields": {
               "id": {
@@ -6163,6 +6266,21 @@
               }
             },
             "relations": {
+              "alternatives": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "recipeLineId"
+                  ]
+                },
+                "to": {
+                  "model": "RecipeAlternative",
+                  "namespace": "public"
+                }
+              },
               "ingredient": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -12220,6 +12338,106 @@
               },
               "uniques": []
             },
+            "RecipeAlternative": {
+              "columns": {
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "ingredientId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "recipeLineId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "sortOrder": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "RecipeAlternative_recipeLineId_idx_5a98b9f9"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "recipeLineId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "RecipeAlternative"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "RecipeLine"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "RecipeAlternative_ingredientId_idx_0bb57833"
+                  },
+                  "source": {
+                    "columns": [
+                      "ingredientId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "RecipeAlternative"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Item"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "ingredientId"
+                  ],
+                  "name": "RecipeAlternative_ingredientId_idx_0bb57833",
+                  "prefix": "RecipeAlternative_ingredientId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "recipeLineId"
+                  ],
+                  "name": "RecipeAlternative_recipeLineId_idx_5a98b9f9",
+                  "prefix": "RecipeAlternative_recipeLineId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "recipeLineId",
+                    "ingredientId"
+                  ]
+                }
+              ]
+            },
             "RecipeLine": {
               "columns": {
                 "id": {
@@ -13820,10 +14038,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bd3808760b364875d047eb7e1698f67a5f835dc6294de9089d48c5e371c447c9"
+    "storageHash": "c288fe6cb60a90db9d88f24cdd31fe4a1c9ea90f43c425a20adb72564411d71d"
   },
   "execution": {
-    "executionHash": "4d5171da8494be8c21b45221a1f9c3d373e728f6654e79266b1c7d2bb31452da",
+    "executionHash": "5b98e772a67f68d69c5a7283bb184f655a2f2a0b8f08fd75429e8aa119bc170e",
     "mutations": {
       "defaults": [
         {
@@ -14625,6 +14843,17 @@
           },
           "ref": {
             "entry": "PurchaseLine",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv7",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "RecipeAlternative",
             "field": "id",
             "namespace": "public"
           }

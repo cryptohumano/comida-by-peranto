@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bd3808760b364875d047eb7e1698f67a5f835dc6294de9089d48c5e371c447c9'>;
+  StorageHashBase<'c288fe6cb60a90db9d88f24cdd31fe4a1c9ea90f43c425a20adb72564411d71d'>;
 export type ExecutionHash =
-  ExecutionHashBase<'4d5171da8494be8c21b45221a1f9c3d373e728f6654e79266b1c7d2bb31452da'>;
+  ExecutionHashBase<'5b98e772a67f68d69c5a7283bb184f655a2f2a0b8f08fd75429e8aa119bc170e'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -1006,6 +1006,7 @@ export namespace Models {
     orderLines: public_OrderLine[];
     promotions: public_Promotion[];
     purchaseLines: public_PurchaseLine[];
+    recipeAlternatives: public_RecipeAlternative[];
     recipeOf: public_RecipeLine[];
     recipeUses: public_RecipeLine[];
     reviews: public_ItemReview[];
@@ -1019,6 +1020,7 @@ export namespace Models {
       | 'orderLines'
       | 'promotions'
       | 'purchaseLines'
+      | 'recipeAlternatives'
       | 'recipeOf'
       | 'recipeUses'
       | 'reviews'
@@ -1287,14 +1289,24 @@ export namespace Models {
     purchase: public_Purchase;
     readonly [RelationKeys]?: 'item' | 'purchase';
   };
+  export type public_RecipeAlternative = {
+    id: FieldOutputTypes['public']['RecipeAlternative']['id'];
+    ingredientId: FieldOutputTypes['public']['RecipeAlternative']['ingredientId'];
+    recipeLineId: FieldOutputTypes['public']['RecipeAlternative']['recipeLineId'];
+    sortOrder: FieldOutputTypes['public']['RecipeAlternative']['sortOrder'];
+    ingredient: public_Item;
+    recipeLine: public_RecipeLine;
+    readonly [RelationKeys]?: 'ingredient' | 'recipeLine';
+  };
   export type public_RecipeLine = {
     id: FieldOutputTypes['public']['RecipeLine']['id'];
     ingredientId: FieldOutputTypes['public']['RecipeLine']['ingredientId'];
     productId: FieldOutputTypes['public']['RecipeLine']['productId'];
     qtyMilli: FieldOutputTypes['public']['RecipeLine']['qtyMilli'];
+    alternatives: public_RecipeAlternative[];
     ingredient: public_Item;
     product: public_Item;
-    readonly [RelationKeys]?: 'ingredient' | 'product';
+    readonly [RelationKeys]?: 'alternatives' | 'ingredient' | 'product';
   };
   export type public_Sale = {
     accuracyMeters: FieldOutputTypes['public']['Sale']['accuracyMeters'];
@@ -1481,6 +1493,7 @@ export declare const models: {
     Promotion: Models.public_Promotion;
     Purchase: Models.public_Purchase;
     PurchaseLine: Models.public_PurchaseLine;
+    RecipeAlternative: Models.public_RecipeAlternative;
     RecipeLine: Models.public_RecipeLine;
     Sale: Models.public_Sale;
     SaleLine: Models.public_SaleLine;
@@ -5173,6 +5186,80 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly RecipeAlternative: {
+              columns: {
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly ingredientId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly recipeLineId: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly sortOrder: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['recipeLineId', 'ingredientId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'RecipeAlternative_ingredientId_idx_0bb57833';
+                  readonly prefix: 'RecipeAlternative_ingredientId_idx';
+                  readonly columns: readonly ['ingredientId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'RecipeAlternative_recipeLineId_idx_5a98b9f9';
+                  readonly prefix: 'RecipeAlternative_recipeLineId_idx';
+                  readonly columns: readonly ['recipeLineId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'RecipeAlternative';
+                    readonly columns: readonly ['recipeLineId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'RecipeLine';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'RecipeAlternative';
+                    readonly columns: readonly ['ingredientId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Item';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly RecipeLine: {
               columns: {
                 readonly id: {
@@ -6563,6 +6650,10 @@ type ContractBase = Omit<
     readonly PurchaseLine: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'PurchaseLine';
+    };
+    readonly RecipeAlternative: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'RecipeAlternative';
     };
     readonly RecipeLine: {
       readonly namespace: 'public' & NamespaceId;
@@ -8115,6 +8206,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['itemId'];
+                };
+              };
+              readonly recipeAlternatives: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'RecipeAlternative';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['ingredientId'];
                 };
               };
               readonly recipeOf: {
@@ -9803,6 +9905,59 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly RecipeAlternative: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly ingredientId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly recipeLineId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly sortOrder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly ingredient: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Item' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['ingredientId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly recipeLine: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'RecipeLine';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['recipeLineId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'RecipeAlternative';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly ingredientId: { readonly column: 'ingredientId' };
+                readonly recipeLineId: { readonly column: 'recipeLineId' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
+              };
+            };
+          };
           readonly RecipeLine: {
             readonly fields: {
               readonly id: {
@@ -9823,6 +9978,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly alternatives: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'RecipeAlternative';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['recipeLineId'];
+                };
+              };
               readonly ingredient: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Item' };
                 readonly cardinality: 'N:1';
@@ -11752,6 +11918,14 @@ type ContractBase = Omit<
           readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'PurchaseLine';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'RecipeAlternative';
             readonly field: 'id';
             readonly namespace: 'public';
           };

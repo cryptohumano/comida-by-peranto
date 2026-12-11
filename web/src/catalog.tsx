@@ -45,12 +45,20 @@ export function itemPhoto(id: string, rev: number) {
   return `/api/items/${id}/image?v=${rev}`;
 }
 
-function recipeSpend(lines: { ingredientId: string; qty: string }[], insumos: Item[]) {
+function recipeSpend(lines: { ingredientId: string; qty: string; alternatives: string[] }[], insumos: Item[]) {
   return lines.reduce((sum, line) => {
     const insumo = insumos.find((row) => row.id === line.ingredientId);
     const amount = Number(line.qty.replace(",", "."));
     if (!insumo || !Number.isFinite(amount) || amount <= 0) return sum;
-    return sum + Math.round(amount * insumo.costCents);
+    const primary = amount * insumo.costCents;
+    const alternative = Math.max(
+      0,
+      ...line.alternatives.map((id) => {
+        const option = insumos.find((row) => row.id === id);
+        return option ? amount * option.costCents : 0;
+      }),
+    );
+    return sum + Math.round(Math.max(primary, alternative));
   }, 0);
 }
 
@@ -215,7 +223,7 @@ export function CatalogBoard({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
   const [editUnit, setEditUnit] = useState("KG");
-  const [recipe, setRecipe] = useState<{ ingredientId: string; qty: string }[]>([]);
+  const [recipe, setRecipe] = useState<{ ingredientId: string; qty: string; alternatives: string[] }[]>([]);
   const [sku, setSku] = useState("");
   const [skuTouched, setSkuTouched] = useState(false);
   const [name, setName] = useState("");
@@ -368,8 +376,16 @@ export function CatalogBoard({
   const insumos = items.filter((item) => item.kind === "INSUMO" || (item.kind === "PRODUCTO" && item.component));
 
   async function openRecipe(item: Item) {
-    const data = await api<{ lines: { ingredientId: string; qtyMilli: number }[] }>(`/api/items/${item.id}/recipe`);
-    setRecipe(data.lines.map((line) => ({ ingredientId: line.ingredientId, qty: String(line.qtyMilli / 1000) })));
+    const data = await api<{
+      lines: { ingredientId: string; qtyMilli: number; alternatives?: { ingredientId: string }[] }[];
+    }>(`/api/items/${item.id}/recipe`);
+    setRecipe(
+      data.lines.map((line) => ({
+        ingredientId: line.ingredientId,
+        qty: String(line.qtyMilli / 1000),
+        alternatives: (line.alternatives ?? []).map((alternative) => alternative.ingredientId),
+      })),
+    );
     setEditUnit(item.unit);
     setDropArmed(false);
     setCredentialPrices(
@@ -891,47 +907,122 @@ export function CatalogBoard({
                 )}
               </div>
               <p className="text-sm text-ink/70">Receta por cada {unitChoice(editUnit).name.toLowerCase()}</p>
+              <p className="text-xs text-ink/50">
+                Una línea puede tener alternativas del mismo tipo de unidad. La producción usa la que haya y el
+                costo de receta toma la más cara.
+              </p>
               {recipe.map((line, index) => {
                 const insumo = insumos.find((row) => row.id === line.ingredientId);
+                const usedIngredients = new Set(recipe.flatMap((row) => [row.ingredientId, ...row.alternatives]));
+                const alternativeOptions = insumos.filter(
+                  (option) =>
+                    option.unit === insumo?.unit &&
+                    option.id !== line.ingredientId &&
+                    option.id !== editing.id &&
+                    (!usedIngredients.has(option.id) || line.alternatives.includes(option.id)),
+                );
                 return (
-                <div key={`${line.ingredientId}-${index}`} className="flex gap-2">
-                  <select
-                    className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2"
-                    value={line.ingredientId}
-                    onChange={(event) => setRecipe((rows) => rows.map((row, i) => i === index ? { ...row, ingredientId: event.target.value } : row))}
-                  >
-                    <optgroup label="Insumos">
-                      {insumos.filter((option) => option.kind === "INSUMO").map((option) => (
-                        <option key={option.id} value={option.id}>{option.name} · {unitChoice(option.unit).short}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Productos componente">
-                      {insumos.filter((option) => option.kind === "PRODUCTO" && option.id !== editing.id).map((option) => (
-                        <option key={option.id} value={option.id}>{option.name} · componente</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  <span className="w-36">
-                    <Measure
-                      value={line.qty}
-                      unit={insumo?.unit ?? "KG"}
-                      onChange={(value) => setRecipe((rows) => rows.map((row, i) => i === index ? { ...row, qty: value } : row))}
-                    />
-                  </span>
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-xl px-2 text-sm text-brick"
-                    onClick={() => setRecipe((rows) => rows.filter((_, i) => i !== index))}
-                  >
-                    Quitar
-                  </button>
-                </div>
+                  <div key={`${line.ingredientId}-${index}`} className="space-y-2 rounded-xl border border-line/70 p-2">
+                    <div className="flex gap-2">
+                      <select
+                        className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2"
+                        value={line.ingredientId}
+                        onChange={(event) => setRecipe((rows) => rows.map((row, i) => i === index ? { ...row, ingredientId: event.target.value, alternatives: [] } : row))}
+                      >
+                        <optgroup label="Insumos">
+                          {insumos.filter((option) => option.kind === "INSUMO").map((option) => (
+                            <option key={option.id} value={option.id}>{option.name} · {unitChoice(option.unit).short}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Productos componente">
+                          {insumos.filter((option) => option.kind === "PRODUCTO" && option.id !== editing.id).map((option) => (
+                            <option key={option.id} value={option.id}>{option.name} · componente</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <span className="w-36">
+                        <Measure
+                          value={line.qty}
+                          unit={insumo?.unit ?? "KG"}
+                          onChange={(value) => setRecipe((rows) => rows.map((row, i) => i === index ? { ...row, qty: value } : row))}
+                        />
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-xl px-2 text-sm text-brick"
+                        onClick={() => setRecipe((rows) => rows.filter((_, i) => i !== index))}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                    {line.alternatives.map((alternativeId, alternativeIndex) => (
+                      <div key={`${alternativeId}-${alternativeIndex}`} className="flex items-center gap-2 pl-3">
+                        <span className="text-xs font-semibold text-ink/40">o</span>
+                        <select
+                          className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2"
+                          value={alternativeId}
+                          onChange={(event) =>
+                            setRecipe((rows) =>
+                              rows.map((row, i) =>
+                                i === index
+                                  ? {
+                                      ...row,
+                                      alternatives: row.alternatives.map((id, j) => (j === alternativeIndex ? event.target.value : id)),
+                                    }
+                                  : row,
+                              ),
+                            )
+                          }
+                        >
+                          {alternativeOptions
+                            .filter((option) => option.id === alternativeId || !line.alternatives.includes(option.id))
+                            .map((option) => (
+                              <option key={option.id} value={option.id}>{option.name} · {unitChoice(option.unit).short}</option>
+                            ))}
+                        </select>
+                        <span className="shrink-0 text-[11px] text-ink/45">misma cantidad</span>
+                        <button
+                          type="button"
+                          className="shrink-0 rounded-xl px-2 text-xs text-brick"
+                          onClick={() =>
+                            setRecipe((rows) =>
+                              rows.map((row, i) =>
+                                i === index
+                                  ? { ...row, alternatives: row.alternatives.filter((_, j) => j !== alternativeIndex) }
+                                  : row,
+                              ),
+                            )
+                          }
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                    {alternativeOptions.some((option) => !line.alternatives.includes(option.id)) ? (
+                      <button
+                        type="button"
+                        className="ml-3 text-xs font-medium text-pine underline underline-offset-2"
+                        onClick={() => {
+                          const option = alternativeOptions.find((row) => !line.alternatives.includes(row.id));
+                          if (!option) return;
+                          setRecipe((rows) =>
+                            rows.map((row, i) =>
+                              i === index ? { ...row, alternatives: [...row.alternatives, option.id] } : row,
+                            ),
+                          );
+                        }}
+                      >
+                        + Agregar alternativa
+                      </button>
+                    ) : null}
+                  </div>
                 );
               })}
               <div className="flex gap-2">
                 <button type="button" className="rounded-xl border border-line px-3 py-2 text-sm" onClick={() => {
-                  const next = insumos.find((option) => option.id !== editing.id);
-                  setRecipe((rows) => [...rows, { ingredientId: next?.id ?? "", qty: "1" }]);
+                  const used = new Set(recipe.flatMap((row) => [row.ingredientId, ...row.alternatives]));
+                  const next = insumos.find((option) => option.id !== editing.id && !used.has(option.id));
+                  setRecipe((rows) => [...rows, { ingredientId: next?.id ?? "", qty: "1", alternatives: [] }]);
                 }}>
                   Agregar insumo o componente
                 </button>
@@ -942,6 +1033,7 @@ export function CatalogBoard({
                       lines: recipe.filter((line) => line.ingredientId).map((line) => ({
                         ingredientId: line.ingredientId,
                         qtyMilli: unitsToMilli(line.qty),
+                        alternatives: line.alternatives.filter(Boolean),
                       })),
                     }),
                   }).then(() => toast.ok("Receta guardada")).catch((err: Error) => onError(err.message));

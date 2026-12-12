@@ -120,8 +120,8 @@ export function PrivacyPage() {
     <LegalLayout title="Aviso de Privacidad y Tratamiento de Datos" legal={legal}>
       <H2>1. Responsable del tratamiento</H2>
       <P>
-        <Value value={legal.name} fallback="[nombre del responsable]" />, con RFC{" "}
-        <Value value={legal.rfc} fallback="[RFC]" /> y domicilio en{" "}
+        <Value value={legal.name} fallback="[nombre del responsable]" />
+        {legal.rfc ? <>, con RFC <Value value={legal.rfc} fallback="[RFC]" /></> : null} y domicilio en{" "}
         <Value value={legal.address} fallback="[domicilio fiscal]" />, es responsable del tratamiento de los
         datos personales que se recaban a través de <strong>comida.peranto.app</strong>, el puesto{" "}
         <strong>La Casa de la Papa</strong> y sus canales de atención.
@@ -235,8 +235,8 @@ export function TermsPage() {
       <P>
         Estos términos regulan el uso de <strong>comida.peranto.app</strong> y los servicios de{" "}
         <strong>La Casa de la Papa</strong>, operados por{" "}
-        <Value value={legal.name} fallback="[nombre del responsable]" />, RFC{" "}
-        <Value value={legal.rfc} fallback="[RFC]" />, con domicilio en{" "}
+        <Value value={legal.name} fallback="[nombre del responsable]" />
+        {legal.rfc ? <>, RFC <Value value={legal.rfc} fallback="[RFC]" /></> : null}, con domicilio en{" "}
         <Value value={legal.address} fallback="[domicilio fiscal]" />.
       </P>
 

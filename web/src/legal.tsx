@@ -195,8 +195,8 @@ export function PrivacyPage() {
         Puedes solicitar el acceso, rectificación, cancelación u oposición al tratamiento de tus datos,
         así como revocar tu consentimiento, escribiendo a{" "}
         <Mail value={legal.privacyEmail} fallback="[correo de privacidad]" /> o por WhatsApp. Indica tu
-        nombre, el dato que deseas ejercer y un medio para contactarte. Responderemos en los plazos que
-        marca la ley.
+        nombre, el dato que deseas ejercer y un medio para contactarte. Responderemos en un plazo no mayor
+        a <strong>20 días hábiles</strong>.
       </P>
       <P>
         Desde <strong>Perfil → Accesos y seguridad</strong> también puedes descargar una copia de tus

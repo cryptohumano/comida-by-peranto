@@ -29,10 +29,11 @@ Código: `web/src/legal.tsx`.
    - Accesos: 90 días.
    - Intentos fallidos: 24 horas.
    - Sesiones: hasta expirar o cerrarse.
-5. Confirmar las transferencias reales: Pey/CoDi, Google, Telegram, Resend, Cloudflare y reparto.
+5. Confirmar las transferencias reales: Pey/CoDi, Google, Telegram, Resend y Cloudflare. Uber Eats no se consulta por API: es un enlace externo y no se incluye como encargado del tratamiento. El reparto propio puede implicar compartir el domicilio con quien entrega.
 6. Activar `LEGAL_APPROVED=1` cuando el documento esté aprobado.
-7. Validar con asesoría legal que el borrado de cuenta conserve únicamente los registros contables, fiscales y de seguridad exigidos, y que el plazo de conservación sea el correcto.
-8. Confirmar que el aviso describa con precisión los controles de autoservicio: desvincular Google/DID, cancelar marketing, descargar datos y eliminar cuenta.
+7. Confirmar que las solicitudes ARCO se responden en un plazo no mayor a **20 días hábiles**.
+8. Validar con asesoría legal que el borrado de cuenta conserve únicamente los registros contables, fiscales y de seguridad exigidos, y que el plazo de conservación sea el correcto.
+9. Confirmar que el aviso describa con precisión los controles de autoservicio: desvincular Google/DID, cancelar marketing, descargar datos y eliminar cuenta.
 
 ## Controles de autoservicio
 

@@ -6,6 +6,7 @@ type HealthState = {
   status: "ok" | "down" | "public_down";
   since: string;
   failures: number;
+  alerted?: boolean;
 };
 
 const statePath = path.join(process.cwd(), "_local", "health-watch-state.json");
@@ -75,14 +76,17 @@ async function main() {
   const now = new Date();
 
   if (status === "ok") {
-    if (previous && previous.status !== "ok") {
+    if (previous && previous.status !== "ok" && previous.alerted) {
       const minutes = minutesSince(previous.since);
       await sendTelegram(
         `✅ <b>Producción restablecida</b>\n${when(now)}\nEstuvo con problemas ${minutes} min.`,
       );
     }
     await mkdir(path.dirname(statePath), { recursive: true });
-    await writeFile(statePath, JSON.stringify({ status, since: now.toISOString(), failures: 0 } satisfies HealthState));
+    await writeFile(
+      statePath,
+      JSON.stringify({ status, since: now.toISOString(), failures: 0, alerted: false } satisfies HealthState),
+    );
     console.log("health-watch: ok");
     return;
   }
@@ -90,7 +94,8 @@ async function main() {
   const same = previous?.status === status;
   const failures = same ? (previous?.failures ?? 0) + 1 : 1;
   const since = same && previous ? previous.since : now.toISOString();
-  if (failures === 2) {
+  const alreadyAlerted = same ? Boolean(previous?.alerted) : false;
+  if (failures >= 2 && !alreadyAlerted) {
     if (status === "down") {
       await sendTelegram(
         `🚨 <b>Producción caída</b>\n${when(now)}\nLa app local no responde en ${localUrl}.\nRevisa el contenedor, la base y el servidor.`,
@@ -102,7 +107,10 @@ async function main() {
     }
   }
   await mkdir(path.dirname(statePath), { recursive: true });
-  await writeFile(statePath, JSON.stringify({ status, since, failures } satisfies HealthState));
+  await writeFile(
+    statePath,
+    JSON.stringify({ status, since, failures, alerted: alreadyAlerted || failures >= 2 } satisfies HealthState),
+  );
   console.log(`health-watch: ${status} (${failures})`);
 }
 

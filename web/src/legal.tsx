@@ -1,11 +1,56 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { api } from "./api";
+
+type LegalData = {
+  name: string;
+  rfc: string;
+  address: string;
+  privacyEmail: string;
+  contactEmail: string;
+  phone: string;
+  jurisdiction: string;
+  updatedAt: string;
+  approved: boolean;
+};
+
+const EMPTY_LEGAL: LegalData = {
+  name: "",
+  rfc: "",
+  address: "",
+  privacyEmail: "",
+  contactEmail: "",
+  phone: "",
+  jurisdiction: "",
+  updatedAt: "",
+  approved: false,
+};
+
+function useLegal() {
+  const [legal, setLegal] = useState<LegalData>(EMPTY_LEGAL);
+  useEffect(() => {
+    let active = true;
+    api<LegalData>("/api/legal")
+      .then((data) => {
+        if (active) setLegal({ ...EMPTY_LEGAL, ...data });
+      })
+      .catch(() => {
+        /* se muestran los pendientes */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return legal;
+}
 
 function LegalLayout({
   title,
+  legal,
   children,
 }: {
   title: string;
+  legal: LegalData;
   children: ReactNode;
 }) {
   return (
@@ -14,16 +59,19 @@ function LegalLayout({
         <Link to="/" className="text-sm font-semibold text-pine underline">
           ← Volver a la tienda
         </Link>
-        <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Versión preliminar. Este documento es una base genérica y será reemplazado por la versión revisada y autorizada.
-        </div>
+        {!legal.approved ? (
+          <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Versión preliminar. Este documento es una base genérica y será reemplazado por la versión revisada y autorizada.
+          </div>
+        ) : null}
         <h1 className="mt-5 font-display text-4xl italic text-pine">{title}</h1>
         <p className="mt-1 text-sm text-ink/50">La Casa de la Papa · Comida by Peranto</p>
         <div className="mt-6 space-y-5 rounded-2xl border border-line bg-card px-4 py-5 text-sm leading-relaxed text-ink/75">
           {children}
         </div>
         <p className="mt-6 text-xs text-ink/45">
-          Última actualización: <mark className="rounded bg-amber-100 px-1">[fecha]</mark>
+          Última actualización:{" "}
+          {legal.updatedAt ? legal.updatedAt : <mark className="rounded bg-amber-100 px-1">[fecha]</mark>}
         </p>
       </div>
     </main>
@@ -42,21 +90,46 @@ function Pending({ children }: { children: ReactNode }) {
   return <mark className="rounded bg-amber-100 px-1">{children}</mark>;
 }
 
-export function PrivacyPage() {
+function Value({ value, fallback }: { value: string; fallback: string }) {
+  return value ? <>{value}</> : <Pending>{fallback}</Pending>;
+}
+
+function Mail({ value, fallback }: { value: string; fallback: string }) {
+  return value ? (
+    <a className="text-pine underline" href={`mailto:${value}`}>
+      {value}
+    </a>
+  ) : (
+    <Pending>{fallback}</Pending>
+  );
+}
+
+function WhatsApp({ value }: { value: string }) {
+  const phone = value || "+52 56 2120 8481";
+  const digits = phone.replace(/\D/g, "");
   return (
-    <LegalLayout title="Aviso de Privacidad y Tratamiento de Datos">
+    <a className="text-pine underline" href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer">
+      {phone}
+    </a>
+  );
+}
+
+export function PrivacyPage() {
+  const legal = useLegal();
+  return (
+    <LegalLayout title="Aviso de Privacidad y Tratamiento de Datos" legal={legal}>
       <H2>1. Responsable del tratamiento</H2>
       <P>
-        <Pending>[Razón social]</Pending>, con RFC <Pending>[RFC]</Pending> y domicilio en{" "}
-        <Pending>[domicilio fiscal]</Pending>, es responsable del tratamiento de los datos personales
-        que se recaban a través de <strong>comida.peranto.app</strong>, el puesto <strong>La Casa de la Papa</strong> y
-        sus canales de atención.
+        <Value value={legal.name} fallback="[nombre del responsable]" />, con RFC{" "}
+        <Value value={legal.rfc} fallback="[RFC]" /> y domicilio en{" "}
+        <Value value={legal.address} fallback="[domicilio fiscal]" />, es responsable del tratamiento de los
+        datos personales que se recaban a través de <strong>comida.peranto.app</strong>, el puesto{" "}
+        <strong>La Casa de la Papa</strong> y sus canales de atención.
       </P>
       <P>
-        Contacto para privacidad y derechos ARCO: <Pending>[correo de privacidad]</Pending> · WhatsApp{" "}
-        <a className="text-pine underline" href="https://wa.me/525621208481" target="_blank" rel="noreferrer">
-          +52 56 2120 8481
-        </a>
+        Contacto para privacidad y derechos ARCO:{" "}
+        <Mail value={legal.privacyEmail} fallback="[correo de privacidad]" /> · WhatsApp{" "}
+        <WhatsApp value={legal.phone} />
         .
       </P>
 
@@ -120,9 +193,10 @@ export function PrivacyPage() {
       <H2>8. Derechos ARCO y controles de la cuenta</H2>
       <P>
         Puedes solicitar el acceso, rectificación, cancelación u oposición al tratamiento de tus datos,
-        así como revocar tu consentimiento, escribiendo a <Pending>[correo de privacidad]</Pending> o por
-        WhatsApp. Indica tu nombre, el dato que deseas ejercer y un medio para contactarte. Responderemos
-        en los plazos que marca la ley.
+        así como revocar tu consentimiento, escribiendo a{" "}
+        <Mail value={legal.privacyEmail} fallback="[correo de privacidad]" /> o por WhatsApp. Indica tu
+        nombre, el dato que deseas ejercer y un medio para contactarte. Responderemos en los plazos que
+        marca la ley.
       </P>
       <P>
         Desde <strong>Perfil → Accesos y seguridad</strong> también puedes descargar una copia de tus
@@ -154,13 +228,16 @@ export function PrivacyPage() {
 }
 
 export function TermsPage() {
+  const legal = useLegal();
   return (
-    <LegalLayout title="Términos y Condiciones">
+    <LegalLayout title="Términos y Condiciones" legal={legal}>
       <H2>1. Identificación</H2>
       <P>
         Estos términos regulan el uso de <strong>comida.peranto.app</strong> y los servicios de{" "}
-        <strong>La Casa de la Papa</strong>, operados por <Pending>[Razón social]</Pending>, RFC{" "}
-        <Pending>[RFC]</Pending>, con domicilio en <Pending>[domicilio fiscal]</Pending>.
+        <strong>La Casa de la Papa</strong>, operados por{" "}
+        <Value value={legal.name} fallback="[nombre del responsable]" />, RFC{" "}
+        <Value value={legal.rfc} fallback="[RFC]" />, con domicilio en{" "}
+        <Value value={legal.address} fallback="[domicilio fiscal]" />.
       </P>
 
       <H2>2. Cuenta y credenciales</H2>
@@ -247,15 +324,15 @@ export function TermsPage() {
       <P>
         Podemos actualizar estos términos. La versión vigente se publica en esta página. Se rigen por las
         leyes de los Estados Unidos Mexicanos y por los tribunales competentes de{" "}
-        <Pending>[jurisdicción]</Pending>, sin perjuicio de los derechos del consumidor.
+        <Value value={legal.jurisdiction} fallback="[jurisdicción]" />, sin perjuicio de los derechos del
+        consumidor.
       </P>
 
       <H2>13. Contacto</H2>
       <P>
-        Dudas, aclaraciones o solicitudes: <Pending>[correo de contacto]</Pending> · WhatsApp{" "}
-        <a className="text-pine underline" href="https://wa.me/525621208481" target="_blank" rel="noreferrer">
-          +52 56 2120 8481
-        </a>
+        Dudas, aclaraciones o solicitudes:{" "}
+        <Mail value={legal.contactEmail} fallback="[correo de contacto]" /> · WhatsApp{" "}
+        <WhatsApp value={legal.phone} />
         .
       </P>
     </LegalLayout>

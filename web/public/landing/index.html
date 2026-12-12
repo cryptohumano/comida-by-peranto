@@ -1,0 +1,1357 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Comida por Peranto — Cocina, cobra y cuadra</title>
+    <meta
+      name="description"
+      content="El sistema operativo de tu cocina: inventario, ventas, punto de venta con CoDi PEY, tienda en línea y contabilidad en partida doble. Open source, auto-hosteable y configurable con agentes de IA."
+    />
+    <meta name="theme-color" content="#0f3d32" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/landing/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/landing/assets/favicon.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Comida por Peranto" />
+    <meta property="og:url" content="https://comida.peranto.app/landing/" />
+    <meta property="og:title" content="Comida por Peranto — Cocina, cobra y cuadra" />
+    <meta
+      property="og:description"
+      content="Inventario, CoDi PEY, tienda en línea, identidad soberana y contabilidad en un solo sistema open source. Gratis de correr y configurar."
+    />
+    <meta property="og:image" content="https://comida.peranto.app/landing/assets/og.png" />
+    <meta property="og:locale" content="es_MX" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Comida por Peranto — Cocina, cobra y cuadra" />
+    <meta
+      name="twitter:description"
+      content="El sistema operativo de tu cocina. Open source, auto-hosteable y con cobros CoDi PEY."
+    />
+    <meta name="twitter:image" content="https://comida.peranto.app/landing/assets/og.png" />
+    <link rel="canonical" href="https://comida.peranto.app/landing/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Comida por Peranto",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "description": "Sistema open source y auto-hosteable para cocinas: inventario, ventas, punto de venta con CoDi PEY, tienda en línea, identidad soberana y contabilidad en partida doble.",
+        "url": "https://comida.peranto.app/landing/",
+        "codeRepository": "https://github.com/cryptohumano/comida-by-peranto",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "MXN"
+        },
+        "featureList": [
+          "Punto de venta con CoDi PEY",
+          "Inventario, compras y merma",
+          "Contabilidad en partida doble",
+          "Tienda en línea con entrega o recolección",
+          "Identidad soberana con did:peranto",
+          "Administración de API keys",
+          "Agentes de IA y comandos"
+        ]
+      }
+    </script>
+
+    <link
+      rel="preload"
+      href="/landing/assets/fonts/fraunces-latin-500-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/landing/assets/fonts/plus-jakarta-sans-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/landing/styles.css?v=20261212-3" />
+    <script src="/landing/init.js?v=20261212-3"></script>
+    <script defer src="/landing/app.js?v=20261212-3"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="grain" aria-hidden="true"></div>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M4 12h16M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-github" viewBox="0 0 24 24">
+        <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.36 1.09 2.93.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.86v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24">
+        <path d="M4 20V10m5 10V4m5 16v-7m5 7V8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-box" viewBox="0 0 24 24">
+        <path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="m4 7 8 4 8-4M12 11v10M8 5l8 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24">
+        <path d="M6 3h12v19l-3-2-3 2-3-2-3 2V3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M9 8h6M9 12h6M9 16h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-store" viewBox="0 0 24 24">
+        <path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-5 1 3 3 0 0 1-4 0 3 3 0 0 1-4 0 3 3 0 0 1-5-1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M3.5 20a5.5 5.5 0 0 1 11 0M16 5.2a3.2 3.2 0 0 1 0 5.6M17 14.4a5.5 5.5 0 0 1 3.5 5.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 3 4.5 6v6c0 4.6 3.2 7.7 7.5 9 4.3-1.3 7.5-4.4 7.5-9V6L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="m8.8 12 2.2 2.2 4.2-4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24">
+        <path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 4h2v2h-2v-2Zm4-4h2v2h-2v-2Zm0 4h2v2h-2v-2Zm-4-4h2v2h-2v-2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <circle cx="8" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M12 12h9M17 12v3M20 12v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="m7 9 3 3-3 3M12 15h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="4" y="10" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="m21 3-7.5 18-3.2-7.3L3 10.5 21 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="m10.3 13.7 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24">
+        <path d="M12 2.5c.7 5.4 3.6 8.3 9 9-5.4.7-8.3 3.6-9 9-.7-5.4-3.6-8.3-9-9 5.4-.7 8.3-3.6 9-9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24">
+        <rect x="6" y="2.5" width="12" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M10 5h4M11 18.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24">
+        <path d="M20 4c0 9-5 13-11 13a5 5 0 0 1-5-5C4 6 10 4 20 4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M4 21c1.5-6 5-9.5 11-12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </symbol>
+    </svg>
+
+    <header class="site-header" data-header>
+      <div class="shell header-inner">
+        <a class="brand" href="#inicio" aria-label="Comida por Peranto, inicio">
+          <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="currentColor" />
+            <path d="M17 31c0-8.3 6.7-15 15-15s15 6.7 15 15" fill="none" stroke="#f7f3ec" stroke-width="4" stroke-linecap="round"/>
+            <path d="M14 36h36c0 8.8-8.1 16-18 16S14 44.8 14 36Z" fill="#d9a441"/>
+            <path d="M27 25c0-3 2-4 2-7M34 25c0-3 2-4 2-7M41 25c0-3 2-4 2-7" fill="none" stroke="#f7f3ec" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-name">Comida <em>por</em> Peranto</span>
+        </a>
+
+        <nav class="desktop-nav" aria-label="Principal">
+          <a href="#producto">Producto</a>
+          <a href="#cobros">Cobros</a>
+          <a href="#identidad">Identidad</a>
+          <a href="#historia">Historia</a>
+          <a href="#preguntas">Preguntas</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            class="header-github"
+            href="https://github.com/cryptohumano/comida-by-peranto"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+            <span>GitHub</span>
+          </a>
+          <a class="btn btn-sm btn-solid" href="https://comida.peranto.app" target="_blank" rel="noopener noreferrer">
+            Abrir menú
+            <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+          </a>
+          <button
+            class="nav-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobile-nav"
+            aria-label="Abrir menú"
+            data-nav-toggle
+          >
+            <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"></use></svg>
+            <svg class="icon icon-close" aria-hidden="true"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-nav" id="mobile-nav" data-mobile-nav>
+        <nav aria-label="Principal móvil">
+          <a href="#producto">Producto</a>
+          <a href="#cobros">Cobros</a>
+          <a href="#identidad">Identidad</a>
+          <a href="#administracion">Administración</a>
+          <a href="#agentes">Agentes</a>
+          <a href="#historia">Historia</a>
+          <a href="#preguntas">Preguntas</a>
+          <a class="mobile-cta" href="https://comida.peranto.app" target="_blank" rel="noopener noreferrer">
+            Abrir el menú
+            <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="contenido">
+      <!-- HERO -->
+      <section class="hero" id="inicio">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="shell hero-grid">
+          <div class="hero-copy reveal">
+            <p class="eyebrow eyebrow-light">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              Hackatón México · Open source · Auto-hosteable
+            </p>
+            <h1>
+              Tu cocina,<br />
+              <span class="hero-accent">en orden.</span><br />
+              Tu negocio, también.
+            </h1>
+            <p class="hero-lede">
+              Comida por Peranto es el sistema operativo de tu cocina: inventario, ventas,
+              punto de venta con <strong>CoDi PEY</strong> y contabilidad en partida doble.
+              Todo en un mismo lugar, en tu propio servidor.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-copper" href="#producto">
+                Explorar la plataforma
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+              </a>
+              <a
+                class="btn btn-ghost-light"
+                href="https://github.com/cryptohumano/comida-by-peranto"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+                Ver el código
+              </a>
+            </div>
+            <p class="hero-note">
+              <svg class="icon" aria-hidden="true"><use href="#i-leaf"></use></svg>
+              Gratis de correr y configurar. Tus datos se quedan contigo.
+            </p>
+          </div>
+
+          <div class="hero-visual reveal" data-delay="120">
+            <div class="hero-orbit orbit-one" aria-hidden="true"></div>
+            <div class="hero-orbit orbit-two" aria-hidden="true"></div>
+
+            <div class="dashboard" role="img" aria-label="Vista del tablero de Comida por Peranto con utilidad, ventas y pedidos en cocina">
+              <div class="dash-head">
+                <div class="dash-brand">
+                  <span class="dash-dot"></span>
+                  <span>La Casa de la Papa</span>
+                </div>
+                <span class="dash-date">Vie · 12 dic</span>
+              </div>
+
+              <div class="dash-summary">
+                <div>
+                  <p class="dash-label">Utilidad del día</p>
+                  <p class="dash-amount">$3,482<span>.50</span></p>
+                  <span class="pill pill-green">
+                    <svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg>
+                    12.4% vs. ayer
+                  </span>
+                </div>
+                <svg class="spark" viewBox="0 0 180 74" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#1f8a63" stop-opacity=".28" />
+                      <stop offset="100%" stop-color="#1f8a63" stop-opacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path class="spark-area" d="M2 62C18 58 25 48 38 50s20 9 33 2 19-25 32-24 17 13 29 8 16-22 27-24 15 5 19 1v59H2Z" fill="url(#sparkFill)" />
+                  <path class="spark-line" d="M2 62C18 58 25 48 38 50s20 9 33 2 19-25 32-24 17 13 29 8 16-22 27-24 15 5 19 1" fill="none" stroke="#1f8a63" stroke-width="2.4" stroke-linecap="round" />
+                  <circle cx="179" cy="13" r="4" fill="#0f3d32" stroke="#fff" stroke-width="2" />
+                </svg>
+              </div>
+
+              <div class="dash-stats">
+                <div>
+                  <span>Ventas</span>
+                  <strong>$8,930</strong>
+                </div>
+                <div>
+                  <span>Merma</span>
+                  <strong>2.1%</strong>
+                </div>
+                <div>
+                  <span>Ticket</span>
+                  <strong>$146</strong>
+                </div>
+              </div>
+
+              <div class="dash-orders">
+                <div class="dash-orders-head">
+                  <span>En cocina</span>
+                  <span class="count">3</span>
+                </div>
+                <div class="order-row">
+                  <div class="order-main">
+                    <span class="order-id">#128</span>
+                    <span class="order-desc">2× Papa Irlandesa</span>
+                  </div>
+                  <span class="order-total">$240</span>
+                  <span class="pill pill-green">CoDi pagado</span>
+                </div>
+                <div class="order-row">
+                  <div class="order-main">
+                    <span class="order-id">#129</span>
+                    <span class="order-desc">Combo Familiar</span>
+                  </div>
+                  <span class="order-total">$480</span>
+                  <span class="pill pill-warm">Por cobrar</span>
+                </div>
+                <div class="order-row">
+                  <div class="order-main">
+                    <span class="order-id">#130</span>
+                    <span class="order-desc">Papa de Camote · Para llevar</span>
+                  </div>
+                  <span class="order-total">$135</span>
+                  <span class="pill pill-neutral">Nuevo</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="codi-card" role="img" aria-label="Pago con CoDi por 240 pesos confirmado">
+              <div class="codi-head">
+                <span class="pey-pill">CoDi · PEY</span>
+                <span class="codi-timer">14:32</span>
+              </div>
+              <div class="fake-qr" data-fake-qr aria-hidden="true"></div>
+              <div class="codi-meta">
+                <strong>$240.00</strong>
+                <span class="paid-line">
+                  <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                  Pago confirmado
+                </span>
+              </div>
+            </div>
+
+            <div class="cred-float" role="img" aria-label="Credencial Member de Peranto vigente hasta 2026">
+              <div class="cred-top">
+                <span class="cred-brand">PERANTO</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+              </div>
+              <p class="cred-type">Member</p>
+              <p class="cred-exp">Vigente hasta 31 · 12 · 2026</p>
+              <div class="cred-code" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shell hero-foot">
+          <p>Construido sobre</p>
+          <ul class="stack-strip" aria-label="Tecnologías y servicios integrados">
+            <li>CoDi · PEY</li>
+            <li>did:peranto</li>
+            <li>Google Auth</li>
+            <li>Telegram</li>
+            <li>Resend</li>
+            <li>Docker</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ORIGEN -->
+      <section class="section origin" id="historia">
+        <div class="shell origin-grid">
+          <div class="section-intro reveal">
+            <p class="eyebrow">El origen</p>
+            <h2>No es solo cocinar.<br />Es sostener un negocio.</h2>
+          </div>
+          <div class="origin-copy reveal" data-delay="80">
+            <p class="origin-lead">
+              Comida por Peranto nació en el <strong>Hackatón México</strong>. Pero se vio venir
+              días antes, cuando el emprendimiento familiar de papas al horno necesitó algo más
+              que una libreta y una calculadora.
+            </p>
+            <p>
+              La operación ya existía: el horno, las compras, la merma, las ventas del día y la
+              pregunta de siempre —<em>¿de verdad estoy ganando?</em>—. Lo que faltaba era un
+              sistema que entendiera la cocina y, al mismo tiempo, hablara el idioma de la
+              contabilidad.
+            </p>
+            <p>
+              Así que construimos la herramienta que nos hubiera gustado tener: una base completa,
+              abierta y configurable. La misma que hoy puede montar cualquier dark kitchen,
+              puesto de comida o negocio familiar que quiera dejar de improvisar.
+            </p>
+            <blockquote class="pull-quote">
+              <p>“La base está construida. Ahora quiero verla trabajar para muchas más cocinas.”</p>
+            </blockquote>
+          </div>
+        </div>
+
+        <div class="shell timeline-wrap reveal" data-delay="140">
+          <ol class="timeline">
+            <li>
+              <span class="timeline-year">Días antes</span>
+              <h3>El negocio familiar</h3>
+              <p>Las papas al horno ya vendían. Faltaba claridad para operar, cobrar y crecer sin perder el hilo.</p>
+            </li>
+            <li>
+              <span class="timeline-year">Hackatón México</span>
+              <h3>La primera versión completa</h3>
+              <p>Menú, pedidos, inventario, CoDi, identidad y contabilidad en una sola aplicación funcional.</p>
+            </li>
+            <li>
+              <span class="timeline-year">Hoy</span>
+              <h3>Open source, en producción</h3>
+              <p>Corre en <a href="https://comida.peranto.app" target="_blank" rel="noopener noreferrer">comida.peranto.app</a> y está lista para que cada negocio la haga suya.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- PRODUCTO -->
+      <section class="section product" id="producto">
+        <div class="shell">
+          <div class="section-heading reveal">
+            <div>
+              <p class="eyebrow">Una sola base</p>
+              <h2>Todo lo que pasa en tu cocina,<br />en el mismo sistema.</h2>
+            </div>
+            <p class="section-lede">
+              Desde la compra del insumo hasta el asiento contable. Sin hojas de cálculo sueltas,
+              sin cuadrar terminales a mano y sin adivinar cuánto dejó cada producto.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="bento-card bento-wide reveal">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg></div>
+              <h3>Proyecciones que se entienden</h3>
+              <p>
+                Utilidad por producto, punto de equilibrio y escenarios operativos y financieros.
+                Decide con números, no con la sensación de que “sí hubo gente”. Consulta también
+                estadísticas e históricos de tu operación comercial, operativa y administrativa.
+              </p>
+              <div class="mini-projection" aria-hidden="true">
+                <div class="proj-head">
+                  <span>Utilidad por producto</span>
+                  <span class="pill pill-green">Margen 63.4%</span>
+                </div>
+                <div class="proj-row">
+                  <span>Papa Irlandesa</span>
+                  <div class="proj-bar"><i style="--w: 86%"></i></div>
+                  <strong>$56.10</strong>
+                </div>
+                <div class="proj-row">
+                  <span>Papa de Camote</span>
+                  <div class="proj-bar"><i style="--w: 68%"></i></div>
+                  <strong>$41.80</strong>
+                </div>
+                <div class="proj-row">
+                  <span>Combo Familiar</span>
+                  <div class="proj-bar"><i style="--w: 74%"></i></div>
+                  <strong>$104.20</strong>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="40">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-box"></use></svg></div>
+              <h3>Inventario, compras y merma</h3>
+              <p>Existencias, mínimos, producción, ajustes y alertas. Cada insumo deja rastro.</p>
+              <div class="stock-list" aria-hidden="true">
+                <div><span>Papa cambray</span><span class="stock-ok">18 kg</span></div>
+                <div><span>Queso gouda</span><span class="stock-low">4.2 kg</span></div>
+                <div><span>Mantequilla</span><span class="stock-ok">6.8 kg</span></div>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="80">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-receipt"></use></svg></div>
+              <h3>Cada peso tiene asiento</h3>
+              <p>Partida doble, balanza, resultados y flujo de efectivo. La venta, el anticipo y la merma caen en libros de verdad.</p>
+              <div class="ledger-mini" aria-hidden="true">
+                <div><span>Banco</span><strong>+ $240.00</strong></div>
+                <div><span>Anticipos de clientes</span><strong>− $240.00</strong></div>
+                <div class="ledger-foot"><span>Asiento #4821</span><span class="pill pill-green">Balanceado</span></div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-copper reveal" data-delay="120">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-qr"></use></svg></div>
+              <h3>Punto de venta con CoDi PEY</h3>
+              <p>QR sin comisión, link de pago y confirmación automática. El cobro y la venta quedan reconciliados.</p>
+              <div class="pos-mini" aria-hidden="true">
+                <div class="pos-line"><span>2× Papa Irlandesa</span><strong>$190</strong></div>
+                <div class="pos-line"><span>1× Agua fresca</span><strong>$35</strong></div>
+                <div class="pos-total"><span>Total</span><strong>$225</strong></div>
+                <div class="pos-pay">
+                  <svg class="icon" aria-hidden="true"><use href="#i-qr"></use></svg>
+                  Cobrar con CoDi
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="160">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-store"></use></svg></div>
+              <h3>Tienda en línea</h3>
+              <p>Pedidos para entrega o recolección, zona de cobertura, horarios, mínimos y cupo por servicio.</p>
+              <div class="toggle-mini" aria-hidden="true">
+                <span class="is-on">Entrega</span>
+                <span>Recolección</span>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="200">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></div>
+              <h3>Menú digital</h3>
+              <p>Tu menú público con fotos, descripciones y precios por canal. Listo para compartir por WhatsApp o QR.</p>
+              <div class="menu-chips" aria-hidden="true">
+                <span>Papas al horno</span>
+                <span>Combos</span>
+                <span>Bebidas</span>
+                <span>Postres</span>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="240">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></div>
+              <h3>Clientes con contexto y compliance</h3>
+              <p>Base de clientes con consentimientos, canales de contacto mapeados y datos listos para tus siguientes campañas.</p>
+              <div class="consent-mini" aria-hidden="true">
+                <span><svg class="icon"><use href="#i-check"></use></svg> Marketing</span>
+                <span><svg class="icon"><use href="#i-check"></use></svg> WhatsApp</span>
+                <span><svg class="icon"><use href="#i-lock"></use></svg> Datos mínimos</span>
+              </div>
+            </article>
+
+            <article class="bento-card reveal" data-delay="280">
+              <div class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></div>
+              <h3>Roles para tu equipo</h3>
+              <p>Administración, contabilidad, horno, caja, pedidos, reparto y auditoría. Cada quien ve lo que necesita.</p>
+              <div class="role-chips" aria-hidden="true">
+                <span>Admin</span><span>Horno</span><span>Caja</span><span>Reparto</span><span>Auditoría</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- COBROS -->
+      <section class="section payments" id="cobros">
+        <div class="shell">
+          <div class="section-heading section-heading-light reveal">
+            <div>
+              <p class="eyebrow eyebrow-light">Pagos con PEY · CoDi</p>
+              <h2>Del antojo al asiento contable<br />en un escaneo.</h2>
+            </div>
+            <p class="section-lede">
+              El cliente paga desde su banco. Tú recibes la confirmación, se libera el pedido y
+              la contabilidad lo registra. Sin perseguir transferencias ni cuadrar la terminal.
+            </p>
+          </div>
+
+          <div class="flow-grid">
+            <div class="flow-steps reveal" data-flow role="tablist" aria-label="Flujo de cobro con CoDi">
+              <button class="flow-step is-active" type="button" role="tab" aria-selected="true" aria-controls="flow-1" id="flow-tab-1" data-flow-step="1">
+                <span class="flow-num">01</span>
+                <span class="flow-text">
+                  <strong>El cliente pide</strong>
+                  <span>Cotizas, acepta y elige pagar con CoDi.</span>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+              </button>
+              <button class="flow-step" type="button" role="tab" aria-selected="false" aria-controls="flow-2" id="flow-tab-2" data-flow-step="2" tabindex="-1">
+                <span class="flow-num">02</span>
+                <span class="flow-text">
+                  <strong>Escanea el QR</strong>
+                  <span>PEY genera un QR por el monto exacto. Vence en 15 minutos.</span>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+              </button>
+              <button class="flow-step" type="button" role="tab" aria-selected="false" aria-controls="flow-3" id="flow-tab-3" data-flow-step="3" tabindex="-1">
+                <span class="flow-num">03</span>
+                <span class="flow-text">
+                  <strong>Llega el webhook</strong>
+                  <span>Firma HMAC, tolerancia de 5 minutos e idempotencia por evento.</span>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+              </button>
+              <button class="flow-step" type="button" role="tab" aria-selected="false" aria-controls="flow-4" id="flow-tab-4" data-flow-step="4" tabindex="-1">
+                <span class="flow-num">04</span>
+                <span class="flow-text">
+                  <strong>Se asienta solo</strong>
+                  <span>Banco contra anticipos. El ingreso se reconoce al entregar.</span>
+                </span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+              </button>
+              <ul class="flow-facts">
+                <li><strong>$0</strong><span>comisión en QR CoDi</span></li>
+                <li><strong>15 min</strong><span>de vigencia por QR</span></li>
+                <li><strong>3 respaldos</strong><span>SPEI, transferencia y efectivo</span></li>
+              </ul>
+            </div>
+
+            <div class="flow-stage reveal" data-delay="100">
+              <div class="flow-panel is-active" id="flow-1" role="tabpanel" aria-labelledby="flow-tab-1">
+                <div class="panel-head">
+                  <span class="panel-kicker">Pedido #128</span>
+                  <span class="pill pill-warm">Cotización aceptada</span>
+                </div>
+                <div class="ticket">
+                  <div class="ticket-row"><span>2× Papa Irlandesa</span><strong>$190.00</strong></div>
+                  <div class="ticket-row"><span>1× Agua de horchata</span><strong>$35.00</strong></div>
+                  <div class="ticket-row"><span>Envío</span><strong>$15.00</strong></div>
+                  <div class="ticket-total"><span>Total</span><strong>$240.00</strong></div>
+                </div>
+                <div class="panel-choice">
+                  <span class="choice is-on">
+                    <svg class="icon" aria-hidden="true"><use href="#i-qr"></use></svg>
+                    QR CoDi
+                  </span>
+                  <span class="choice">
+                    <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+                    Link de pago
+                  </span>
+                </div>
+                <p class="panel-note">El pedido no entra a cocina hasta que se cumple el pago requerido.</p>
+              </div>
+
+              <div class="flow-panel" id="flow-2" role="tabpanel" aria-labelledby="flow-tab-2" hidden>
+                <div class="panel-head">
+                  <span class="panel-kicker">Cobro con CoDi</span>
+                  <span class="pill pill-green">QR vigente</span>
+                </div>
+                <div class="qr-stage">
+                  <div class="fake-qr fake-qr-lg" data-fake-qr aria-hidden="true"></div>
+                  <div class="qr-side">
+                    <span class="qr-label">Monto a pagar</span>
+                    <strong class="qr-amount">$240.00</strong>
+                    <span class="qr-countdown">Vence en <b>14:32</b></span>
+                    <span class="qr-bank">Escanea desde tu app bancaria</span>
+                  </div>
+                </div>
+                <p class="panel-note">Si el cliente vuelve al checkout, se reutiliza el mismo cargo pendiente.</p>
+              </div>
+
+              <div class="flow-panel" id="flow-3" role="tabpanel" aria-labelledby="flow-tab-3" hidden>
+                <div class="panel-head">
+                  <span class="panel-kicker">Webhook PEY</span>
+                  <span class="pill pill-green">Verificado</span>
+                </div>
+                <pre class="event-log"><code><span class="ev-muted">POST</span> /api/webhooks/pey
+<span class="ev-key">event</span>: codi.qr.payment_received
+<span class="ev-key">webhook-id</span>: wh_8f2c…
+<span class="ev-key">signature</span>: válida (HMAC-SHA256)
+<span class="ev-key">timestamp</span>: dentro de 5 min
+<span class="ev-ok">✓</span> idempotencia verificada
+<span class="ev-ok">✓</span> monto coincide: $240.00</code></pre>
+                <div class="event-result">
+                  <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                  Pedido confirmado y aviso enviado por Telegram
+                </div>
+              </div>
+
+              <div class="flow-panel" id="flow-4" role="tabpanel" aria-labelledby="flow-tab-4" hidden>
+                <div class="panel-head">
+                  <span class="panel-kicker">Asiento automático</span>
+                  <span class="pill pill-green">Balanceado</span>
+                </div>
+                <div class="ledger">
+                  <div class="ledger-head"><span>Cuenta</span><span>Debe</span><span>Haber</span></div>
+                  <div class="ledger-row"><span>Banco</span><strong>$240.00</strong><span>—</span></div>
+                  <div class="ledger-row"><span>Anticipos de clientes</span><span>—</span><strong>$240.00</strong></div>
+                </div>
+                <pre class="event-log event-log-sm"><code><span class="ev-muted">Al entregar:</span>
+Dr Anticipos de clientes   $240.00
+  Cr Ventas                        $240.00
+
+Dr Costo de ventas          $88.00
+  Cr Inventario PT                 $88.00</code></pre>
+                <p class="panel-note">La comisión real de PEY se guarda para conciliación. No se suma al monto enviado.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- IDENTIDAD -->
+      <section class="section identity" id="identidad">
+        <div class="shell">
+          <div class="section-heading reveal">
+            <div>
+              <p class="eyebrow">Identidad soberana · did:peranto</p>
+              <h2>Tu cliente es una persona,<br />no una contraseña.</h2>
+              <span class="optional-badge">
+                <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                Opcional: actívalo solo para lealtad verificable
+              </span>
+            </div>
+            <p class="section-lede">
+              No necesitas activar Peranto para operar. Correos, Google o contraseña siguen
+              funcionando. El protocolo entra cuando quieres membresías, puntos de lealtad o
+              promociones verificables, y tus usuarios conservan la soberanía sobre su identidad:
+              la credencial prueba lo necesario; el permiso vive en tu sistema.
+            </p>
+          </div>
+
+          <div class="identity-grid">
+            <article class="identity-card identity-card-feature reveal">
+              <div class="identity-visual" aria-hidden="true">
+                <div class="cred-large">
+                  <div class="cred-large-top">
+                    <span class="cred-brand">PERANTO</span>
+                    <svg class="icon"><use href="#i-shield"></use></svg>
+                  </div>
+                  <span class="cred-large-kind">Credencial verificable</span>
+                  <strong class="cred-large-name">Member</strong>
+                  <span class="cred-large-issuer">La Casa de la Papa</span>
+                  <div class="cred-large-foot">
+                    <span>Vigente hasta 31 dic 2026</span>
+                    <span class="cred-status"><i></i> Activa</span>
+                  </div>
+                </div>
+              </div>
+              <div class="identity-copy">
+                <span class="identity-num">01</span>
+                <h3>Lealtad y promociones con vigencia</h3>
+                <p>
+                  Emite credenciales verificables para membresías, estrellas, regalos y precios
+                  especiales. La vigencia y el emisor viajan con la credencial, no en una lista
+                  que alguien tiene que mantener a mano.
+                </p>
+              </div>
+            </article>
+
+            <article class="identity-card reveal" data-delay="60">
+              <div class="identity-icon"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></div>
+              <span class="identity-num">02</span>
+              <h3>Inicio de sesión con un toque</h3>
+              <p>
+                El servidor entrega un reto de un solo uso y la cartera lo firma. Aura, CiGo o
+                cualquier billetera compatible abren la sesión sin teclear otra contraseña.
+              </p>
+              <div class="login-demo" aria-hidden="true">
+                <span class="login-app">Comida por Peranto</span>
+                <span class="login-action">
+                  <svg class="icon"><use href="#i-shield"></use></svg>
+                  Entrar con Aura
+                </span>
+                <span class="login-meta">Reto firmado · sesión abierta</span>
+              </div>
+            </article>
+
+            <article class="identity-card reveal" data-delay="120">
+              <div class="identity-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></div>
+              <span class="identity-num">03</span>
+              <h3>Pseudo-anonimato por diseño</h3>
+              <p>
+                La arquitectura de infraestructura de clave pública permite demostrar identidad
+                sin exponer más datos de los necesarios. Menos bases de datos con información
+                sensible; más confianza para tu cliente.
+              </p>
+              <div class="privacy-demo" aria-hidden="true">
+                <span class="privacy-chip is-hidden">CURP</span>
+                <span class="privacy-chip is-hidden">Domicilio</span>
+                <span class="privacy-chip is-shown">DID verificado</span>
+                <span class="privacy-chip is-shown">Mayor de edad</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="identity-foot reveal">
+            <span class="identity-foot-label">La app funciona sin Peranto</span>
+            <ul>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Google Auth</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Correo y contraseña de respaldo</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Vinculación y desvinculación de identidades</li>
+            </ul>
+            <a class="link-arrow" href="https://github.com/cryptohumano/peranto-protocol" target="_blank" rel="noopener noreferrer">
+              Conocer el protocolo
+              <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+            </a>
+          </div>
+
+          <div class="identity-ecosystem reveal">
+            <span class="identity-foot-label">Ecosistema de referencia</span>
+            <div class="ecosystem-links">
+              <a href="https://cigo.peranto.app/" target="_blank" rel="noopener noreferrer">
+                CiGo
+                <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+              </a>
+              <a href="https://chromewebstore.google.com/detail/aura-wallet/jgjhbhonfpoalhlbnmgffdcpjfdggbhd?hl=es" target="_blank" rel="noopener noreferrer">
+                Aura Wallet
+                <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+              </a>
+            </div>
+            <p class="ecosystem-note">Implementaciones externas del protocolo. No son un requisito para vender ni para operar tu cocina.</p>
+          </div>
+
+          <div class="identity-manifesto reveal">
+            <div class="manifesto-head">
+              <p class="eyebrow">Identidad como derecho</p>
+              <h3>No necesitas Peranto para vender.<br />Lo necesitas si quieres lealtad verificable.</h3>
+            </div>
+            <div class="manifesto-grid">
+              <article>
+                <span class="manifesto-num">01</span>
+                <h4>Opcional, no obligatorio</h4>
+                <p>
+                  La operación completa funciona con correo, Google o contraseña. El protocolo se
+                  activa solo para membresías, puntos, promociones y precios ligados a una
+                  credencial verificable.
+                </p>
+              </article>
+              <article>
+                <span class="manifesto-num">02</span>
+                <h4>Soberanía tecnológica</h4>
+                <p>
+                  No deberías depender de los oráculos de identidad comerciales más populares. Al
+                  ser open source, puedes auditar, mejorar y construir esquemas de identidad
+                  independientes o colectivos para organizaciones de cualquier tipo.
+                </p>
+              </article>
+              <article>
+                <span class="manifesto-num">03</span>
+                <h4>Una responsabilidad compartida</h4>
+                <p>
+                  La identidad es un derecho humano y digital. No permitir oligopolios alrededor de
+                  datos tan sensibles es una tarea colectiva: construir soluciones alrededor de esa
+                  responsabilidad, no alrededor de la extracción de datos.
+                </p>
+              </article>
+            </div>
+            <p class="manifesto-close">
+              En este caso, una comunidad alrededor de un producto de comida. Mañana, cualquier
+              organización que decida operar su propia identidad digital.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADMINISTRACIÓN -->
+      <section class="section admin" id="administracion">
+        <div class="shell admin-grid">
+          <div class="admin-copy reveal">
+            <p class="eyebrow">Administración</p>
+            <h2>Las llaves de tus servicios,<br />bajo tu control.</h2>
+            <p class="section-lede">
+              Desde una sola interfaz de administrador guardas las credenciales de los servicios
+              que mueven tu operación. Sin editar archivos a ciegas ni dejar secretos regados en
+              el repositorio.
+            </p>
+            <ul class="check-list">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> PEY · CoDi para cobros y webhooks</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Google Auth para acceso de clientes</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Telegram para avisos de pedidos y pagos</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Resend para correos transaccionales</li>
+            </ul>
+            <div class="security-note">
+              <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+              <p>
+                Los secretos se guardan cifrados con <strong>AES-256-GCM</strong> y nunca se
+                muestran completos. La llave maestra no vive en la base de datos. Google Auth usa
+                un Client ID público: no se guarda secreto.
+              </p>
+            </div>
+          </div>
+
+          <div class="admin-panel reveal" data-delay="100" data-admin>
+            <div class="admin-chrome">
+              <div class="admin-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <span>Administración → Configuración</span>
+              <span class="admin-lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> Cifrado</span>
+            </div>
+
+            <div class="admin-body">
+              <div class="admin-tabs" role="tablist" aria-label="Servicios vinculados">
+                <button class="admin-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="svc-pey" id="svc-tab-pey" data-admin-step="pey">
+                  <span class="svc-dot is-ok"></span> PEY · CoDi
+                </button>
+                <button class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="svc-google" id="svc-tab-google" data-admin-step="google" tabindex="-1">
+                  <span class="svc-dot is-ok"></span> Google Auth
+                </button>
+                <button class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="svc-telegram" id="svc-tab-telegram" data-admin-step="telegram" tabindex="-1">
+                  <span class="svc-dot is-ok"></span> Telegram
+                </button>
+                <button class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="svc-resend" id="svc-tab-resend" data-admin-step="resend" tabindex="-1">
+                  <span class="svc-dot is-ok"></span> Resend
+                </button>
+              </div>
+
+              <div class="admin-service is-active" id="svc-pey" role="tabpanel" aria-labelledby="svc-tab-pey">
+                <div class="svc-head">
+                  <div>
+                    <h3>PEY · CoDi</h3>
+                    <p>Cobros digitales, links de pago y confirmación por webhook.</p>
+                  </div>
+                  <span class="pill pill-green">Configurado</span>
+                </div>
+                <div class="field">
+                  <span>API key</span>
+                  <span class="field-input"><code data-masked="pey_live_••••••••••••7f2a" data-full="pey_live_demo_7f2a">pey_live_••••••••••••7f2a</code><button type="button" class="field-reveal" aria-label="Mostrar API key de PEY (demostración)">Ver</button></span>
+                </div>
+                <div class="field">
+                  <span>Secreto del webhook</span>
+                  <span class="field-input"><code data-masked="whsec_••••••••••••" data-full="whsec_demo_9c31">whsec_••••••••••••</code><button type="button" class="field-reveal" aria-label="Mostrar secreto del webhook (demostración)">Ver</button></span>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <span>Cuenta bancaria <em>opcional</em></span>
+                    <span class="field-input"><code>•••• 4821</code></span>
+                  </div>
+                  <div class="field">
+                    <span>Webhook</span>
+                    <span class="field-input"><code>/api/webhooks/pey</code></span>
+                  </div>
+                </div>
+                <div class="svc-foot">
+                  <span class="svc-test"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Último cobro confirmado hace 2 min</span>
+                  <span class="fake-btn">Guardar cambios</span>
+                </div>
+              </div>
+
+              <div class="admin-service" id="svc-google" role="tabpanel" aria-labelledby="svc-tab-google" hidden>
+                <div class="svc-head">
+                  <div>
+                    <h3>Google Auth</h3>
+                    <p>Acceso de clientes con Google Identity Services.</p>
+                  </div>
+                  <span class="pill pill-green">Verificado</span>
+                </div>
+                <div class="field">
+                  <span>Client ID <em>público</em></span>
+                  <span class="field-input"><code>8241••••••.apps.googleusercontent.com</code></span>
+                </div>
+                <div class="field">
+                  <span>Orígenes autorizados</span>
+                  <span class="field-input"><code>https://comida.peranto.app</code></span>
+                </div>
+                <div class="svc-foot">
+                  <span class="svc-test"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Sin secreto almacenado</span>
+                  <span class="fake-btn">Guardar cambios</span>
+                </div>
+              </div>
+
+              <div class="admin-service" id="svc-telegram" role="tabpanel" aria-labelledby="svc-tab-telegram" hidden>
+                <div class="svc-head">
+                  <div>
+                    <h3>Telegram</h3>
+                    <p>Avisos de pedidos, pagos, cotizaciones y entregas.</p>
+                  </div>
+                  <span class="pill pill-green">Conectado</span>
+                </div>
+                <div class="field">
+                  <span>Bot token</span>
+                  <span class="field-input"><code data-masked="7712:••••••••••••••••" data-full="7712:demo_token">7712:••••••••••••••••</code><button type="button" class="field-reveal" aria-label="Mostrar token de Telegram (demostración)">Ver</button></span>
+                </div>
+                <div class="field">
+                  <span>Chat ID</span>
+                  <span class="field-input"><code>-1002••••••••</code></span>
+                </div>
+                <div class="svc-foot">
+                  <span class="svc-test"><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg> Mensaje de prueba enviado</span>
+                  <span class="fake-btn">Enviar prueba</span>
+                </div>
+              </div>
+
+              <div class="admin-service" id="svc-resend" role="tabpanel" aria-labelledby="svc-tab-resend" hidden>
+                <div class="svc-head">
+                  <div>
+                    <h3>Resend</h3>
+                    <p>Correos de cotización, pago y seguimiento de pedido.</p>
+                  </div>
+                  <span class="pill pill-green">Verificado</span>
+                </div>
+                <div class="field">
+                  <span>API key</span>
+                  <span class="field-input"><code data-masked="re_••••••••••••••••" data-full="re_demo_2a8b">re_••••••••••••••••</code><button type="button" class="field-reveal" aria-label="Mostrar API key de Resend (demostración)">Ver</button></span>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <span>Remitente</span>
+                    <span class="field-input"><code>avisos@comida.peranto.app</code></span>
+                  </div>
+                  <div class="field">
+                    <span>Copia operativa</span>
+                    <span class="field-input"><code>cocina@…</code></span>
+                  </div>
+                </div>
+                <div class="svc-foot">
+                  <span class="svc-test"><svg class="icon" aria-hidden="true"><use href="#i-mail"></use></svg> Dominio verificado en Resend</span>
+                  <span class="fake-btn">Guardar cambios</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AGENTES -->
+      <section class="section agents" id="agentes">
+        <div class="shell agents-grid">
+          <div class="agents-copy reveal">
+            <p class="eyebrow">Agentes de IA · Comandos</p>
+            <h2>Habla con tu cocina.<br />O simplemente usa la terminal.</h2>
+            <p class="section-lede">
+              Expón la API y deja que un agente consulte ventas, prepare una compra o ajuste el
+              menú. Si prefieres el control manual, los comandos de siempre siguen ahí. Tú eliges
+              cuánta autonomía darle a cada tarea.
+            </p>
+            <ul class="agent-points">
+              <li><span>01</span> Consulta el estado de la operación en lenguaje natural.</li>
+              <li><span>02</span> Prepara cambios y revísalos antes de aplicarlos.</li>
+              <li><span>03</span> Automatiza lo repetitivo sin encerrar tu negocio en una caja negra.</li>
+            </ul>
+            <p class="agent-note">
+              La base es abierta: cada negocio puede conectar su propio agente, modelo o flujo.
+            </p>
+          </div>
+
+          <div class="agent-console reveal" data-delay="100" data-agent>
+            <div class="console-chrome">
+              <div class="admin-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="console-tabs" role="tablist" aria-label="Modo de configuración">
+                <button class="console-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="agent-mode" id="agent-tab" data-agent-mode="agent">Agente</button>
+                <button class="console-tab" type="button" role="tab" aria-selected="false" aria-controls="command-mode" id="command-tab" data-agent-mode="commands" tabindex="-1">Comandos</button>
+              </div>
+              <span class="console-env">producción</span>
+            </div>
+
+            <div class="console-body is-active" id="agent-mode" role="tabpanel" aria-labelledby="agent-tab">
+              <div class="chat-line chat-user">
+                <span class="chat-label">Tú</span>
+                <p>Sube el margen de las papas sin espantar a los clientes.</p>
+              </div>
+              <div class="chat-line chat-agent">
+                <span class="chat-label">
+                  <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+                  Comida por Peranto
+                </span>
+                <p>
+                  Revisé las últimas 30 días. La Papa Irlandesa deja <strong>58.2%</strong> de
+                  margen y el ticket promedio es de <strong>$146</strong>. Puedo subir $10,
+                  mantener el combo y programar una promo de lealtad para el martes.
+                </p>
+              </div>
+              <div class="chat-suggestion">
+                <span>Propuesta</span>
+                <code>Papa Irlandesa · $105 → $115</code>
+                <span class="pill pill-green">Margen 63.4%</span>
+              </div>
+              <div class="chat-actions">
+                <span class="fake-btn fake-btn-dark">Aplicar cambio</span>
+                <span class="fake-btn-ghost">Ver detalle</span>
+              </div>
+            </div>
+
+            <div class="console-body" id="command-mode" role="tabpanel" aria-labelledby="command-tab" hidden>
+              <pre class="terminal"><code><span class="t-muted"># levantar la base de datos</span>
+<span class="t-prompt">$</span> docker compose up -d
+
+<span class="t-muted"># datos de demostración</span>
+<span class="t-prompt">$</span> npm run seed
+
+<span class="t-muted"># app + API en local</span>
+<span class="t-prompt">$</span> npm run dev
+
+<span class="t-muted"># domain linkage de Peranto</span>
+<span class="t-prompt">$</span> npm run did:config
+
+<span class="t-ok">listo.</span> http://localhost:5173</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- OPEN SOURCE -->
+      <section class="section open-source" id="open-source">
+        <div class="shell">
+          <div class="open-head reveal">
+            <p class="eyebrow eyebrow-light">Open source · Auto-hosteable</p>
+            <h2>Gratis de correr.<br />Libre de hacerla tuya.</h2>
+            <p class="section-lede">
+              Sin licencia por sucursal, sin costo por usuario y sin lock-in. Levanta el stack en
+              tu servidor, conecta tus llaves y empieza a operar. La base está construida; ajústala
+              a tu negocio.
+            </p>
+          </div>
+
+          <div class="open-grid">
+            <div class="code-card reveal">
+              <div class="code-head">
+                <span>README · instalación</span>
+                <button class="copy-btn" type="button" data-copy="#install-code" aria-label="Copiar comandos de instalación">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  <span data-copy-label>Copiar</span>
+                </button>
+              </div>
+              <pre class="code-block" id="install-code"><code><span class="c-comment"># clona y entra al proyecto</span>
+git clone https://github.com/cryptohumano/comida-by-peranto.git
+cd comida-by-peranto
+
+<span class="c-comment"># instala dependencias</span>
+npm install
+
+<span class="c-comment"># levanta Postgres</span>
+docker compose up -d
+
+<span class="c-comment"># datos de demostración y app local</span>
+npm run seed
+npm run dev</code></pre>
+            </div>
+
+            <div class="open-aside reveal" data-delay="80">
+              <div class="open-stack">
+                <span class="open-label">Stack</span>
+                <ul>
+                  <li>React 19</li>
+                  <li>Vite</li>
+                  <li>Hono</li>
+                  <li>Postgres</li>
+                  <li>Prisma 8</li>
+                  <li>Docker</li>
+                </ul>
+              </div>
+              <div class="open-principles">
+                <div>
+                  <strong>Tu servidor</strong>
+                  <span>Tus datos y tus respaldos, donde tú decidas.</span>
+                </div>
+                <div>
+                  <strong>Sin comisión de plataforma</strong>
+                  <span>El QR CoDi no cobra comisión. El link de pago, lo que cobre PEY.</span>
+                </div>
+                <div>
+                  <strong>Hecho para ajustarse</strong>
+                  <span>Catálogo, precios, horarios y reglas configurables por negocio.</span>
+                </div>
+              </div>
+              <div class="open-links">
+                <a class="btn btn-paper" href="https://github.com/cryptohumano/comida-by-peranto" target="_blank" rel="noopener noreferrer">
+                  <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+                  Ver repositorio
+                </a>
+                <a class="link-arrow link-arrow-light" href="https://github.com/cryptohumano/comida-by-peranto/blob/main/README.md" target="_blank" rel="noopener noreferrer">
+                  Leer la documentación
+                  <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="section faq" id="preguntas">
+        <div class="shell faq-grid">
+          <div class="section-intro reveal">
+            <p class="eyebrow">Preguntas</p>
+            <h2>Lo que suele preguntar<br />una cocina antes de empezar.</h2>
+            <p class="section-lede">
+              ¿Falta algo? Abre un issue en el repositorio o escríbenos por los canales del
+              proyecto.
+            </p>
+            <a class="link-arrow" href="https://github.com/cryptohumano/comida-by-peranto/issues" target="_blank" rel="noopener noreferrer">
+              Abrir un issue
+              <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+            </a>
+          </div>
+
+          <div class="faq-list reveal" data-delay="60">
+            <details>
+              <summary>
+                ¿Es realmente gratis?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                El software es abierto y se corre en tu propio servidor. No pagas licencia por
+                sucursal ni por usuario. Lo que sí corre por tu cuenta es la infraestructura
+                (servidor, dominio, respaldos) y, si usas link de pago con PEY, su comisión. El QR
+                CoDi no tiene comisión.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Necesito una terminal bancaria o tarjeta?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                No. Puedes cobrar con QR CoDi, link de pago, SPEI, transferencia o efectivo. Si
+                PEY falla o no está configurado, el puesto sigue operando con los respaldos.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Dónde se guardan mis datos y mis llaves?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                En tu base de datos Postgres. Las credenciales de PEY, Telegram y Resend se guardan
+                cifradas con AES-256-GCM y nunca se muestran completas. Google Auth usa un Client ID
+                público, así que no se almacena un secreto. La llave maestra vive en el entorno del
+                servidor, no en la base.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Sirve para un negocio que no vende papas?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                Sí. Nació como puesto de papas al horno, pero el motor es genérico: catálogo,
+                recetas, insumos, producción, canales de venta, precios, horarios y reglas se
+                configuran por negocio. La misma base puede montarse para otra dark kitchen,
+                cafetería o cocina familiar.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Necesito saber programar para usarlo?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                Para operar el día a día, no. Para auto-hospedarlo sí conviene saber lo básico de
+                terminal, Docker y variables de entorno —o tener a alguien que te ayude con el
+                despliegue—. La documentación del repositorio cubre el arranque y la configuración.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Tengo que activar el protocolo Peranto?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                No. La plataforma opera completa con correo, contraseña, Google o cobros
+                tradicionales. Activas Peranto solo si quieres membresías, puntos de lealtad,
+                promociones o precios especiales respaldados por una credencial verificable. Es una
+                capa opcional de identidad, no un requisito para vender.
+              </p>
+            </details>
+            <details>
+              <summary>
+                ¿Cómo entra Peranto en todo esto?
+                <span class="faq-plus" aria-hidden="true"></span>
+              </summary>
+              <p>
+                Peranto aporta identidad soberana con <code>did:peranto</code>. Tus clientes pueden
+                entrar con un toque desde Aura o CiGo, presentar credenciales verificables para
+                lealtad y promociones, y compartir menos datos personales. Google y el correo con
+                contraseña siguen disponibles como respaldo. Al ser open source, puedes auditar el
+                protocolo, mejorarlo o construir tu propio esquema de identidad para tu comunidad.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- CTA FINAL -->
+      <section class="final-cta">
+        <div class="shell final-cta-inner reveal">
+          <p class="eyebrow">Empieza por tu cocina</p>
+          <h2>Muestra tu menú.<br />Cobra con CoDi.<br /><span>Cierra los libros.</span></h2>
+          <p class="final-lede">
+            Comida por Peranto está lista para correr. Hazla tuya, ajústala a tu operación y
+            concéntrate en lo que de verdad hace crecer tu negocio: cocinar y vender.
+          </p>
+          <div class="final-actions">
+            <a class="btn btn-solid" href="https://comida.peranto.app" target="_blank" rel="noopener noreferrer">
+              Abrir el menú
+              <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+            </a>
+            <a class="btn btn-outline" href="https://github.com/cryptohumano/comida-by-peranto" target="_blank" rel="noopener noreferrer">
+              <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+              Clonar el repositorio
+            </a>
+          </div>
+          <p class="final-note">Open source · Auto-hosteable · Hecho en México</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell footer-top">
+        <div class="footer-brand">
+          <a class="brand brand-footer" href="#inicio" aria-label="Comida por Peranto, inicio">
+            <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+              <rect width="64" height="64" rx="16" fill="currentColor" />
+              <path d="M17 31c0-8.3 6.7-15 15-15s15 6.7 15 15" fill="none" stroke="#f7f3ec" stroke-width="4" stroke-linecap="round"/>
+              <path d="M14 36h36c0 8.8-8.1 16-18 16S14 44.8 14 36Z" fill="#d9a441"/>
+              <path d="M27 25c0-3 2-4 2-7M34 25c0-3 2-4 2-7M41 25c0-3 2-4 2-7" fill="none" stroke="#f7f3ec" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="brand-name">Comida <em>por</em> Peranto</span>
+          </a>
+          <p>
+            El sistema operativo de tu cocina. Inventario, ventas, CoDi PEY, identidad soberana y
+            contabilidad en un solo lugar.
+          </p>
+          <p class="footer-credit">Construido durante el Hackatón México.</p>
+        </div>
+
+        <nav class="footer-nav" aria-label="Producto">
+          <span class="footer-label">Producto</span>
+          <a href="#producto">Plataforma</a>
+          <a href="#cobros">Cobros CoDi</a>
+          <a href="#identidad">Identidad Peranto</a>
+          <a href="#administracion">Administración</a>
+          <a href="#agentes">Agentes</a>
+        </nav>
+
+        <nav class="footer-nav" aria-label="Recursos">
+          <span class="footer-label">Recursos</span>
+          <a href="https://github.com/cryptohumano/comida-by-peranto" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/cryptohumano/comida-by-peranto/blob/main/README.md" target="_blank" rel="noopener noreferrer">Documentación</a>
+          <a href="https://github.com/cryptohumano/comida-by-peranto/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          <a href="https://github.com/cryptohumano/peranto-protocol" target="_blank" rel="noopener noreferrer">Protocolo Peranto</a>
+          <a href="https://cigo.peranto.app/" target="_blank" rel="noopener noreferrer">CiGo</a>
+          <a href="https://chromewebstore.google.com/detail/aura-wallet/jgjhbhonfpoalhlbnmgffdcpjfdggbhd?hl=es" target="_blank" rel="noopener noreferrer">Aura Wallet</a>
+        </nav>
+
+        <nav class="footer-nav" aria-label="Legal y acceso">
+          <span class="footer-label">Acceso</span>
+          <a href="https://comida.peranto.app" target="_blank" rel="noopener noreferrer">Menú y pedidos</a>
+          <a href="https://comida.peranto.app/login" target="_blank" rel="noopener noreferrer">Iniciar sesión</a>
+          <a href="https://comida.peranto.app/privacidad" target="_blank" rel="noopener noreferrer">Privacidad</a>
+          <a href="https://comida.peranto.app/terminos" target="_blank" rel="noopener noreferrer">Términos</a>
+        </nav>
+      </div>
+
+      <div class="shell footer-bottom">
+        <p>© <span data-year>2026</span> Comida por Peranto. Software libre para cocinas que quieren crecer.</p>
+        <p class="footer-stack">React · Hono · Postgres · Docker</p>
+      </div>
+    </footer>
+  </body>
+</html>

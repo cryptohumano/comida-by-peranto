@@ -9,13 +9,20 @@ Código: `web/src/legal.tsx`.
 
 ## Antes de darlos por definitivos
 
-1. Completar los datos marcados en amarillo:
-   - Razón social
-   - RFC
-   - Domicilio fiscal
-   - Correo de privacidad
-   - Correo de contacto
-   - Jurisdicción
+1. Completar los datos del responsable en `.env` / `.env.production` (nunca en Git):
+   - `LEGAL_NAME`: nombre completo de la persona física responsable.
+   - `LEGAL_RFC`: RFC personal (opcional si no se usa para facturación).
+   - `LEGAL_ADDRESS`: domicilio fiscal completo.
+   - `LEGAL_PRIVACY_EMAIL`: correo para privacidad y derechos ARCO.
+   - `LEGAL_CONTACT_EMAIL`: correo general de contacto.
+   - `LEGAL_PHONE`: WhatsApp o teléfono de contacto.
+   - `LEGAL_JURISDICTION`: ciudad/estado para jurisdicción.
+   - `LEGAL_UPDATED`: fecha visible de última actualización.
+   - `LEGAL_APPROVED=1` solo cuando la versión esté revisada y autorizada.
+
+   La constancia del SAT es solo la fuente para copiar esos datos. **No se sube al
+   repositorio, no se publica y no se adjunta en el chat.** El aviso y los
+   términos muestran únicamente los campos públicos necesarios.
 2. Revisión legal bajo LFPDPPP (México) y, si hay usuarios en la UE, GDPR.
 3. Revisar el aviso interno si el monitoreo de accesos incluye al personal.
 4. Confirmar la retención:
@@ -23,7 +30,7 @@ Código: `web/src/legal.tsx`.
    - Intentos fallidos: 24 horas.
    - Sesiones: hasta expirar o cerrarse.
 5. Confirmar las transferencias reales: Pey/CoDi, Google, Telegram, Resend, Cloudflare y reparto.
-6. Quitar la banda de “Versión preliminar” cuando el documento esté aprobado.
+6. Activar `LEGAL_APPROVED=1` cuando el documento esté aprobado.
 7. Validar con asesoría legal que el borrado de cuenta conserve únicamente los registros contables, fiscales y de seguridad exigidos, y que el plazo de conservación sea el correcto.
 8. Confirmar que el aviso describa con precisión los controles de autoservicio: desvincular Google/DID, cancelar marketing, descargar datos y eliminar cuenta.
 

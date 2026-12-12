@@ -51,6 +51,21 @@ if (!process.env.TZ) process.env.TZ = "America/Mexico_City";
 const bodyLimit = Number(process.env.BODY_LIMIT ?? 1024 * 1024);
 if (!Number.isInteger(bodyLimit) || bodyLimit < 1024) throw new Error("BODY_LIMIT no es válido");
 
+const legal = {
+  name: process.env.LEGAL_NAME?.trim() ?? "",
+  rfc: process.env.LEGAL_RFC?.trim() ?? "",
+  address: process.env.LEGAL_ADDRESS?.trim() ?? "",
+  privacyEmail: process.env.LEGAL_PRIVACY_EMAIL?.trim() ?? "",
+  contactEmail: process.env.LEGAL_CONTACT_EMAIL?.trim() ?? "",
+  phone: process.env.LEGAL_PHONE?.trim() ?? "",
+  jurisdiction: process.env.LEGAL_JURISDICTION?.trim() ?? "",
+  updatedAt: process.env.LEGAL_UPDATED?.trim() ?? "",
+  approved: truthy("LEGAL_APPROVED", false),
+};
+if (appEnv === "production" && (!legal.name || !legal.address || !legal.privacyEmail || !legal.contactEmail || !legal.jurisdiction)) {
+  console.warn("[legal] Faltan datos del responsable en LEGAL_*. Las páginas mostrarán pendientes.");
+}
+
 function optionalCoordinate(name: string, min: number, max: number): number | null {
   const raw = process.env[name]?.trim();
   if (!raw) return null;
@@ -120,6 +135,7 @@ export const env = {
     orderUrl,
   },
   bodyLimit,
+  legal,
   notifyChannel: (process.env.NOTIFY_CHANNEL ?? "none").trim() || "none",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "",
   telegramChatId: process.env.TELEGRAM_CHAT_ID?.trim() ?? "",

@@ -925,6 +925,7 @@ export function MenuPage() {
                 </Link>
                 <Link to="/privacidad" className="text-ink/55">Privacidad</Link>
                 <Link to="/terminos" className="text-ink/55">Términos</Link>
+                <a href="/landing/" className="text-ink/55">Conoce la plataforma</a>
               </div>
             </div>
             <p className="mt-6 text-[11px] text-ink/40">

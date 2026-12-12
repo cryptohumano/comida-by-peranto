@@ -5267,6 +5267,8 @@ app.post("/api/webhooks/pey", async (c) => {
   return c.json({ ok: true });
 });
 
+app.get("/api/legal", (c) => c.json(env.legal));
+
 app.get("/api/shop", async (c) => {
   const profile = await shopProfile();
   if (profile.transferClabe) {
@@ -6396,6 +6398,19 @@ app.get("/.well-known/did-configuration.json", (c) => {
 });
 
 const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));
+// En el dominio de ensayo la raíz muestra la landing; la app sigue disponible en
+// /login, /menu, /pedir, etc. Producción conserva su portada operativa.
+function isDevLandingRoot(c: Context) {
+  if (env.isProduction) return false;
+  const host = c.req.header("host")?.split(":")[0]?.trim().toLowerCase() ?? "";
+  if (!host) return false;
+  try {
+    const publicHost = new URL(env.publicOrigin).hostname.toLowerCase();
+    return publicHost !== "localhost" && host === publicHost;
+  } catch {
+    return host === "ensayo-comida.peranto.app";
+  }
+}
 if (existsSync(dist)) {
   const shopHtml = async (path = "/", origin = "") => {
     const html = readFileSync(`${dist}/index.html`, "utf8");
@@ -6436,8 +6451,14 @@ if (existsSync(dist)) {
       )
       .replace("</head>", `    ${meta}\n  </head>`);
   };
-  app.get("/", async (c) => c.html(await shopHtml("/", env.publicOrigin || requestOrigin(c))));
+  app.get("/", async (c) => {
+    if (isDevLandingRoot(c)) return c.redirect("/landing/", 302);
+    return c.html(await shopHtml("/", env.publicOrigin || requestOrigin(c)));
+  });
   app.get("/index.html", async (c) => c.html(await shopHtml("/", env.publicOrigin || requestOrigin(c))));
+  // Sin barra final, los activos relativos de la landing se resolverían contra
+  // la raíz del dominio y Safari/Chrome mostrarían la página sin estilos.
+  app.get("/landing", (c) => c.redirect("/landing/", 301));
   app.use("/*", serveStatic({ root: dist }));
   app.get("*", async (c) => {
     if (c.req.path.startsWith("/api") || c.req.path.startsWith("/.well-known")) return c.notFound();

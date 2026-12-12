@@ -7,6 +7,9 @@ La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Pri
 > **Documentación de la plataforma:** arquitectura, módulos, pagos con CoDi y
 > PEY, y experiencia de seguimiento de pedidos en
 > [`docs/plataforma.md`](docs/plataforma.md).
+>
+> **Landing pública:** la página de presentación vive en `/landing/` y su
+> documentación en [`docs/landing.md`](docs/landing.md).
 
 ## Arranque
 

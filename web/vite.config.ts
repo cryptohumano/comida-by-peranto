@@ -31,7 +31,25 @@ const sdkRoot = sdkBrowser.replace(/[/\\]src[/\\]browser\.ts$/, "");
 
 export default defineConfig({
   root,
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      // Vite no resuelve index.html de una carpeta de `public/` para `/landing/`.
+      // Sin esto el navegador recibe la SPA y la landing se ve sin estilos.
+      name: "landing-dev-route",
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (!req.url) return next();
+          const [pathname, search] = req.url.split("?");
+          if (pathname === "/landing" || pathname === "/landing/") {
+            req.url = `/landing/index.html${search ? `?${search}` : ""}`;
+          }
+          next();
+        });
+      },
+    },
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILT_AT__: JSON.stringify(builtAt),

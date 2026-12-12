@@ -681,6 +681,7 @@ function LoginPage() {
             Al entrar aceptas que tu visita quede en tu cuenta. No compartimos tus datos.
           </p>
           <p className="mt-2 text-center text-[11px] text-ink/50">
+            <a href="/landing/" className="underline">Conoce la plataforma</a> ·{" "}
             <Link to="/privacidad" className="underline">Aviso de Privacidad</Link> ·{" "}
             <Link to="/terminos" className="underline">Términos y Condiciones</Link>
           </p>

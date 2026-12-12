@@ -9,8 +9,9 @@ La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Pri
 > [`docs/hackathon-pey.md`](docs/hackathon-pey.md).
 >
 > **Jurado:** entra a https://comida.peranto.app, pide **Servilleta de prueba**
-> ($0.01 MXN) y elige **Recoger**. El equipo atenderá el pedido durante la
-> evaluación y después.
+> ($0.01 MXN) y elige **Recoger**. Para ver el flujo completo de pago, paga el
+> monto simbólico con el QR CoDi o el link de pago; el equipo atenderá el pedido
+> durante la evaluación y después. Si no puedes pagar, avísale al equipo.
 
 ## Arranque
 

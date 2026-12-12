@@ -45,6 +45,34 @@ En Administración también se pueden ajustar:
 2. Verifica un dominio de envío y usa un remitente como `Comida by Peranto <avisos@tudominio>` en `RESEND_FROM`.
 3. Destinatarios en `RESEND_TO`, separados por comas.
 
+## Alertas de caída y recuperación
+
+El `el-irlandes-health-watch.timer` revisa cada minuto:
+
+- `/api/ready` local en `http://127.0.0.1:8788`;
+- `/api/ready` público en `https://comida.peranto.app`.
+
+Avisa por Telegram cuando hay **dos fallos consecutivos**:
+
+- `🚨 Producción caída`: la app local no responde.
+- `⚠️ Sitio público caído`: la app local responde, pero el dominio no; normalmente túnel o Cloudflare.
+- `✅ Producción restablecida`: al volver, con los minutos que estuvo caída.
+
+El estado se guarda en `_local/health-watch-state.json` para no repetir el mismo aviso.
+
+> Si se cae la máquina completa, la red o Cloudflare, este vigilante local no puede avisar. Para eso hace falta un monitor externo como UptimeRobot, Better Stack o Healthchecks.io apuntando a `https://comida.peranto.app/api/ready` y con Telegram como destino.
+
+## Comandos del bot
+
+El webhook acepta `message` además de `callback_query`. Solo responde al `TELEGRAM_CHAT_ID` configurado.
+
+- `/status` — app, base, tienda, pedidos activos, instancia, commit y uptime.
+- `/hoy` — ventas, tickets, ticket promedio, pedidos, clientes nuevos, producción y merma del día.
+- `/clientes` — totales, activos, nuevos hoy/7 días/mes, en línea en los últimos 10 minutos y con compra o pedido en 30 días.
+- `/ayuda` — lista de comandos.
+
+Los comandos quedan registrados en auditoría como `telegram.command`.
+
 ## Prueba
 
 ```bash

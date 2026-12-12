@@ -1,0 +1,7 @@
+[Unit]
+Description=Comida by Peranto — alertas de caída y recuperación
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/usuario/el-irlandes
+ExecStart=/home/usuario/el-irlandes/scripts/health-watch-prod.sh

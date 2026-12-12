@@ -51,15 +51,26 @@ if (!process.env.TZ) process.env.TZ = "America/Mexico_City";
 const bodyLimit = Number(process.env.BODY_LIMIT ?? 1024 * 1024);
 if (!Number.isInteger(bodyLimit) || bodyLimit < 1024) throw new Error("BODY_LIMIT no es válido");
 
+function legalText(name: string): string {
+  const raw = process.env[name]?.trim() ?? "";
+  if (
+    raw.length >= 2 &&
+    ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'")))
+  ) {
+    return raw.slice(1, -1).trim();
+  }
+  return raw;
+}
+
 const legal = {
-  name: process.env.LEGAL_NAME?.trim() ?? "",
-  rfc: process.env.LEGAL_RFC?.trim() ?? "",
-  address: process.env.LEGAL_ADDRESS?.trim() ?? "",
-  privacyEmail: process.env.LEGAL_PRIVACY_EMAIL?.trim() ?? "",
-  contactEmail: process.env.LEGAL_CONTACT_EMAIL?.trim() ?? "",
-  phone: process.env.LEGAL_PHONE?.trim() ?? "",
-  jurisdiction: process.env.LEGAL_JURISDICTION?.trim() ?? "",
-  updatedAt: process.env.LEGAL_UPDATED?.trim() ?? "",
+  name: legalText("LEGAL_NAME"),
+  rfc: legalText("LEGAL_RFC"),
+  address: legalText("LEGAL_ADDRESS"),
+  privacyEmail: legalText("LEGAL_PRIVACY_EMAIL"),
+  contactEmail: legalText("LEGAL_CONTACT_EMAIL"),
+  phone: legalText("LEGAL_PHONE"),
+  jurisdiction: legalText("LEGAL_JURISDICTION"),
+  updatedAt: legalText("LEGAL_UPDATED"),
   approved: truthy("LEGAL_APPROVED", false),
 };
 if (appEnv === "production" && (!legal.name || !legal.address || !legal.privacyEmail || !legal.contactEmail || !legal.jurisdiction)) {

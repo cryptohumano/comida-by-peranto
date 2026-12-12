@@ -1,0 +1,9 @@
+[Unit]
+Description=Comida by Peranto — revisar producción cada minuto
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,7 @@
     "seed": "tsx src/scripts/seed.ts",
     "smoke": "tsx src/scripts/smoke.ts",
     "ops:watch": "tsx src/scripts/ops-watch.ts",
+    "health:watch": "tsx src/scripts/health-watch.ts",
     "campaign:qr": "tsx src/scripts/campaign-qr.ts",
     "dev:credentials": "tsx src/scripts/dev-credentials.ts",
     "dev:merge-fixtures": "tsx src/scripts/dev-merge-fixtures.ts",

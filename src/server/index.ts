@@ -5438,7 +5438,7 @@ app.post("/api/settings/telegram-webhook", async (c) => {
   const result = await telegramApi("setWebhook", {
     url,
     secret_token: telegramWebhookSecret(botToken),
-    allowed_updates: ["callback_query"],
+    allowed_updates: ["callback_query", "message"],
   });
   if (!result?.ok) throw new AppError(result?.description ?? "Telegram no aceptó el webhook", 502);
   await db.transaction(async (tx) => {
@@ -5453,6 +5453,145 @@ app.post("/api/settings/telegram-webhook", async (c) => {
   return c.json({ ok: true, url, description: result.description ?? "Webhook configurado" });
 });
 
+const TELEGRAM_OPEN_ORDERS = new Set([
+  "REQUESTED",
+  "QUOTED",
+  "ACCEPTED",
+  "PENDING_DEPOSIT",
+  "CONFIRMED",
+  "IN_KITCHEN",
+  "READY",
+  "OUT_FOR_DELIVERY",
+]);
+
+function telegramWhen(date = new Date()): string {
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Mexico_City",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function telegramMinutes(value: number): string {
+  const total = Math.max(0, Math.round(value));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours <= 0) return `${minutes} min`;
+  return `${hours} h ${minutes} min`;
+}
+
+async function telegramStatusReply(): Promise<string> {
+  const orderConfigResult = await orderConfig().catch(() => null);
+  const dbOk = await db.orm.public.Account.first().then(() => true).catch(() => false);
+  let orders: { status: string }[] = [];
+  try {
+    orders = await db.orm.public.Order.all();
+  } catch {
+    orders = [];
+  }
+  const active = orders.filter((order) => TELEGRAM_OPEN_ORDERS.has(order.status)).length;
+  const schedule = orderConfigResult?.schedule;
+  const storeOpen = Boolean(orderConfigResult?.settings.enabled && schedule?.openNow);
+  const storeLine = !orderConfigResult?.settings.enabled
+    ? "cerrada (pedidos desactivados)"
+    : schedule?.openNow
+      ? "abierta"
+      : `cerrada (${schedule?.nextOpenAt ? `abre ${telegramWhen(new Date(schedule.nextOpenAt))}` : "fuera de horario"})`;
+  const uptimeSeconds = Math.round(process.uptime());
+  return [
+    `${dbOk && storeOpen ? "🟢" : "🟡"} <b>Estado de producción</b>`,
+    `App/BD: ${dbOk ? "OK" : "❌ sin respuesta"}`,
+    `Tienda: ${storeLine}`,
+    `Pedidos activos: <b>${active}</b>`,
+    `Instancia: ${telegramEscape(env.instance)} · commit ${telegramEscape(process.env.APP_COMMIT || "—")}`,
+    `Proceso arriba: ${telegramMinutes(uptimeSeconds / 60)}`,
+    `Hora: ${telegramWhen()}`,
+  ].join("\n");
+}
+
+async function telegramTodayReply(): Promise<string> {
+  const start = startOfBusinessDay();
+  const [sales, orders, batches, wastes, customers] = await Promise.all([
+    db.orm.public.Sale.where({ status: "PAID" })
+      .where((sale) => sale.createdAt.gte(start))
+      .include("lines", (line) => line.select("qtyMilli"))
+      .all(),
+    db.orm.public.Order.where((order) => order.createdAt.gte(start)).all(),
+    db.orm.public.ProductionBatch.where((batch) => batch.createdAt.gte(start)).all(),
+    db.orm.public.WasteRecord.where((row) => row.createdAt.gte(start)).all(),
+    db.orm.public.Actor.where({ role: "CLIENTE" }).where((row) => row.createdAt.gte(start)).all(),
+  ]);
+  const salesCents = sales.reduce((sum, sale) => sum + sale.totalCents, 0);
+  const tickets = sales.length;
+  const average = tickets ? Math.round(salesCents / tickets) : 0;
+  const pieces = sales.reduce(
+    (sum, sale) => sum + sale.lines.reduce((lineSum, line) => lineSum + line.qtyMilli / 1000, 0),
+    0,
+  );
+  const activeOrders = orders.filter((order) => TELEGRAM_OPEN_ORDERS.has(order.status)).length;
+  const produced = batches.reduce((sum, batch) => sum + batch.qtyMilli / 1000, 0);
+  const wasteCents = wastes.reduce((sum, row) => sum + lineValue(row.qtyMilli, row.unitCostCents), 0);
+  const newCustomers = customers.filter((person) => !person.mergedAt).length;
+  return [
+    `📊 <b>Hoy</b> · ${telegramWhen()}`,
+    `Ventas: <b>${moneyText(salesCents)}</b> · ${tickets} tickets · promedio ${moneyText(average)}`,
+    `Piezas vendidas: ${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(pieces)}`,
+    `Pedidos: ${orders.length} creados · <b>${activeOrders}</b> activos`,
+    `Clientes nuevos: ${newCustomers}`,
+    `Producción: ${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(produced)} pza · merma ${moneyText(wasteCents)}`,
+  ].join("\n");
+}
+
+async function telegramCustomersReply(): Promise<string> {
+  const today = mexicoDay();
+  const weekStart = new Date(`${shiftDay(today, -6)}T00:00:00-06:00`);
+  const monthStart = monthBounds(monthKey()).start;
+  const dayStart = startOfBusinessDay();
+  const cutoff30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [people, sessions, sales, orders] = await Promise.all([
+    db.orm.public.Actor.where({ role: "CLIENTE" }).all(),
+    db.orm.public.Session.where((row) => row.lastSeenAt.gte(new Date(Date.now() - 10 * 60_000))).all(),
+    db.orm.public.Sale.where({ status: "PAID" }).where((row) => row.createdAt.gte(cutoff30)).all(),
+    db.orm.public.Order.where((row) => row.createdAt.gte(cutoff30)).all(),
+  ]);
+  const customers = people.filter((person) => !person.mergedAt);
+  const ids = new Set(customers.map((person) => person.id));
+  const online = new Set(sessions.map((session) => session.actorId).filter((id) => ids.has(id))).size;
+  const active = new Set([
+    ...sales.map((sale) => sale.customerId).filter((id): id is string => Boolean(id && ids.has(id))),
+    ...orders.map((order) => order.customerId).filter((id) => ids.has(id)),
+  ]).size;
+  const newSince = (start: Date) =>
+    customers.filter((person) => person.createdAt.getTime() >= start.getTime()).length;
+  return [
+    "👥 <b>Clientes</b>",
+    `Total: <b>${customers.length}</b> · activos: ${customers.filter((person) => person.status === "ACTIVE").length}`,
+    `Nuevos: hoy ${newSince(dayStart)} · 7 días ${newSince(weekStart)} · mes ${newSince(monthStart)}`,
+    `En línea (10 min): <b>${online}</b>`,
+    `Con compra o pedido en 30 días: ${active}`,
+  ].join("\n");
+}
+
+const TELEGRAM_HELP = [
+  "🤖 <b>Comandos del puesto</b>",
+  "/status — app, base, tienda y pedidos activos",
+  "/hoy — ventas, tickets, pedidos y producción de hoy",
+  "/clientes — totales, nuevos, en línea y activos",
+  "/ayuda — esta lista",
+].join("\n");
+
+async function telegramCommandReply(text: string): Promise<string> {
+  const command = text.trim().split(/\s+/)[0]?.toLowerCase().replace(/@.*$/, "") ?? "";
+  if (command === "/status") return telegramStatusReply();
+  if (command === "/hoy") return telegramTodayReply();
+  if (command === "/clientes") return telegramCustomersReply();
+  if (command === "/ayuda" || command === "/start" || command === "/help") return TELEGRAM_HELP;
+  return `${TELEGRAM_HELP}\n\nNo reconocí <code>${telegramEscape(command || "eso")}</code>.`;
+}
+
 app.post("/api/telegram/webhook", async (c) => {
   const { botToken, chatId } = await telegramCredentials();
   if (!botToken) return c.json({ ok: true });
@@ -5463,6 +5602,29 @@ app.post("/api/telegram/webhook", async (c) => {
   try {
     update = (await c.req.json()) as Record<string, unknown>;
   } catch {
+    return c.json({ ok: true });
+  }
+  const incoming = update.message as Record<string, unknown> | undefined;
+  if (incoming) {
+    const chat = incoming.chat as Record<string, unknown> | undefined;
+    const chatValue = String(chat?.id ?? "");
+    if (!chatId || chatValue !== String(chatId)) return c.json({ ok: true });
+    const text = String(incoming.text ?? "").trim();
+    if (!text.startsWith("/")) return c.json({ ok: true });
+    const reply = await telegramCommandReply(text);
+    await telegramApi("sendMessage", {
+      chat_id: chatValue,
+      text: reply,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    });
+    await db.orm.public.AuditLog.create({
+      actorId: null,
+      action: "telegram.command",
+      entity: "Telegram",
+      entityId: chatValue,
+      detail: JSON.stringify({ command: text.split(/\s+/)[0] }),
+    });
     return c.json({ ok: true });
   }
   const callback = update.callback_query as Record<string, unknown> | undefined;

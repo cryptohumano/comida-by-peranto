@@ -685,6 +685,7 @@ export async function sell(
     accuracyMeters?: number | null;
     locationNote?: string | null;
     channel?: SalesChannel;
+    externalRef?: string | null;
   },
 ) {
   const channel = input.channel ?? "RUTA";
@@ -766,6 +767,7 @@ export async function sell(
     channel,
     totalCents: charged,
     discountCents,
+    externalRef: input.externalRef ?? null,
     latitude: hasGps && latitude != null ? Math.round(latitude * 1e6) / 1e6 : null,
     longitude: hasGps && longitude != null ? Math.round(longitude * 1e6) / 1e6 : null,
     accuracyMeters: hasGps && input.accuracyMeters != null ? Math.max(0, Math.round(input.accuracyMeters)) : null,

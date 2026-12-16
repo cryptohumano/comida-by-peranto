@@ -5,7 +5,7 @@ Pey se usa para dos cosas en caja:
 1. **QR CoDi** con el monto de la venta.
 2. **Link de pago** para enviar al cliente.
 
-En ambos casos el cobro se confirma por **webhook** y aparece en el puesto, pero **la venta la registra el cajero**: el sistema no asienta ni anula ventas automáticamente.
+En ambos casos el cobro se confirma por **webhook** y aparece en el puesto. Si el link se crea con un cliente autenticado en Caja (por ejemplo con CiGo), al confirmarse el pago el sistema **registra automáticamente la venta a su nombre**, con inventario, lealtad y contabilidad, y libera el punto de venta para el siguiente cliente. En QR y links de mostrador, **la venta la registra el cajero**: el sistema no asienta ni anula ventas automáticamente.
 
 ## Configuración
 
@@ -47,8 +47,8 @@ Si se usa una cuenta propia, su ULID de Pey se pega en **ID de cuenta bancaria**
 1. **Cobro → Transferencia**. Si Pey está configurado, el modal muestra **CoDi (Pey)** y **SPEI / CLABE**.
 2. En CoDi, pulsar **Generar QR CoDi** muestra el QR del monto exacto (vence en 15 minutos).
 3. O pulsar **Crear link de pago** y enviar la URL al cliente.
-4. Al pagar, Pey envía el webhook. El puesto consulta el estado cada 3 segundos y muestra **Pago CoDi confirmado**.
-5. El cajero pulsa **Ya llegó el pago — registrar venta**, igual que con SPEI o efectivo.
+4. Al pagar, Pey envía el webhook. El puesto consulta el estado cada 3 segundos y muestra **Pago CoDi confirmado** o **Pago con link confirmado**.
+5. Si el link se creó con un cliente identificado en Caja, el pago registra la venta automáticamente a su nombre y Caja queda lista para otro cliente. Si fue un link de mostrador, el cajero pulsa **Ya llegó el pago — registrar venta**, igual que con SPEI o efectivo.
 
 SPEI sigue disponible como respaldo y no depende de Pey.
 
@@ -57,7 +57,7 @@ SPEI sigue disponible como respaldo y no depende de Pey.
 | Evento | Efecto |
 | --- | --- |
 | `codi.qr.payment_received` | Marca el QR como pagado y avisa por Telegram/Resend |
-| `payment_link.status_updated` con `status: PAID` | Marca el link como pagado y avisa |
+| `payment_link.status_updated` con `status: PAID` | Marca el link como pagado, registra la venta si tiene cliente identificado y avisa |
 | Otros eventos | Se registran en auditoría, sin cambios de estado |
 
 Verificación:

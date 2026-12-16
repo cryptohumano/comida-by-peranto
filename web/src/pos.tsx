@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { signDid } from "./aura";
 import { OrderDesk } from "./cigo-desk";
@@ -262,6 +262,7 @@ function PosRegister() {
   const [peyLink, setPeyLink] = useState("");
   const [peyPaid, setPeyPaid] = useState(false);
   const [peyBusy, setPeyBusy] = useState(false);
+  const peySettledRef = useRef<string | null>(null);
 
   async function load() {
     const [stock, shift] = await Promise.all([
@@ -360,9 +361,37 @@ function PosRegister() {
     if (!peyQrId && !peyLinkId) return;
     const path = peyQrId ? `/api/pey/qr/${peyQrId}` : `/api/pey/link/${peyLinkId}`;
     const check = () => {
-      api<{ paid: boolean }>(path)
+      api<{
+        paid: boolean;
+        sale?: {
+          id: string;
+          number: number;
+          totalCents: number;
+          discountCents: number;
+          loyalty: { starsAdded: number; starsMonth: number; goal: number; gift: string | null } | null;
+        } | null;
+      }>(path)
         .then((row) => {
-          if (row.paid) setPeyPaid(true);
+          if (!row.paid) return;
+          setPeyPaid(true);
+          if (row.sale && peySettledRef.current !== row.sale.id) {
+            peySettledRef.current = row.sale.id;
+            const who = customer?.displayName ?? "Cliente CiGo";
+            const loyalty = row.sale.loyalty
+              ? ` · ${row.sale.loyalty.starsMonth}/${row.sale.loyalty.goal} estrellas${row.sale.loyalty.gift ? ` · regalo: ${row.sale.loyalty.gift}` : ""}`
+              : "";
+            const discount = row.sale.discountCents ? ` · descuento ${money(row.sale.discountCents)}` : "";
+            setCart({});
+            setTicket(`Orden #${row.sale.number} de ${who} · ${money(row.sale.totalCents)}${discount}${loyalty}`);
+            setLastSaleId(row.sale.id);
+            setUndoId(null);
+            setCustomer(null);
+            setMemberStep(null);
+            setOrderOpen(false);
+            setTransferOpen(false);
+            toast.ok(`Cobro registrado · orden #${row.sale.number}`);
+            void load();
+          }
         })
         .catch(() => undefined);
     };
@@ -393,10 +422,28 @@ function PosRegister() {
   async function makePeyLink() {
     setPeyBusy(true);
     setPeyPaid(false);
+    if (!withoutGps) setLocating(true);
     try {
+      const gps = withoutGps ? null : await readGps();
       const row = await api<{ id: string; url: string }>("/api/pey/payment-link", {
         method: "POST",
-        body: JSON.stringify({ totalCents: total, shiftId }),
+        body: JSON.stringify({
+          totalCents: total,
+          shiftId,
+          ...(customer
+            ? {
+                customerId: customer.id,
+                channel,
+                lines: Object.entries(cart).map(([itemId, piecesCount]) => ({
+                  itemId,
+                  qtyMilli: piecesCount * 1000,
+                })),
+                ...(gps
+                  ? { latitude: gps.latitude, longitude: gps.longitude, accuracyMeters: gps.accuracyMeters }
+                  : { withoutGps: true }),
+              }
+            : {}),
+        }),
       });
       setPeyQr("");
       setPeyQrId("");
@@ -406,6 +453,7 @@ function PosRegister() {
       window.alert((err as Error).message);
     } finally {
       setPeyBusy(false);
+      setLocating(false);
     }
   }
 
@@ -566,7 +614,7 @@ function PosRegister() {
     setOrderOpen(true);
   }
 
-  async function charge(payMethod: "CASH" | "CARD" | "TRANSFER") {
+  async function charge(payMethod: "CASH" | "CARD" | "TRANSFER", options?: { peyLinkId?: string }) {
     setError("");
     if (!shiftId) {
       openShiftSheet();
@@ -590,6 +638,7 @@ function PosRegister() {
           payMethod,
           channel,
           customerId: customer?.id,
+          ...(options?.peyLinkId ? { peyLinkId: options.peyLinkId } : {}),
           ...(gps
             ? { latitude: gps.latitude, longitude: gps.longitude, accuracyMeters: gps.accuracyMeters }
             : { withoutGps: true }),
@@ -1102,7 +1151,7 @@ function PosRegister() {
                 disabled={locating}
                 onClick={() => {
                   setTransferOpen(false);
-                  void charge("TRANSFER");
+                  void charge("TRANSFER", { peyLinkId: peyLinkId || undefined });
                 }}
               >
                 {locating ? "Ubicación…" : "Ya llegó el pago — registrar venta"}

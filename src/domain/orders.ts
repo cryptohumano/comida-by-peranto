@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { env } from "../config/env.ts";
 import { db } from "../prisma/db.ts";
 import { AppError } from "./errors.ts";
@@ -849,6 +850,64 @@ function readProviderData(value: string | null | undefined): PaymentProviderData
   }
 }
 
+export type PendingOrderPayment = {
+  id: string;
+  kind: "DEPOSIT" | "BALANCE";
+  amountCents: number;
+  feeCents: number;
+  url: string | null;
+  qr: string | null;
+  expiresAt: number | null;
+};
+
+async function pendingOrderPayments(
+  payments: {
+    id: string;
+    kind: string;
+    method: string;
+    status: string;
+    amountCents: number;
+    feeCents: number;
+    providerData: string | null;
+    createdAt: Date;
+  }[],
+): Promise<PendingOrderPayment[]> {
+  const result: PendingOrderPayment[] = [];
+  for (const payment of payments) {
+    if (payment.status !== "PENDING" || payment.method !== "PEY") continue;
+    if (payment.kind !== "DEPOSIT" && payment.kind !== "BALANCE") continue;
+    const data = readProviderData(payment.providerData);
+    if (data.url) {
+      result.push({
+        id: payment.id,
+        kind: payment.kind,
+        amountCents: payment.amountCents,
+        feeCents: payment.feeCents,
+        url: data.url,
+        qr: null,
+        expiresAt: null,
+      });
+      continue;
+    }
+    if (!data.qrString) continue;
+    const expiresAt = data.expiresAt ?? payment.createdAt.getTime() + 14 * 60_000;
+    if (expiresAt <= Date.now()) continue;
+    const qr = data.qrImage
+      ? `data:image/png;base64,${data.qrImage}`
+      : await QRCode.toDataURL(data.qrString, { errorCorrectionLevel: "L", margin: 1, width: 360 });
+    result.push({
+      id: payment.id,
+      kind: payment.kind,
+      amountCents: payment.amountCents,
+      feeCents: payment.feeCents,
+      url: null,
+      qr,
+      expiresAt,
+    });
+  }
+  return result;
+}
+
 async function orderPaymentAmount(
   order: { depositCents: number; balanceCents: number },
   kind: "DEPOSIT" | "BALANCE",
@@ -1493,10 +1552,11 @@ export async function orderView(client: Tx | typeof db, orderId: string) {
     .include("reviews")
     .first();
   if (!order) throw new AppError("Pedido no encontrado", 404);
-  const [customer, charges, service] = await Promise.all([
+  const [customer, charges, service, pendingPayments] = await Promise.all([
     client.orm.public.Actor.where({ id: order.customerId }).select("displayName", "email", "phone").first(),
     client.orm.public.CustomerCharge.where({ orderId: order.id }).all(),
     client.orm.public.ServiceType.where({ id: order.serviceType }).first(),
+    pendingOrderPayments(order.payments),
   ]);
   return {
     ...(await orderSummary(order)),
@@ -1529,6 +1589,7 @@ export async function orderView(client: Tx | typeof db, orderId: string) {
       createdById: payment.createdById,
       createdAt: payment.createdAt,
     })),
+    pendingPayments,
     events: order.events,
     cancellations: order.cancellations,
     reviews: order.reviews.map((review) => ({

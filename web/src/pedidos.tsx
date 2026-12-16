@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import { PageHeader } from "./components";
 import { money, pesosToCents, qty } from "./format";
+import { countdownLabel } from "./pedir";
 import { allowed, useSession } from "./session";
 import { useShop } from "./shop";
 import { useToast } from "./toast";
@@ -62,6 +63,15 @@ type OrderDetail = OrderRow & {
   customer: { id: string; name: string; email: string | null; phone: string | null };
   lines: OrderLine[];
   payments: { id: string; kind: string; method: string; status: string; amountCents: number; feeCents: number }[];
+  pendingPayments?: {
+    id: string;
+    kind: "DEPOSIT" | "BALANCE";
+    amountCents: number;
+    feeCents: number;
+    url: string | null;
+    qr: string | null;
+    expiresAt: number | null;
+  }[];
   charges: { id: string; amountCents: number; status: string; note: string | null }[];
 };
 
@@ -228,6 +238,16 @@ export function PedidosPage() {
     notes: string;
   } | null>(null);
   const [cancel, setCancel] = useState<{ order: OrderRow; reason: string; penalty: string } | null>(null);
+  const [pay, setPay] = useState<{
+    order: OrderRow;
+    kind: "DEPOSIT" | "BALANCE";
+    url: string | null;
+    qr: string | null;
+    qrExpiresAt: number | null;
+    busy: string;
+    error: string;
+  } | null>(null);
+  const [payNowMs, setPayNowMs] = useState(() => Date.now());
   const audioRef = useRef<AudioContext | null>(null);
   const seenRef = useRef<Set<string> | null>(null);
   const soundRef = useRef(false);
@@ -412,23 +432,90 @@ export function PedidosPage() {
     }
   }
 
-  async function paymentLink(order: OrderRow, kind: "DEPOSIT" | "BALANCE") {
-    setBusy(`pay-${order.id}`);
+  async function openPaymentModal(order: OrderRow) {
+    const kind: "DEPOSIT" | "BALANCE" = order.depositCents > order.paidCents ? "DEPOSIT" : "BALANCE";
+    setPay({ order, kind, url: null, qr: null, qrExpiresAt: null, busy: "open", error: "" });
+    setPayNowMs(Date.now());
     try {
-      const result = await api<{ url: string }>(`/api/orders/${order.id}/payment-link`, {
-        method: "POST",
-        body: JSON.stringify({ kind }),
-      });
-      window.open(result.url, "_blank", "noopener,noreferrer");
-      toast.ok("Link de pago creado");
+      const detail = await api<OrderDetail>(`/api/orders/${order.id}`);
+      const pending = detail.pendingPayments?.find((row) => row.kind === kind && (row.url || row.qr));
+      setPay((current) =>
+        current && current.order.id === order.id
+          ? {
+              ...current,
+              busy: "",
+              url: pending?.url ?? null,
+              qr: pending?.qr ?? null,
+              qrExpiresAt: pending?.expiresAt ?? null,
+            }
+          : current,
+      );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "No se pudo crear el link";
-      setError(message);
-      toast.bad(message);
-    } finally {
-      setBusy("");
+      const message = err instanceof Error ? err.message : "No se pudo abrir el pago";
+      setPay((current) => (current && current.order.id === order.id ? { ...current, busy: "", error: message } : current));
     }
   }
+
+  async function createOrderPaymentLink() {
+    if (!pay) return;
+    const orderId = pay.order.id;
+    setPay((current) => (current ? { ...current, busy: "link", error: "" } : current));
+    try {
+      const result = await api<{ url: string }>(`/api/orders/${orderId}/payment-link`, {
+        method: "POST",
+        body: JSON.stringify({ kind: pay.kind }),
+      });
+      setPay((current) =>
+        current && current.order.id === orderId
+          ? { ...current, busy: "", url: result.url, qr: null, qrExpiresAt: null }
+          : current,
+      );
+      toast.ok("Link de pago listo");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo crear el link";
+      setPay((current) =>
+        current && current.order.id === orderId ? { ...current, busy: "", error: message } : current,
+      );
+      toast.bad(message);
+    }
+  }
+
+  async function createOrderPaymentQr() {
+    if (!pay) return;
+    const orderId = pay.order.id;
+    setPay((current) => (current ? { ...current, busy: "qr", error: "" } : current));
+    try {
+      const result = await api<{ qr: string; expiresIn?: number }>(`/api/orders/${orderId}/payment-qr`, {
+        method: "POST",
+        body: JSON.stringify({ kind: pay.kind }),
+      });
+      setPay((current) =>
+        current && current.order.id === orderId
+          ? {
+              ...current,
+              busy: "",
+              url: null,
+              qr: result.qr,
+              qrExpiresAt: Date.now() + (result.expiresIn ?? 900) * 1_000,
+            }
+          : current,
+      );
+      setPayNowMs(Date.now());
+      toast.ok("QR CoDi listo");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "No se pudo crear el QR";
+      setPay((current) =>
+        current && current.order.id === orderId ? { ...current, busy: "", error: message } : current,
+      );
+      toast.bad(message);
+    }
+  }
+
+  useEffect(() => {
+    if (!pay) return;
+    const timer = setInterval(() => setPayNowMs(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [pay?.order.id]);
 
   const visible = orders.filter((order) => {
     if (filter === "all") return true;
@@ -443,6 +530,15 @@ export function PedidosPage() {
   const canCollect = allowed(actor, "orders.collect");
   const canDeliver = allowed(actor, "orders.deliver");
   const canSettings = allowed(actor, "orders.settings");
+  const payQrLeft = pay?.qrExpiresAt ? Math.max(0, Math.ceil((pay.qrExpiresAt - payNowMs) / 1_000)) : null;
+  const payQrExpired = payQrLeft !== null && payQrLeft <= 0;
+  const payShareHref =
+    pay?.url
+      ? whatsappHref(
+          pay.order.customerPhone,
+          `Hola ${pay.order.customerName}, para pagar tu pedido #${pay.order.number} en ${shop.name} usa este link: ${pay.url}`,
+        )
+      : null;
 
   return (
     <div className="space-y-3">
@@ -781,9 +877,9 @@ export function PedidosPage() {
                         <button
                           type="button"
                           className="rounded-lg border border-pine px-2.5 py-1.5 text-[11px] font-semibold text-pine"
-                          onClick={() => void paymentLink(order, order.depositCents > order.paidCents ? "DEPOSIT" : "BALANCE")}
+                          onClick={() => void openPaymentModal(order)}
                         >
-                          Link de pago
+                          Link / QR de pago
                         </button>
                         <button
                           type="button"
@@ -838,6 +934,117 @@ export function PedidosPage() {
           })}
         </div>
       )}
+
+      {pay ? (
+        <Modal title={`Cobrar pedido #${pay.order.number}`} onClose={() => setPay(null)}>
+          <div className="space-y-3">
+            <div className="rounded-xl bg-paper px-3 py-2 text-sm">
+              <p className="font-semibold">{pay.order.customerName}</p>
+              <p className="text-xs text-ink/60">
+                {pay.kind === "DEPOSIT" ? "Anticipo" : "Saldo"} ·{" "}
+                {money(pay.kind === "DEPOSIT" ? pay.order.depositCents : pay.order.pendingCents)}
+              </p>
+              <p className="mt-1 text-[11px] text-ink/50">
+                El mismo link o QR aparece en el pedido del cliente si tiene su cuenta asociada.
+              </p>
+            </div>
+
+            {pay.busy === "open" ? (
+              <p className="text-sm text-ink/60">Buscando un pago pendiente…</p>
+            ) : null}
+
+            {!pay.url && !pay.qr && pay.busy !== "open" ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  className="rounded-xl bg-pine px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  disabled={Boolean(pay.busy)}
+                  onClick={() => void createOrderPaymentLink()}
+                >
+                  {pay.busy === "link" ? "Creando…" : "Crear link de pago"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl border border-pine px-3 py-2.5 text-sm font-semibold text-pine disabled:opacity-50"
+                  disabled={Boolean(pay.busy)}
+                  onClick={() => void createOrderPaymentQr()}
+                >
+                  {pay.busy === "qr" ? "Generando…" : "Generar QR CoDi"}
+                </button>
+              </div>
+            ) : null}
+
+            {pay.url ? (
+              <div className="space-y-2 rounded-xl border border-line px-3 py-2">
+                <p className="text-sm font-semibold">Link de pago</p>
+                <p className="break-all text-xs text-pine">{pay.url}</p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    className="inline-flex rounded-xl border border-pine px-3 py-2 text-sm font-semibold text-pine"
+                    href={pay.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Abrir link
+                  </a>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-line px-3 py-2 text-sm font-semibold text-ink/65"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(pay.url!)
+                        .then(() => toast.ok("Link copiado"))
+                        .catch(() => toast.bad("No se pudo copiar"));
+                    }}
+                  >
+                    Copiar link
+                  </button>
+                  {payShareHref ? (
+                    <a
+                      className="inline-flex rounded-xl bg-pine px-3 py-2 text-sm font-semibold text-white"
+                      href={payShareHref}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Enviar por WhatsApp
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {pay.qr ? (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-line px-3 py-3">
+                <p className="text-sm font-semibold">QR CoDi</p>
+                {payQrLeft !== null ? (
+                  <p className={`text-xs font-semibold ${payQrExpired ? "text-brick" : "text-copper"}`}>
+                    {payQrExpired ? "El QR venció" : `El QR vence en ${countdownLabel(payQrLeft)}`}
+                  </p>
+                ) : null}
+                {!payQrExpired ? (
+                  <img src={pay.qr} alt="QR CoDi del pedido" className="h-56 w-56 rounded-2xl bg-white p-2" />
+                ) : (
+                  <button
+                    type="button"
+                    className="rounded-xl bg-pine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    disabled={Boolean(pay.busy)}
+                    onClick={() => void createOrderPaymentQr()}
+                  >
+                    {pay.busy === "qr" ? "Generando…" : "Generar nuevo QR"}
+                  </button>
+                )}
+                <p className="text-center text-xs text-ink/55">
+                  {payQrExpired
+                    ? "Genera uno nuevo para seguir esperando el pago."
+                    : "El cliente puede escanearlo desde aquí o desde su pedido."}
+                </p>
+              </div>
+            ) : null}
+
+            <Banner error={pay.error} />
+          </div>
+        </Modal>
+      ) : null}
 
       {quote ? (
         <Modal title={`Cotizar pedido #${quote.detail.number}`} onClose={() => setQuote(null)}>

@@ -184,11 +184,12 @@ export function MisPedidosPage() {
   }
 
   function openPayment(kind: "DEPOSIT" | "BALANCE") {
+    const pending = detail?.pendingPayments?.find((row) => row.kind === kind && (row.url || row.qr));
     setPayment({ kind });
     setNowMs(Date.now());
-    setPayQr(null);
-    setPayQrExpiresAt(null);
-    setPayLink(null);
+    setPayQr(pending?.qr ?? null);
+    setPayQrExpiresAt(pending?.expiresAt ?? null);
+    setPayLink(pending?.url ?? null);
     setPayError("");
   }
 
@@ -268,6 +269,15 @@ export function MisPedidosPage() {
           if (fresh.paidCents > previousPaid) {
             toast.ok("Pago recibido");
             closePayment();
+            return;
+          }
+          const pending = fresh.pendingPayments?.find(
+            (row) => row.kind === payment.kind && (row.url || row.qr),
+          );
+          if (pending) {
+            setPayLink(pending.url);
+            setPayQr(pending.qr);
+            setPayQrExpiresAt(pending.expiresAt);
           }
         })
         .catch(() => undefined);
@@ -759,6 +769,58 @@ function OrderDetailPanel({
           <span className="tabular-nums">{money(detail.pendingCents)}</span>
         </div>
       </div>
+
+      {!["CANCELLED", "EXPIRED", "DELIVERED", "PICKED_UP", "CLOSED", "NO_SHOW"].includes(detail.status) &&
+      detail.pendingPayments?.some((row) => row.url || row.qr) ? (
+        <div className="space-y-2 rounded-xl border border-pine/30 bg-paper px-3 py-2">
+          <p className="text-xs font-semibold text-pine">Tienes un pago pendiente para este pedido</p>
+          {detail.pendingPayments
+            .filter((row) => row.url || row.qr)
+            .map((pending) => (
+              <div key={pending.id} className="space-y-2">
+                <p className="text-[11px] text-ink/60">
+                  {pending.kind === "DEPOSIT" ? "Anticipo" : "Saldo"} · {money(pending.amountCents)}. También puedes usarlo desde Caja.
+                </p>
+                {pending.url ? (
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      className="inline-flex rounded-xl border border-pine px-3 py-1.5 text-xs font-semibold text-pine"
+                      href={pending.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Abrir link de pago
+                    </a>
+                    <button
+                      type="button"
+                      className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-ink/65"
+                      onClick={() => void navigator.clipboard.writeText(pending.url!).catch(() => undefined)}
+                    >
+                      Copiar link
+                    </button>
+                  </div>
+                ) : null}
+                {pending.qr ? (
+                  <img
+                    src={pending.qr}
+                    alt="QR CoDi pendiente del pedido"
+                    className="h-40 w-40 rounded-xl bg-white p-2"
+                  />
+                ) : null}
+              </div>
+            ))}
+          <button
+            type="button"
+            className="text-xs font-semibold text-pine underline"
+            onClick={() => {
+              const first = detail.pendingPayments?.find((row) => row.url || row.qr);
+              if (first) onPay(first.kind);
+            }}
+          >
+            Ver opciones de pago
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {detail.status === "QUOTED" ? (

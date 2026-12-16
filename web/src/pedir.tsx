@@ -111,10 +111,21 @@ export type OrderRow = {
   createdAt: string;
 };
 
+export type PendingOrderPayment = {
+  id: string;
+  kind: "DEPOSIT" | "BALANCE";
+  amountCents: number;
+  feeCents: number;
+  url: string | null;
+  qr: string | null;
+  expiresAt: number | null;
+};
+
 export type OrderDetail = OrderRow & {
   customer: { id: string; name: string; email: string | null; phone: string | null };
   lines: { itemId: string; name: string; qtyMilli: number; unitPriceCents: number; totalCents: number; notes: string | null }[];
   payments: { id: string; kind: string; method: string; status: string; amountCents: number; feeCents: number }[];
+  pendingPayments?: PendingOrderPayment[];
   charges: { id: string; amountCents: number; status: string; note: string | null }[];
   reviews?: { id: string; itemId: string; rating: number; comment: string; status: string; createdAt: string; updatedAt: string }[];
 };
@@ -958,11 +969,12 @@ export function PedirPage() {
   }
 
   function openPayment(kind: "DEPOSIT" | "BALANCE") {
+    const pending = activeOrder?.pendingPayments?.find((row) => row.kind === kind && (row.url || row.qr));
     setPayment({ kind });
     setNowMs(Date.now());
-    setPayQr(null);
-    setPayQrExpiresAt(null);
-    setPayLink(null);
+    setPayQr(pending?.qr ?? null);
+    setPayQrExpiresAt(pending?.expiresAt ?? null);
+    setPayLink(pending?.url ?? null);
     setPayError("");
   }
 
@@ -1049,12 +1061,21 @@ export function PedirPage() {
             toast.ok("Pago recibido");
             setPayment(null);
             setPayQr(null);
+            return;
+          }
+          const pending = detail.pendingPayments?.find(
+            (row) => row.kind === payment.kind && (row.url || row.qr),
+          );
+          if (pending) {
+            setPayLink(pending.url);
+            setPayQr(pending.qr);
+            setPayQrExpiresAt(pending.expiresAt);
           }
         })
         .catch(() => undefined);
     }, 3_000);
     return () => clearInterval(timer);
-  }, [payment?.kind, payQr, activeOrder?.paidCents, activeOrder?.id]);
+  }, [payment?.kind, activeOrder?.paidCents, activeOrder?.id]);
 
   async function sendCancel() {
     if (!cancel) return;
@@ -2148,6 +2169,57 @@ export function PedirPage() {
               <p className="rounded-xl bg-[#ffdad6] px-3 py-2 text-xs text-[#93000a]">
                 La hora se liberó porque no se completó el pago. Vuelve a hacer tu pedido.
               </p>
+            ) : null}
+            {!["CANCELLED", "EXPIRED", "DELIVERED", "PICKED_UP", "CLOSED", "NO_SHOW"].includes(activeOrder.status) &&
+            activeOrder.pendingPayments?.some((row) => row.url || row.qr) ? (
+              <div className="space-y-2 rounded-xl border border-pine/30 bg-paper px-3 py-2">
+                <p className="text-xs font-semibold text-pine">Ya tienes un pago pendiente para este pedido</p>
+                {activeOrder.pendingPayments
+                  .filter((row) => row.url || row.qr)
+                  .map((pending) => (
+                    <div key={pending.id} className="space-y-2">
+                      <p className="text-[11px] text-ink/60">
+                        {pending.kind === "DEPOSIT" ? "Anticipo" : "Saldo"} · {money(pending.amountCents)}. Puedes usarlo desde Caja o desde tu teléfono.
+                      </p>
+                      {pending.url ? (
+                        <div className="flex flex-wrap gap-2">
+                          <a
+                            className="inline-flex rounded-xl border border-pine px-3 py-1.5 text-xs font-semibold text-pine"
+                            href={pending.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Abrir link de pago
+                          </a>
+                          <button
+                            type="button"
+                            className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-ink/65"
+                            onClick={() => void copyPaymentLink(pending.url!)}
+                          >
+                            Copiar link
+                          </button>
+                        </div>
+                      ) : null}
+                      {pending.qr ? (
+                        <img
+                          src={pending.qr}
+                          alt="QR CoDi pendiente del pedido"
+                          className="h-40 w-40 rounded-xl bg-white p-2"
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-pine underline"
+                  onClick={() => {
+                    const first = activeOrder.pendingPayments?.find((row) => row.url || row.qr);
+                    if (first) openPayment(first.kind);
+                  }}
+                >
+                  Ver opciones de pago
+                </button>
+              </div>
             ) : null}
             {activeOrder.notes ? <p className="text-xs text-ink/60">{activeOrder.notes}</p> : null}
             {activeOrder.cancelReason ? <p className="text-xs text-brick">Motivo: {activeOrder.cancelReason}</p> : null}

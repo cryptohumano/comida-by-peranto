@@ -10,6 +10,10 @@ La interfaz es Vite + React. La API es Hono. Los datos viven en Postgres con Pri
 >
 > **Landing pública:** la página de presentación vive en `/landing/` y su
 > documentación en [`docs/landing.md`](docs/landing.md).
+>
+> **Rama del hackatón:** [`hackathon-pey`](https://github.com/cryptohumano/comida-by-peranto/tree/hackathon-pey)
+> queda congelada como entrega del Hackatón México. El desarrollo y producción
+> continúan en `main`.
 
 ## Arranque
 

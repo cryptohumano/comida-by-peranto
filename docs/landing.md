@@ -82,7 +82,9 @@ https://ensayo-comida.peranto.app/menu      → menú de desarrollo
   implementaciones externas opcionales.
 - **Administración:** API keys de PEY CoDi, Google Auth, Telegram y Resend.
 - **Agentes:** ejemplo de operación con agente y comandos del proyecto.
-- **Open source:** instalación con Docker, stack y enlaces al repositorio.
+- **Open source:** instalación con Docker, stack y enlaces al repositorio en la
+  rama `hackathon-pey`, que queda congelada como entrega del hackatón; el
+  desarrollo continúa en `main`.
 - **Preguntas:** límites, datos, respaldos de pago y uso general.
 
 ## Notas de diseño

@@ -258,6 +258,7 @@ function PosRegister() {
   const [peyReady, setPeyReady] = useState(false);
   const [peyQr, setPeyQr] = useState("");
   const [peyQrId, setPeyQrId] = useState("");
+  const [peyLinkId, setPeyLinkId] = useState("");
   const [peyLink, setPeyLink] = useState("");
   const [peyPaid, setPeyPaid] = useState(false);
   const [peyBusy, setPeyBusy] = useState(false);
@@ -341,6 +342,7 @@ function PosRegister() {
     if (!transferOpen) {
       setPeyQr("");
       setPeyQrId("");
+      setPeyLinkId("");
       setPeyLink("");
       setPeyPaid(false);
       setPeyReady(false);
@@ -355,16 +357,19 @@ function PosRegister() {
   }, [transferOpen]);
 
   useEffect(() => {
-    if (!peyQrId) return;
-    const timer = window.setInterval(() => {
-      api<{ paid: boolean }>(`/api/pey/qr/${peyQrId}`)
+    if (!peyQrId && !peyLinkId) return;
+    const path = peyQrId ? `/api/pey/qr/${peyQrId}` : `/api/pey/link/${peyLinkId}`;
+    const check = () => {
+      api<{ paid: boolean }>(path)
         .then((row) => {
           if (row.paid) setPeyPaid(true);
         })
         .catch(() => undefined);
-    }, 3000);
+    };
+    check();
+    const timer = window.setInterval(check, 3000);
     return () => window.clearInterval(timer);
-  }, [peyQrId]);
+  }, [peyQrId, peyLinkId]);
 
   async function makePeyQr() {
     setPeyBusy(true);
@@ -376,6 +381,7 @@ function PosRegister() {
       });
       setPeyQr(row.qr);
       setPeyQrId(row.id);
+      setPeyLinkId("");
       setPeyLink("");
     } catch (err) {
       window.alert((err as Error).message);
@@ -386,11 +392,15 @@ function PosRegister() {
 
   async function makePeyLink() {
     setPeyBusy(true);
+    setPeyPaid(false);
     try {
-      const row = await api<{ url: string }>("/api/pey/payment-link", {
+      const row = await api<{ id: string; url: string }>("/api/pey/payment-link", {
         method: "POST",
         body: JSON.stringify({ totalCents: total, shiftId }),
       });
+      setPeyQr("");
+      setPeyQrId("");
+      setPeyLinkId(row.id);
       setPeyLink(row.url);
     } catch (err) {
       window.alert((err as Error).message);
@@ -403,6 +413,7 @@ function PosRegister() {
     setPayMode(next);
     setPeyQr("");
     setPeyQrId("");
+    setPeyLinkId("");
     setPeyLink("");
     setPeyPaid(false);
   }
@@ -1074,9 +1085,16 @@ function PosRegister() {
                 </div>
               ) : null}
               {peyLink ? (
-                <a className="mt-3 block text-sm text-pine underline" href={peyLink} target="_blank" rel="noreferrer">
-                  Abrir link de pago
-                </a>
+                <div className="mt-3">
+                  <a className="block text-sm text-pine underline" href={peyLink} target="_blank" rel="noreferrer">
+                    Abrir link de pago
+                  </a>
+                  {peyPaid ? (
+                    <Badge tone="ok">Pago con link confirmado</Badge>
+                  ) : (
+                    <p className="text-xs text-ink/55">Esperando el pago… se confirmará solo.</p>
+                  )}
+                </div>
               ) : null}
               <Button
                 variant="primary"

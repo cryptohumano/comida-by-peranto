@@ -183,7 +183,7 @@ import {
   retoLink,
 } from "../domain/cigo.ts";
 import { mexicoDay, monthBounds, monthDays } from "../domain/stats.ts";
-import { isSalesChannel } from "../domain/sales-channel.ts";
+import { isSalesChannel, type SalesChannel } from "../domain/sales-channel.ts";
 import { finishDelivery, parkDelivery, readDelivery } from "../domain/delivery.ts";
 import {
   brandColor,
@@ -2606,6 +2606,24 @@ app.post("/api/sales", async (c) => {
   const accuracyMeters = !sentGps || body.accuracyMeters == null
     ? null
     : Math.max(0, Math.round(coordinate(body.accuracyMeters, "Precisión", 0, 100_000)));
+  const peyLinkId = optionalText(body.peyLinkId);
+  if (peyLinkId) {
+    const existing = await db.orm.public.Sale.where({ externalRef: `pey_link:${peyLinkId}` }).first();
+    if (existing) {
+      return c.json({
+        id: existing.id,
+        number: existing.number,
+        channel: existing.channel,
+        totalCents: existing.totalCents,
+        discountCents: existing.discountCents,
+        latitude: existing.latitude,
+        longitude: existing.longitude,
+        locationNote: existing.locationNote,
+        lines: [],
+        loyalty: null,
+      }, 201);
+    }
+  }
   const result = await db.transaction((tx) =>
     sell(tx, {
       cashierId: actor.id,
@@ -2616,6 +2634,7 @@ app.post("/api/sales", async (c) => {
       longitude,
       accuracyMeters,
       locationNote: withoutGps ? CIGO_LOCATION_WAIVER : null,
+      externalRef: peyLinkId ? `pey_link:${peyLinkId}` : null,
       lines: ticketLines.map((row) => ({
         itemId: text(row.itemId, "Producto"),
         qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
@@ -4817,14 +4836,66 @@ function peyAuditDetail(raw: string | null): Record<string, unknown> {
   }
 }
 
+type PeyPosSaleContext = {
+  cashierId: string;
+  customerId: string;
+  channel: SalesChannel;
+  lines: { itemId: string; qtyMilli: number }[];
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  locationNote: string | null;
+};
+
+function peyPosSaleContext(value: unknown): PeyPosSaleContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const cashierId = typeof row.cashierId === "string" ? row.cashierId : "";
+  const customerId = typeof row.customerId === "string" ? row.customerId : "";
+  if (!UUID_RE.test(cashierId) || !UUID_RE.test(customerId)) return null;
+  if (!isSalesChannel(row.channel) || row.channel === "UBER_EATS") return null;
+  if (!Array.isArray(row.lines) || row.lines.length === 0) return null;
+  const lines: { itemId: string; qtyMilli: number }[] = [];
+  for (const item of row.lines) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const line = item as Record<string, unknown>;
+    const itemId = typeof line.itemId === "string" ? line.itemId : "";
+    const qtyMilli = typeof line.qtyMilli === "number" ? line.qtyMilli : Number.NaN;
+    if (!UUID_RE.test(itemId) || !Number.isInteger(qtyMilli) || qtyMilli <= 0) return null;
+    lines.push({ itemId, qtyMilli });
+  }
+  const nullableNumber = (input: unknown) =>
+    typeof input === "number" && Number.isFinite(input) ? input : null;
+  return {
+    cashierId,
+    customerId,
+    channel: row.channel,
+    lines,
+    latitude: nullableNumber(row.latitude),
+    longitude: nullableNumber(row.longitude),
+    accuracyMeters: nullableNumber(row.accuracyMeters),
+    locationNote: typeof row.locationNote === "string" ? row.locationNote : null,
+  };
+}
+
 async function peyPaymentStatus(action: string, id: string) {
   const row = await db.orm.public.AuditLog.where({ action, entityId: id }).first();
   const detail = peyAuditDetail(row?.detail ?? null);
+  const saleId = typeof detail.saleId === "string" ? detail.saleId : "";
   return {
     paid: Boolean(row),
     paidAt: row?.createdAt?.toISOString() ?? null,
     amountCents: Number(detail.amountCents ?? 0),
     transactionId: String(detail.transactionId ?? ""),
+    sale: saleId
+      ? {
+          id: saleId,
+          number: Number(detail.saleNumber ?? 0),
+          totalCents: Number(detail.saleTotalCents ?? detail.amountCents ?? 0),
+          discountCents: Number(detail.saleDiscountCents ?? 0),
+          loyalty: detail.saleLoyalty ?? null,
+        }
+      : null,
   };
 }
 
@@ -4865,6 +4936,35 @@ app.post("/api/pey/payment-link", async (c) => {
   if (totalCents <= 0) throw new AppError("Monto inválido");
   const ticket = String(body.ticket ?? "").slice(0, 100);
   const shiftId = String(body.shiftId ?? "").slice(0, 100);
+  const customerId = optionalText(body.customerId);
+  let posSale: PeyPosSaleContext | undefined;
+  if (customerId) {
+    const channel = body.channel ?? "RUTA";
+    if (!isSalesChannel(channel) || channel === "UBER_EATS") {
+      throw new AppError("Canal inválido: Uber Eats se registra desde su propio módulo");
+    }
+    const ticketLines = asRows(body.lines, "El ticket está vacío");
+    const withoutGps = body.withoutGps === true;
+    const sentGps = body.latitude != null || body.longitude != null;
+    const latitude = sentGps ? coordinate(body.latitude, "Latitud", -90, 90) : null;
+    const longitude = sentGps ? coordinate(body.longitude, "Longitud", -180, 180) : null;
+    const accuracyMeters = !sentGps || body.accuracyMeters == null
+      ? null
+      : Math.max(0, Math.round(coordinate(body.accuracyMeters, "Precisión", 0, 100_000)));
+    posSale = {
+      cashierId: actor.id,
+      customerId,
+      channel,
+      lines: ticketLines.map((row) => ({
+        itemId: text(row.itemId, "Producto"),
+        qtyMilli: assertInt(row.qtyMilli, "Cantidad"),
+      })),
+      latitude,
+      longitude,
+      accuracyMeters,
+      locationNote: withoutGps ? CIGO_LOCATION_WAIVER : null,
+    };
+  }
   const link = await createPaymentLink({ totalCents, ticket, shiftId, clientReferenceId: ticket });
   await db.transaction(async (tx) => {
     await audit(tx, {
@@ -4872,7 +4972,7 @@ app.post("/api/pey/payment-link", async (c) => {
       action: "pey.link.created",
       entity: "PeyLink",
       entityId: link.id,
-      detail: { amountCents: totalCents, ticket, shiftId },
+      detail: { amountCents: totalCents, ticket, shiftId, ...(posSale ? { posSale } : {}) },
     });
   });
   return c.json(link);
@@ -4967,17 +5067,68 @@ app.post("/api/webhooks/pey", async (c) => {
             : 0;
         return sum + Math.round(fee * 100);
       }, 0);
+      const linkId = String(event.paymentLinkId ?? "");
+      let autoSale: { id: string; number: number; totalCents: number; discountCents: number; loyalty: unknown } | null = null;
+      if (linkId) {
+        const created = await tx.orm.public.AuditLog.where({
+          action: "pey.link.created",
+          entityId: linkId,
+        }).first();
+        const context = peyPosSaleContext(peyAuditDetail(created?.detail ?? null).posSale);
+        if (context) {
+          const ref = `pey_link:${linkId}`;
+          const existing = await tx.orm.public.Sale.where({ externalRef: ref }).first();
+          if (existing) {
+            autoSale = {
+              id: existing.id,
+              number: existing.number,
+              totalCents: existing.totalCents,
+              discountCents: existing.discountCents,
+              loyalty: null,
+            };
+          } else {
+            const sold = await sell(tx, {
+              cashierId: context.cashierId,
+              payMethod: "TRANSFER",
+              customerId: context.customerId,
+              channel: context.channel,
+              lines: context.lines,
+              latitude: context.latitude,
+              longitude: context.longitude,
+              accuracyMeters: context.accuracyMeters,
+              locationNote: context.locationNote,
+              externalRef: ref,
+            });
+            autoSale = {
+              id: sold.id,
+              number: sold.number,
+              totalCents: sold.totalCents,
+              discountCents: sold.discountCents,
+              loyalty: sold.loyalty,
+            };
+          }
+        }
+      }
       await tx.orm.public.AuditLog.create({
         actorId: null,
         action: "pey.link.paid",
         entity: "PeyLink",
-        entityId: String(event.paymentLinkId ?? ""),
+        entityId: linkId,
         detail: JSON.stringify({
           amountCents,
           clientReferenceId: String(event.clientReferenceId ?? ""),
           transactionIds: transactions.map((item) =>
             String((item as Record<string, unknown>).transactionId ?? ""),
           ),
+          ...(autoSale
+            ? {
+                saleId: autoSale.id,
+                saleNumber: autoSale.number,
+                saleTotalCents: autoSale.totalCents,
+                saleDiscountCents: autoSale.discountCents,
+                saleLoyalty: autoSale.loyalty,
+              }
+            : {}),
         }),
       });
     }

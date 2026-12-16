@@ -157,6 +157,9 @@ Permisos: `orders.read`, `orders.review`, `orders.quote`, `orders.kitchen`,
 - La comisión es *pass-through*: no es venta ni utilidad.
 - El QR y el link reutilizan el mismo cargo pendiente para evitar cobros
   duplicados si el cliente vuelve a abrir el checkout.
+- El pago pendiente (link o QR vigente) aparece tanto en **Mis pedidos** del
+  cliente como en **Pedidos** del punto de venta, para que cualquiera de los dos
+  lo use sin regenerarlo.
 
 Ejemplo pedido $200, anticipo 50% pagado con link (comisión observada $2.50):
 

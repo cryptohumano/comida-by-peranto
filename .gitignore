@@ -1,5 +1,7 @@
 node_modules/
 dist/
+!vendor/peranto-sdk/dist/
+!vendor/peranto-sdk/dist/**
 web/dist/
 .DS_Store
 *.tsbuildinfo
